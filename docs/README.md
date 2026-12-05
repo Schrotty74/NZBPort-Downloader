@@ -1,3 +1,5 @@
+<img src="app-icon.png" alt="NZBPort Downloader" width="112">
+
 # NZBPort Downloader for macOS
 
 [Deutsch](README.de.md) · [Download Beta 2](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.2) · [iPhone setup](MOBILE.md) · [Import API](API.md)
