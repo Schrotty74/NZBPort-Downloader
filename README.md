@@ -1,2 +1,44 @@
-# NZBPort-Downloader
-News Downloader
+# NZBPort Downloader
+
+[Deutsch](README.de.md)
+
+NZBPort Downloader is a standalone Usenet downloader for Apple Silicon Macs. It opens NZB files and NZBlnk links, downloads articles directly over NNTP with TLS, and can unpack archives and put the files in the folder you choose.
+
+## Ten key features
+
+1. Direct Usenet downloads over encrypted NNTP connections.
+2. Multiple Usenet servers with up to 15 connections per active server and fallback when an article is missing.
+3. Overlapping downloads and post-processing. The next queued job can use spare connections while the current job is still downloading, being unpacked or being sorted.
+4. Resume after a restart. The downloader keeps downloaded parts on disk, verifies them on resume and fetches missing or damaged parts again.
+5. Direct Write puts decoded segments at their offsets in the working file.
+6. NZB and NZBlnk import through the file picker, drag and drop, the clipboard or an optional watched folder, depending on the input.
+7. Ten search providers, including Easynews, with configurable search order and a search test for each provider.
+8. Automatic categorization for TV, movies and games, with custom rules and folders. You can choose a category when a title is ambiguous.
+9. Download queue and history with priorities, pause and resume, current speed, and estimates for remaining size and time.
+10. 7-Zip archive extraction. The app renames and sorts recognized movies and TV episodes.
+
+[More features and settings](docs/FEATURES.md)
+
+## Requirements and installation
+
+- An Apple Silicon Mac with macOS 26 or later.
+- Access to at least one Usenet server that supports NNTP over TLS.
+
+The app is in development. The first public download will appear under [Releases](https://github.com/Schrotty74/NZBPort-Downloader/releases). Once available, open the DMG and drag the app into Applications, or extract the ZIP and move the app there. The development build is ad hoc signed and has no Apple notarization.
+
+### Gatekeeper when opening NZBPort Downloader for the first time
+
+Only approve a build downloaded from the official [NZBPort Downloader GitHub Releases](https://github.com/Schrotty74/NZBPort-Downloader/releases), and only if you trust it.
+
+1. After moving the app to Applications, try to open `NZBPort Downloader.app` normally once so macOS registers the blocked launch.
+2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
+3. Click **Open Anyway** for NZBPort Downloader.
+4. Confirm with **Open** and authenticate if macOS asks you to.
+
+**Open Anyway** is available only for a limited time after the blocked launch attempt. If it is missing, try opening the app again and return to these settings. This creates an exception for NZBPort Downloader. Gatekeeper stays enabled system-wide.
+
+See [Apple’s instructions for opening apps safely](https://support.apple.com/en-us/102445).
+
+## License
+
+[GNU General Public License v3.0](LICENSE)
