@@ -1,0 +1,41 @@
+# Publish only the source, build inputs, tests and public project documents.
+/*
+!/.gitignore
+!/LICENSE
+!/Package.swift
+!/Sources/
+!/Tests/
+!/Scripts/
+!/Resources/
+/Resources/*
+!/Resources/Info.plist
+!/Resources/NZBPort.icon/
+.DS_Store
+*.swp
+*.bak
+*.orig
+.env
+.env.*
+*.p12
+*.key
+
+# Public Downloader documentation. Internal notes and old NZBPort files stay local.
+!/AGENTS.md
+!/docs/
+/docs/*
+!/docs/README.md
+!/docs/README.de.md
+!/docs/FEATURES.md
+!/docs/FEATURES.de.md
+!/docs/MOBILE.md
+!/docs/MOBILE.de.md
+!/docs/SECURITY.md
+!/docs/project/
+/docs/project/*
+!/docs/project/AGENTS.md
+!/docs/project/CHAT_TEMPLATE.md
+!/docs/project/NEXT_STEPS.md
+!/docs/project/PROJECT_CONTEXT.md
+
+# User-exported settings include credentials in plain text.
+NZBPort-Einstellungen*.json

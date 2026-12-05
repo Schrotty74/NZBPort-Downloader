@@ -9,22 +9,22 @@ NZBPort Downloader is a standalone Usenet downloader for Apple Silicon Macs. It 
 1. Direct Usenet downloads over encrypted NNTP connections.
 2. Multiple Usenet servers with up to 15 connections per active server and fallback when an article is missing.
 3. Overlapping downloads and post-processing. The next queued job can use spare connections while the current job is still downloading, being unpacked or being sorted.
-4. Resume after a restart. The downloader keeps downloaded parts on disk, verifies them on resume and fetches missing or damaged parts again.
-5. Direct Write puts decoded segments at their offsets in the working file.
+4. Resume with Direct Write. Parts are written at their offsets and checked when a download resumes. Missing or damaged parts are fetched again.
+5. Mobile access on your home network. Add NZB files or NZBlnk links, check progress and control the queue in Safari, or send a link using the iPhone shortcut.
 6. NZB and NZBlnk import through the file picker, drag and drop, the clipboard or an optional watched folder, depending on the input.
 7. Ten search providers, including Easynews, with configurable search order and a search test for each provider.
 8. Automatic categorization for TV, movies and games, with custom rules and folders. You can choose a category when a title is ambiguous.
 9. Download queue and history with priorities, pause and resume, current speed, and estimates for remaining size and time.
 10. 7-Zip archive extraction. The app renames and sorts recognized movies and TV episodes.
 
-[More features and settings](FEATURES.md)
+[More features and settings](FEATURES.md) · [Set up mobile access](MOBILE.md)
 
 ## Requirements and installation
 
 - An Apple Silicon Mac with macOS 26 or later.
 - Access to at least one Usenet server that supports NNTP over TLS.
 
-The app is in development. The first public download will appear under [Releases](https://github.com/Schrotty74/NZBPort-Downloader/releases). Once available, open the DMG and drag the app into Applications, or extract the ZIP and move the app there. The development build is ad hoc signed and has no Apple notarization.
+Download the [first public beta](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.1). Open the DMG and drag the app into Applications, or extract the ZIP and move the app there. The beta is ad hoc signed and has no Apple notarization.
 
 ### Gatekeeper when opening NZBPort Downloader for the first time
 
@@ -41,7 +41,7 @@ See [Apple’s instructions for opening apps safely](https://support.apple.com/e
 
 ## Build from source
 
-Once the source is published, check out the tag for the version you want to build. Use Xcode with the macOS 26 SDK or newer and select it as the active developer directory. Run this from the checkout:
+Check out the tag for the version you want to build. Use Xcode with the macOS 26 SDK or newer and select it as the active developer directory. Run this from the checkout:
 
 ```sh
 zsh Scripts/build.sh

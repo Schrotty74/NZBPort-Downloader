@@ -17,11 +17,21 @@
 
 ## Warteschlange und fertige Dateien
 
+- Direct Write schreibt jedes Segment an seine Position in der Arbeitsdatei. Beim Fortsetzen prüft die App vorhandene Segmente im Cache und lädt fehlende oder beschädigte Teile erneut.
+
 - Neue Aufträge lassen sich pausiert hinzufügen, damit du die Warteschlange vor dem Start prüfen kannst. Pausiere einzelne Aufträge oder die ganze Warteschlange und setze sie später fort. Unfertige Aufträge lassen sich nach Bestätigung entfernen.
 - Gleichzeitig laufende Downloads teilen sich das Verbindungslimit pro Server. Entpacken und Einsortieren laufen in Auftragsreihenfolge.
 - Abgeschlossene Aufträge verschwinden aus der aktiven Liste und bleiben im Verlauf. Den Status der Warteschlange siehst du in der Menüleiste. Für fertige und fehlgeschlagene Aufträge kannst du macOS-Mitteilungen einschalten.
 - Die App bevorzugt einen passenden bestehenden Serienordner ohne Jahreszusatz. Bei einem neuen Ordner kann sie das Jahr aus dem Release-Namen übernehmen. Auf Wunsch bleiben NFO-Dateien bei den fertigen Dateien.
 - Bleibt nach dem Download oder Entpacken eine weitere NZB-Datei als einzige Nutzdatei übrig, kann die App daraus einen Folgeauftrag mit derselben Kategorie, demselben Ziel und derselben Priorität anlegen.
+
+## Handy-Zugriff
+
+[Anleitung für den Handy-Zugriff](MOBILE.de.md)
+
+- Aktiviere **Einstellungen → Handy-Zugriff** in der Mac-App. Das Fenster zeigt die lokale Adresse und den Zugangscode. Öffne die Adresse in Safari auf dem iPhone und gib den Code ein. Beide Geräte müssen im selben Heimnetz sein.
+- In der Weboberfläche kannst du einen NZBlnk einfügen, eine NZB-Datei hochladen, die Kategorie wählen und den Fortschritt sehen. Einzelne Downloads oder die ganze Warteschlange lassen sich pausieren und fortsetzen. Der Mac muss wach sein und der Downloader in der Menüleiste laufen.
+- Mit dem iPhone-Kurzbefehl kannst du eine NZB-Datei oder einen NZBlnk über **Teilen** senden. Bietet Safari nur die ganze Webseite zum Teilen an, kopiere den Link und starte den Kurzbefehl aus der App „Kurzbefehle“. Gib die Mac-Adresse und den Zugangscode einmal beim Hinzufügen ein. Die Datei wird auch bei jeder veröffentlichten [GitHub-Version](https://github.com/Schrotty74/NZBPort-Downloader/releases) einzeln zum Download angeboten.
 
 ## macOS-Einstellungen und Sicherungen
 

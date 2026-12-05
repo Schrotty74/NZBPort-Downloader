@@ -6,4 +6,4 @@
 - Die Nachbearbeitung mit einem echten Auftrag prüfen. Dazu gehören Entpacken, Dateinamen und die Zuordnung zum Zielordner.
 - Eine echte NZBlnk-Suche bis zur Kategorieauswahl und dem automatischen Download im richtigen Zielordner prüfen.
 - PAR2-Prüfung und Reparatur mit par2cmdline-turbo ergänzen.
-- Eine lokale Handy-Weboberfläche mit der künftigen Warteschlangensteuerung verbinden.
+- Die Übergabe einer .nzb-Datei über die Weboberfläche und den Kurzbefehl auf einem iPhone prüfen. Browserzugriff, Anmeldung und die NZBlnk-Übergabe über das Teilen-Menü sind bestätigt.

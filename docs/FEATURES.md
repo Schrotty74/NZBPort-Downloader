@@ -17,11 +17,21 @@
 
 ## Queue and completed files
 
+- Direct Write stores each segment at its offset in the working file. The persistent cache verifies downloaded segments when a job resumes and fetches missing or damaged parts again.
+
 - Add new jobs in a paused state if you want to review the queue before downloading. Pause or resume individual jobs or the entire queue. Remove unfinished jobs with confirmation.
 - Server connection limits are shared across overlapping downloads. Unpacking and sorting run in queue order.
 - Completed jobs leave the active queue and remain in the history. You can see queue status in the menu bar and enable macOS notifications for completed and failed jobs.
 - The app prefers a matching existing TV folder without a year suffix. A new folder can take its year from the release name. You can choose to keep NFO files with the finished files.
 - If the only payload after downloading or unpacking is another NZB file, the app can queue it as a follow-up with the same category, destination and priority.
+
+## Mobile access
+
+[Mobile access setup guide](MOBILE.md)
+
+- Open **Settings → Mobile Access** in the Mac app and enable access. The window shows the local address and access code. In Safari on your iPhone, open that address while connected to the same network and enter the code.
+- Use the web interface to paste an NZBlnk, upload an NZB file, choose a category, or check progress. You can pause or resume a single download or the entire queue. Keep the Mac awake and the downloader running in the menu bar.
+- The iPhone shortcut accepts a shared NZB file or NZBlnk. If Safari only offers to share the webpage, copy the link and run the shortcut from the Shortcuts app. Enter your Mac address and access code once when you add the shortcut. The shortcut is also listed as a separate download with each published [GitHub release](https://github.com/Schrotty74/NZBPort-Downloader/releases).
 
 ## macOS settings and backups
 

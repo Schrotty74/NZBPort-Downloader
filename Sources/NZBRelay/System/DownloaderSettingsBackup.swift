@@ -1,0 +1,249 @@
+import AppKit
+import Observation
+import RelayCore
+import UniformTypeIdentifiers
+import SwiftUI
+
+/// Portable JSON copy of the standalone downloader's preferences. Folder paths are
+/// recorded for reference; sandbox bookmarks are intentionally never exported.
+struct DownloaderSettingsBackup: Codable, Sendable {
+    static let formatName = "NZBPort Downloader Settings"
+    static let schemaVersion = 1
+    static let maximumBytes = 1_048_576
+
+    var format = Self.formatName
+    var version = Self.schemaVersion
+    var usenet: UsenetSettings
+    var language: AppLanguage
+    var appearance: AppAppearance
+    var backgroundStyle: BackgroundStyle
+    var colorTheme: ColorTheme
+    var launchAtLogin: Bool
+    var completionNotifications: Bool
+    var includePrereleases: Bool
+    var watchedFolderPath: String?
+
+    init(settings: UsenetSettings, defaults: UserDefaults = .standard,
+         launchAtLogin: Bool, watchedFolderPath: String?) {
+        var exportableSettings = settings
+        exportableSettings.queuePaused = false
+        exportableSettings.resumeAfterQueuePause = nil
+        usenet = exportableSettings
+        language = AppLanguage(rawValue: defaults.string(forKey: Localization.preferenceKey) ?? "") ?? .system
+        appearance = AppAppearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
+        backgroundStyle = BackgroundStyle(rawValue: defaults.string(forKey: "backgroundStyle") ?? "") ?? .system
+        colorTheme = ColorTheme(rawValue: defaults.string(forKey: "colorTheme") ?? "") ?? .standard
+        self.launchAtLogin = launchAtLogin
+        completionNotifications = defaults.bool(forKey: "downloaderCompletionNotificationsEnabled")
+        includePrereleases = defaults.bool(forKey: "downloaderIncludePrereleases")
+        self.watchedFolderPath = watchedFolderPath.flatMap { Self.validFolderPath($0) ? $0 : nil }
+    }
+
+    private init(usenet: UsenetSettings, language: AppLanguage, appearance: AppAppearance,
+                 backgroundStyle: BackgroundStyle, colorTheme: ColorTheme, launchAtLogin: Bool,
+                 completionNotifications: Bool, includePrereleases: Bool, watchedFolderPath: String?) {
+        self.usenet = usenet
+        self.language = language
+        self.appearance = appearance
+        self.backgroundStyle = backgroundStyle
+        self.colorTheme = colorTheme
+        self.launchAtLogin = launchAtLogin
+        self.completionNotifications = completionNotifications
+        self.includePrereleases = includePrereleases
+        self.watchedFolderPath = watchedFolderPath
+    }
+
+    static func read(from url: URL) throws -> Self {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true, let size = values.fileSize, size <= maximumBytes else {
+            throw invalidBackup
+        }
+        let data = try Data(contentsOf: url, options: [.mappedIfSafe])
+        return try decode(data)
+    }
+
+    static func decode(_ data: Data) throws -> Self {
+        guard data.count <= maximumBytes, var backup = try? JSONDecoder().decode(Self.self, from: data),
+              backup.format == formatName, backup.version == schemaVersion,
+              backup.watchedFolderPath.map(validFolderPath) ?? true,
+              valid(settings: backup.usenet) else { throw invalidBackup }
+        // These fields point at transient queue activity and may reference a job
+        // that is absent on this Mac; do not restore them from portable settings.
+        backup.usenet.queuePaused = false
+        backup.usenet.resumeAfterQueuePause = nil
+        return backup
+    }
+
+    func encoded() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(self)
+    }
+
+    /// Applies app-owned preference values. The caller applies `usenet` through
+    /// DirectDownloadsModel and `launchAtLogin` through SMAppService.
+    func writePreferences(to defaults: UserDefaults = .standard) {
+        defaults.set(language.rawValue, forKey: Localization.preferenceKey)
+        defaults.set(appearance.rawValue, forKey: "appearance")
+        defaults.set(backgroundStyle.rawValue, forKey: "backgroundStyle")
+        defaults.set(colorTheme.rawValue, forKey: "colorTheme")
+        defaults.set(completionNotifications, forKey: "downloaderCompletionNotificationsEnabled")
+        defaults.set(includePrereleases, forKey: "downloaderIncludePrereleases")
+        if let watchedFolderPath {
+            defaults.set(watchedFolderPath, forKey: Self.pendingWatchedFolderPathPreference)
+        } else {
+            defaults.removeObject(forKey: Self.pendingWatchedFolderPathPreference)
+        }
+    }
+
+    var preview: String {
+        let enabled = usenet.servers.filter(\.enabled).count
+        let indexers = usenet.indexers.preferences.order.count
+        var lines = ["\(enabled) aktive Usenet-Server", "\(indexers) Suchdienste in der gespeicherten Reihenfolge",
+                     "Kategorien, Zielordner und Erkennungseinstellungen", "Darstellung und Sprache",
+                     "Autostart: \(launchAtLogin ? "ein" : "aus")",
+                     "Abschlussmitteilungen: \(completionNotifications ? "ein" : "aus")",
+                     "Vorabversionen: \(includePrereleases ? "ein" : "aus")"]
+        if let watchedFolderPath { lines.append("Überwachter Ordner: \(watchedFolderPath) (muss nach Import erneut freigegeben werden)") }
+        lines.append("Die JSON-Datei enthält Zugangsdaten im Klartext.")
+        return lines.joined(separator: "\n")
+    }
+
+    static func standard() -> Self {
+        Self(usenet: UsenetSettings(), language: .system, appearance: .system, backgroundStyle: .system,
+             colorTheme: .standard, launchAtLogin: false, completionNotifications: false,
+             includePrereleases: false, watchedFolderPath: nil)
+    }
+
+    private static func validFolderPath(_ path: String) -> Bool {
+        path.hasPrefix("/") && !path.contains("\0")
+    }
+
+    private static let pendingWatchedFolderPathPreference = "pendingWatchedDownloadFolderPath"
+
+    private static func valid(settings: UsenetSettings) -> Bool {
+        guard validLocalFileURL(settings.destination),
+              settings.categoryFolders.values.allSatisfy(validLocalFileURL),
+              Set(settings.servers.map(\.id)).count == settings.servers.count,
+              settings.servers.allSatisfy({ (1...15).contains($0.connections) && (try? $0.connection()) != nil }) else {
+            return false
+        }
+
+        let builtInIDs = Set(DirectCategory.builtIn.map(\.id))
+        let custom = settings.customCategories
+        let customIDs = custom.map(\.id)
+        guard Set(customIDs).count == customIDs.count,
+              custom.allSatisfy({ UUID(uuidString: $0.id) != nil && validCategoryName($0.name) }),
+              Set(customIDs).isDisjoint(with: builtInIDs) else { return false }
+        let categoryIDs = builtInIDs.union(customIDs)
+        guard settings.categoryFolders.keys.allSatisfy(categoryIDs.contains),
+              settings.hiddenCategories.allSatisfy(categoryIDs.contains),
+              !categoryIDs.isSubset(of: settings.hiddenCategories),
+              Set(settings.categoryFavorites).count == settings.categoryFavorites.count,
+              settings.categoryFavorites.allSatisfy(categoryIDs.contains),
+              settings.categoryMappings.allSatisfy({
+                  CategoryRecognition.Kind(rawValue: $0.key) != nil && categoryIDs.contains($0.value)
+              }),
+              Set(settings.categoryRules.map(\.id)).count == settings.categoryRules.count,
+              settings.categoryRules.allSatisfy({ rule in
+                  rule.pattern.count <= 512 && (rule.category.map(categoryIDs.contains) ?? true)
+              }) else { return false }
+        return true
+    }
+
+    private static func validCategoryName(_ value: String) -> Bool {
+        let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !name.isEmpty && name != "." && name != ".."
+            && name.rangeOfCharacter(from: CharacterSet(charactersIn: "/\\:").union(.controlCharacters)) == nil
+    }
+
+    private static func validLocalFileURL(_ url: URL) -> Bool {
+        url.isFileURL && (url.host == nil || url.host?.isEmpty == true) && url.path.hasPrefix("/")
+    }
+
+    private static var invalidBackup: NSError {
+        NSError(domain: "NZBPortDownloader.SettingsBackup", code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Die Einstellungsdatei ist ungültig oder nicht unterstützt."])
+    }
+}
+
+/// File-panel and confirmation handling kept separate from app/model ownership.
+/// Import/reset callbacks run only after the user confirms the preview.
+@MainActor @Observable
+final class DownloaderSettingsBackupController {
+    var errorMessage: String?
+
+    func export(_ backup: DownloaderSettingsBackup) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "NZBPort-Downloader-Einstellungen.json"
+        panel.message = "Die Sicherung enthält Zugangsdaten im Klartext. Bewahre die Datei sicher auf."
+        panel.begin { [weak self] result in
+            guard result == .OK, let url = panel.url else { return }
+            do {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                try backup.encoded().write(to: url, options: .atomic)
+            } catch { self?.errorMessage = error.localizedDescription }
+        }
+    }
+
+    func importSettings(onConfirm: @escaping (DownloaderSettingsBackup) -> Void) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.begin { [weak self] result in
+            guard result == .OK, let url = panel.url else { return }
+            do {
+                let backup = try DownloaderSettingsBackup.read(from: url)
+                let alert = NSAlert()
+                alert.messageText = "Einstellungen importieren?"
+                alert.informativeText = backup.preview
+                alert.addButton(withTitle: "Importieren")
+                alert.addButton(withTitle: "Abbrechen")
+                if alert.runModal() == .alertFirstButtonReturn { onConfirm(backup) }
+            } catch { self?.errorMessage = error.localizedDescription }
+        }
+    }
+
+    func confirmReset(onConfirm: () -> Void) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Einstellungen zurücksetzen?"
+        alert.informativeText = "Server, Zugangsdaten, Suchdienste, Kategorien und Darstellung werden auf Standardwerte zurückgesetzt. Gespeicherte Downloadaufträge bleiben erhalten."
+        let reset = alert.addButton(withTitle: "Zurücksetzen")
+        reset.hasDestructiveAction = true
+        alert.addButton(withTitle: "Abbrechen")
+        if alert.runModal() == .alertFirstButtonReturn { onConfirm() }
+    }
+}
+
+struct DownloaderSettingsBackupView: View {
+    let settings: UsenetSettings
+    let launchAtLogin: Bool
+    let watchedFolderPath: String?
+    let onApply: (DownloaderSettingsBackup) -> Void
+    @State private var controller = DownloaderSettingsBackupController()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button("Einstellungen exportieren …") {
+                controller.export(DownloaderSettingsBackup(settings: settings, launchAtLogin: launchAtLogin,
+                                                            watchedFolderPath: watchedFolderPath))
+            }
+            Button("Einstellungen importieren …") {
+                controller.importSettings(onConfirm: onApply)
+            }
+            Button("Einstellungen zurücksetzen …", role: .destructive) {
+                controller.confirmReset { onApply(.standard()) }
+            }
+            if let error = controller.errorMessage {
+                Text(error).foregroundStyle(.red)
+            }
+        }
+        .buttonStyle(.bordered)
+    }
+}

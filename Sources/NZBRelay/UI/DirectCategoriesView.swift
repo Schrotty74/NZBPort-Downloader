@@ -1,0 +1,184 @@
+import AppKit
+import RelayCore
+import SwiftUI
+
+struct DirectCategoriesView: View {
+    let model: DirectDownloadsModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmsDefault = false
+    @State private var registrationMessage: String?
+    @State private var editingRules = false
+    @State private var newCategory = ""
+    @State private var categoryToRemove: DirectCategory?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(L("Kategorien")).font(.headline)
+            Toggle(L("Kategorie aus dem Titel erkennen und Download starten"), isOn: Binding(
+                get: { model.settings.automaticallyCategorizes },
+                set: { model.setAutomaticCategories($0) }
+            ))
+            Toggle(L("NFO-Dateien am Ziel ablegen"), isOn: Binding(
+                get: { model.settings.keepsNFOFiles },
+                set: { model.setKeepsNFOFiles($0) }
+            ))
+            Picker(L("Kategorien"), selection: $editingRules) {
+                Text(L("Ordner und Favoriten")).tag(false)
+                Text(L("Titelregeln")).tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if editingRules { rules } else { categories }
+                }
+                .padding(3)
+            }
+            Divider()
+            HStack {
+                Button(model.handlerRegistered ? L("Als Link-App eingerichtet") : L("Als App für NZBlnk-Links verwenden …")) {
+                    confirmsDefault = true
+                }
+                .disabled(model.handlerRegistered)
+                Spacer()
+                Button(L("Fertig")) { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+            if let registrationMessage { Text(registrationMessage).font(.callout) }
+            if let notice = model.notice, notice.isError { Text(notice.text).foregroundStyle(.secondary) }
+        }
+        .padding(22)
+        .frame(width: 560, height: 525)
+        .onAppear { model.refreshHandlerRegistration() }
+        .confirmationDialog(L("Standard-App für NZBlnk-Links ändern?"), isPresented: $confirmsDefault) {
+            Button(L("NZBPort Downloader verwenden")) {
+                Task {
+                    do {
+                        try await NSWorkspace.shared.setDefaultApplication(
+                            at: Bundle.main.bundleURL, toOpenURLsWithScheme: "nzblnk"
+                        )
+                        model.refreshHandlerRegistration()
+                        registrationMessage = L("NZBPort Downloader ist für NZBlnk-Links eingerichtet.")
+                    } catch { registrationMessage = error.localizedDescription }
+                }
+            }
+        }
+        .alert(L("Kategorie entfernen?"), isPresented: Binding(
+            get: { categoryToRemove != nil }, set: { if !$0 { categoryToRemove = nil } }
+        ), presenting: categoryToRemove) { category in
+            Button(L("Entfernen"), role: .destructive) { model.removeCategory(category) }
+            Button(L("Abbrechen"), role: .cancel) {}
+        } message: { category in Text(category.title) }
+    }
+
+    private var categories: some View {
+        Group {
+            HStack {
+                TextField(L("Neue Kategorie"), text: $newCategory)
+                Button(L("Hinzufügen")) {
+                    if model.addCategory(newCategory) { newCategory = "" }
+                }
+                .disabled(newCategory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            let order = model.settings.visibleCategories + model.settings.categories.filter {
+                model.settings.hiddenCategories.contains($0.id)
+            }
+            ForEach(order) { category in
+                let id = category.id
+                let favorite = model.settings.categoryFavorites.contains(id)
+                HStack {
+                    Toggle(isOn: Binding(
+                        get: { !model.settings.hiddenCategories.contains(id) },
+                        set: { model.setCategoryHidden(!$0, for: id) }
+                    )) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(category.title)
+                            Text(model.settings.folder(for: category).path)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                    }
+                    Spacer()
+                    Button(L("Ordner wählen …")) { model.chooseCategoryFolder(category) }
+                    Button(L("Favorit"), systemImage: favorite ? "star.fill" : "star") { model.toggleFavorite(id) }
+                        .labelStyle(.iconOnly)
+                    if favorite {
+                        Button(L("Nach oben"), systemImage: "arrow.up") { model.moveFavorite(id, by: -1) }
+                            .labelStyle(.iconOnly)
+                            .disabled(model.settings.categoryFavorites.first == id)
+                        Button(L("Nach unten"), systemImage: "arrow.down") { model.moveFavorite(id, by: 1) }
+                            .labelStyle(.iconOnly)
+                            .disabled(model.settings.categoryFavorites.last == id)
+                    }
+                    if category.kind == nil {
+                        Button(L("Kategorie entfernen"), systemImage: "minus.circle") { categoryToRemove = category }
+                            .labelStyle(.iconOnly)
+                    }
+                }
+            }
+        }
+    }
+
+    private var rules: some View {
+        Group {
+            ForEach(CategoryRecognition.Kind.allCases, id: \.self) { kind in
+                Picker(kind.title, selection: Binding(
+                    get: { model.settings.categoryMappings[kind.rawValue] ?? "" },
+                    set: { model.setCategoryMapping($0, for: kind) }
+                )) {
+                    Text(L("Kategorie auswählen")).tag("")
+                    ForEach(model.settings.categories) { category in Text(category.title).tag(category.id) }
+                }
+            }
+            Divider()
+            Text(L("Die erste passende Titelregel gilt.")).font(.caption).foregroundStyle(.secondary)
+            ForEach(model.settings.categoryRules) { rule in
+                HStack {
+                    TextField(L("Text im Titel"), text: Binding(
+                        get: { currentRule(rule).pattern },
+                        set: { value in editRule(rule.id) { $0.pattern = value } }
+                    ))
+                    Picker(L("Kategorie"), selection: Binding(
+                        get: { currentRule(rule).category ?? "" },
+                        set: { value in editRule(rule.id) { $0.category = value.isEmpty ? nil : value } }
+                    )) {
+                        Text(L("Kategorie auswählen")).tag("")
+                        ForEach(model.settings.categories) { category in Text(category.title).tag(category.id) }
+                    }
+                    .labelsHidden()
+                    Button(L("Nach oben"), systemImage: "arrow.up") { moveRule(rule.id, by: -1) }
+                        .labelStyle(.iconOnly)
+                        .disabled(model.settings.categoryRules.first?.id == rule.id)
+                    Button(L("Nach unten"), systemImage: "arrow.down") { moveRule(rule.id, by: 1) }
+                        .labelStyle(.iconOnly)
+                        .disabled(model.settings.categoryRules.last?.id == rule.id)
+                    Button(L("Titelregel entfernen"), systemImage: "minus.circle") {
+                        model.setCategoryRules(model.settings.categoryRules.filter { $0.id != rule.id })
+                    }
+                    .labelStyle(.iconOnly)
+                }
+            }
+            Button(L("Titelregel hinzufügen"), systemImage: "plus") {
+                model.setCategoryRules(model.settings.categoryRules + [.init()])
+            }
+        }
+    }
+
+    private func currentRule(_ original: CategoryRecognition.Rule) -> CategoryRecognition.Rule {
+        model.settings.categoryRules.first { $0.id == original.id } ?? original
+    }
+
+    private func editRule(_ id: UUID, _ change: (inout CategoryRecognition.Rule) -> Void) {
+        var rules = model.settings.categoryRules
+        guard let index = rules.firstIndex(where: { $0.id == id }) else { return }
+        change(&rules[index])
+        model.setCategoryRules(rules)
+    }
+
+    private func moveRule(_ id: UUID, by offset: Int) {
+        var rules = model.settings.categoryRules
+        guard let index = rules.firstIndex(where: { $0.id == id }), rules.indices.contains(index + offset) else { return }
+        rules.swapAt(index, index + offset)
+        model.setCategoryRules(rules)
+    }
+}
