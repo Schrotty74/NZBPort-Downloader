@@ -4,7 +4,13 @@
 
 1. Aktiviere in der Mac-App **Einstellungen → Handy-Zugriff**. Dort stehen die lokale Adresse und der Zugangscode. Wenn Ethernet und WLAN aktiv sind, ist jede Adresse mit dem passenden Anschluss beschriftet.
 2. Verbinde das iPhone mit demselben Heimnetz. Öffne in Safari die vollständige Adresse aus der Mac-App samt `http://` und Port. Gib dann den Zugangscode ein.
-3. Füge in der Weboberfläche einen NZBlnk ein oder wähle eine `.nzb`-Datei. Wähle bei Bedarf eine Kategorie. Dort siehst du auch den Fortschritt und kannst die Warteschlange pausieren oder fortsetzen.
-4. Für den Import über das Teilen-Menü installierst du **NZBPort-Downloader.shortcut** aus der Weboberfläche oder von [GitHub Releases](https://github.com/Schrotty74/NZBPort-Downloader/releases). Gib beim Hinzufügen dieselbe Mac-Adresse ohne abschließenden Schrägstrich und denselben Zugangscode ein. Wähle danach beim Teilen den Kurzbefehl und darin **NZBlnk** oder **NZB-Datei**. Falls Safari nur die ganze Webseite zum Teilen anbietet, kopiere den NZBlnk und starte den Kurzbefehl in der App „Kurzbefehle“.
+
+## Downloads in Safari hinzufügen
+
+Füge in der Weboberfläche einen NZBlnk ein oder wähle eine `.nzb`-Datei zum Hochladen. Wähle bei Bedarf eine Kategorie. Dort siehst du auch den Fortschritt und kannst die Warteschlange pausieren oder fortsetzen.
+
+## Downloads über das Teilen-Menü senden (optional)
+
+Installiere **NZBPort-Downloader.shortcut** aus der Weboberfläche oder von [GitHub Releases](https://github.com/Schrotty74/NZBPort-Downloader/releases). Gib beim Hinzufügen dieselbe Mac-Adresse ohne abschließenden Schrägstrich und denselben Zugangscode ein. Wähle danach beim Teilen den Kurzbefehl und darin **NZBlnk** oder **NZB-Datei**. Falls Safari nur die ganze Webseite zum Teilen anbietet, kopiere den NZBlnk und starte den Kurzbefehl in der App „Kurzbefehle“.
 
 Der Mac muss wach sein und NZBPort Downloader muss laufen. Das Fenster kann geschlossen bleiben.

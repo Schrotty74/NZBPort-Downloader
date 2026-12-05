@@ -10,7 +10,7 @@ NZBPort Downloader ist ein eigenständiger Usenet-Downloader für Macs mit Apple
 2. Mehrere Usenet-Server mit bis zu 15 Verbindungen pro aktivem Server. Fehlt ein Artikel, fragt die App bei den anderen aktiven Servern nach.
 3. Überlappende Downloads und Nachbearbeitung. Der nächste Auftrag kann freie Verbindungen nutzen, während der aktuelle noch lädt, entpackt oder einsortiert wird.
 4. Fortsetzen mit Direct Write. Die App schreibt Teile direkt an ihre Position, prüft sie beim Fortsetzen und lädt fehlende oder beschädigte Teile erneut.
-5. Handy-Zugriff im Heimnetz. Füge NZB-Dateien und NZBlnk-Links hinzu, verfolge den Fortschritt und steuere die Warteschlange in Safari. Links kannst du auch per iPhone-Kurzbefehl senden.
+5. Handy-Zugriff im Heimnetz. Füge in der Weboberfläche einen NZBlnk ein, lade eine NZB-Datei hoch oder steuere die Warteschlange. Über den optionalen iPhone-Kurzbefehl kannst du Links und Dateien direkt aus dem Teilen-Menü senden.
 6. NZB- und NZBlnk-Import je nach Eingabe über Dateiauswahl, Drag-and-drop, Zwischenablage oder einen optional überwachten Ordner.
 7. Zehn Suchdienste, darunter Easynews. Die Reihenfolge ist einstellbar und jeder Dienst lässt sich einzeln testen.
 8. Automatische Kategoriezuordnung für Serien, Filme und Spiele mit eigenen Regeln und Ordnern. Bei unklaren Titeln kannst du die Kategorie wählen.

@@ -10,7 +10,7 @@ NZBPort Downloader is a standalone Usenet and NZB downloader for Macs with Apple
 2. Multiple Usenet servers with up to 15 connections per active server and fallback when an article is missing.
 3. Overlapping downloads and post-processing. The next queued job can use spare connections while the current job is still downloading, being unpacked or being sorted.
 4. Resume with Direct Write. Parts are written at their offsets and checked when a download resumes. Missing or damaged parts are fetched again.
-5. Mobile access on your home network. Add NZB files or NZBlnk links, check progress and control the queue in Safari, or send a link using the iPhone shortcut.
+5. Mobile access on your home network. In the web interface, paste an NZBlnk, upload an NZB file, or manage the queue. The optional iPhone shortcut sends links and files from the share sheet.
 6. NZB and NZBlnk import through the file picker, drag and drop, the clipboard or an optional watched folder, depending on the input.
 7. Ten search providers, including Easynews, with configurable search order and a search test for each provider.
 8. Automatic categorization for TV, movies and games, with custom rules and folders. You can choose a category when a title is ambiguous.
