@@ -1,6 +1,6 @@
 # Use NZBPort Downloader from your iPhone
 
-[Deutsch](MOBILE.de.md) · [Project overview](README.md)
+[Deutsch](MOBILE.de.md) · [Project overview](README.md) · [Import API](API.md)
 
 1. Open **Settings → Mobile Access** in the Mac app and enable access. The window shows the local address and access code. If both Ethernet and Wi-Fi are active, it labels each address.
 2. On your iPhone, join the same home network. Open the full address shown on the Mac in Safari, including `http://` and the port, then enter the access code.
