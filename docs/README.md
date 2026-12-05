@@ -19,7 +19,7 @@ The setup guide lets you add more than one Usenet server, select several search 
 7. Ten search providers, including Easynews, with configurable search order and a search test for each provider.
 8. Automatic categorization for TV, movies and games, with custom rules and folders. You can choose a category when a title is ambiguous.
 9. Download queue and history with priorities, pause and resume, current speed, and estimates for remaining size and time.
-10. Archive extraction with 7-Zip or optional UnRAR. With UnRAR enabled, recognized multipart RAR archives can unpack as their parts arrive. The app renames and sorts recognized movies and TV episodes.
+10. Archive extraction with 7-Zip or optional UnRAR. With UnRAR enabled, recognized multipart RAR archives can unpack as their parts arrive. The app renames and sorts recognized movies and TV episodes. Direct Unpack can put more load on your Mac because downloading and unpacking run at the same time.
 
 [More features and settings](FEATURES.md)
 

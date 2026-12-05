@@ -19,7 +19,7 @@ In der Einführung kannst du mehrere Usenet-Server, mehrere Suchdienste und ihre
 7. Zehn Suchdienste, darunter Easynews. Die Reihenfolge ist einstellbar und jeder Dienst lässt sich einzeln testen.
 8. Automatische Kategoriezuordnung für Serien, Filme und Spiele mit eigenen Regeln und Ordnern. Bei unklaren Titeln kannst du die Kategorie wählen.
 9. Warteschlange und Verlauf mit Prioritäten, Pause und Fortsetzen, aktueller Geschwindigkeit sowie Schätzungen für Restgröße und Restzeit.
-10. Archive mit 7-Zip oder optional UnRAR entpacken. Mit UnRAR kann die App erkannte mehrteilige RAR-Archive schon während des Downloads entpacken. Erkannte Filme und Serienfolgen benennt sie um und sortiert sie ein.
+10. Archive mit 7-Zip oder optional UnRAR entpacken. Mit UnRAR kann die App erkannte mehrteilige RAR-Archive schon während des Downloads entpacken. Erkannte Filme und Serienfolgen benennt sie um und sortiert sie ein. Direct Unpack kann deinen Mac stärker belasten, weil Download und Entpacken gleichzeitig laufen.
 
 [Weitere Funktionen und Einstellungen](FEATURES.de.md)
 
