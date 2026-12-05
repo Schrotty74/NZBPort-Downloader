@@ -9,7 +9,7 @@
 !/Resources/
 /Resources/*
 !/Resources/Info.plist
-!/Resources/NZBPort.icon/
+!/Resources/NZBPortDownloader.icon/
 .DS_Store
 *.swp
 *.bak

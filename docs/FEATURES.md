@@ -35,8 +35,9 @@
 - Use the web interface to paste an NZBlnk, upload an NZB file, choose a category, or check progress. You can pause or resume a single download or the entire queue. Keep the Mac awake and the downloader running in the menu bar.
 - The iPhone shortcut accepts a shared NZB file or NZBlnk. If Safari only offers to share the webpage, copy the link and run the shortcut from the Shortcuts app. Enter your Mac address and access code once when you add the shortcut. The shortcut is also listed as a separate download with each published [GitHub release](https://github.com/Schrotty74/NZBPort-Downloader/releases).
 
-## macOS settings and backups
+## First launch and macOS settings
 
-- Enable launch at login to start in the menu bar with the main window closed.
+- On first launch, configure multiple Usenet servers and choose several search providers. Enter credentials for providers you select, then set the color scheme, color theme and window background. You can skip the guide and change these choices later.
+- The macOS app icon adapts to system appearances. The main window and menu bar use the same download mark.
 - The interface is available in English and German and can follow the system language. Choose a color theme and follow the system appearance or select light or dark mode.
 - Export settings to a JSON backup, preview an import before restoring it, or reset preferences. Backups include the mobile access configuration and other app settings. The app stores server and search credentials locally. Backup files can contain those credentials in plain text, so keep the files private.

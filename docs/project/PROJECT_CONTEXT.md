@@ -4,11 +4,11 @@
 
 ## Current release candidate
 
-The standalone macOS downloader has its own bundle identifier, settings, queue and persistent segment cache. The first public beta is [0.1.0 Beta 1, Build 31](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.1). Beta 2 is version 0.1.0-beta.2, Build 40.
+The standalone macOS downloader has its own bundle identifier, settings, queue and persistent segment cache. The first public beta is [0.1.0 Beta 1, Build 31](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.1). The current public beta is version 0.1.0-beta.2, Build 44.
 
 The app downloads directly over NNTP/TLS and can use multiple active servers, with up to 15 connections per server. It accepts NZB files and NZBlnk links, including imports through a local home-network web interface. The optional iPhone shortcut sends an NZBlnk from the share sheet. A user confirmed the browser interface and NZBlnk shortcut transfer on an iPhone. The shortcut's NZB-file transfer from iPhone has not yet been confirmed.
 
-Settings can be exported to and restored from JSON. The backup includes mobile-access settings. Credentials in backups are plain text, so backup files must remain private. The app can unpack with 7-Zip or, when selected in settings, UnRAR. With UnRAR, recognized multipart RAR archives can unpack while parts arrive. The NZB file list shows names, declared sizes, segment counts and recognized multipart RAR sets. The download history has its own resizable window and can be cleared without deleting downloaded files. The main window restores its size and position after manual resizing.
+Settings can be exported to and restored from JSON. The backup includes mobile-access settings. Credentials in backups are plain text, so backup files must remain private. The app can unpack with 7-Zip or, when selected in settings, UnRAR. With UnRAR, recognized multipart RAR archives can unpack while parts arrive. The NZB file list shows names, declared sizes, segment counts and recognized multipart RAR sets. The download history has its own resizable window and can be cleared without deleting downloaded files. The main window restores its size and position after manual resizing. New installations can use a first-launch guide to set up multiple servers, multiple search providers and their credentials, and the app’s appearance.
 
 ## Changes after Beta 1
 
@@ -21,6 +21,9 @@ Settings can be exported to and restored from JSON. The backup includes mobile-a
 | 37 | Added a resizable NZB file list with filenames, declared sizes, segment counts and multipart RAR detection. The list also follows a nested follow-up NZB. |
 | 38 | Ordered parts of recognized multipart RAR archives for Direct Unpack and added a running status to the NZB file list. The user confirmed Direct Unpack and sorting with a live multipart RAR download in Build 38. |
 | 39 | Kept queue controls and the progress bar in place when long status text wraps in a narrow window. |
+| 41–42 | Added the petrol-green system-adaptive app icon and used the same download mark in the main window and menu bar. |
+| 43 | Added a first-launch guide for multiple Usenet servers, multiple search providers and credentials, and appearance settings. Corrected the User-Agent sent to search providers. |
+| 44 | Replaced leftover NZBPort branding in the mobile page and search-service settings. Renamed internal Swift targets, resources and icon files to match NZBPort Downloader. |
 
 ## Validation history
 
@@ -30,6 +33,6 @@ Settings can be exported to and restored from JSON. The backup includes mobile-a
 - Build 37 passed 91 automated tests. Tests covered missing or invalid NZB size metadata and switching the file list to a follow-up NZB.
 - Build 38 passed 92 automated tests. A simulated NNTP test checked request ordering for `.rar`, `.r00` and `.r01` and the normal download path without Direct Unpack. The user later confirmed a live Direct Unpack and sorting run on this build.
 - Build 39 passed 93 automated tests. An AppKit layout test checked short and wrapped status text with changing progress values.
-- Build 40 passed all 93 automated tests. The public source build succeeded. The app and both bundled helper signatures were checked. The DMG checksum, Applications symlink and app signature were checked. The ZIP extracted successfully and contained an app executable matching the DMG copy byte for byte. The signed shortcut matched the Beta 1 asset byte for byte, and all local package checksums passed. The packages downloaded from GitHub and a fresh visible Build 40 app session have not yet been checked.
+- Build 44 passed all 95 automated tests. The local app, bundled helper signatures and release packages were checked. The test suite verifies the app’s User-Agent during simulated provider searches and NZB retrieval. No live Videothek request or visible onboarding session was tested.
 
-The live Direct Unpack and sorting run was confirmed on Build 38, not Build 40. Keep runtime checks tied to the exact build observed. PAR2 verification and repair remain planned.
+The live Direct Unpack and sorting run was confirmed on Build 38. Keep runtime checks tied to the exact build observed. PAR2 verification and repair remain planned.

@@ -147,7 +147,7 @@ workflow = {
 arguments = argparse.ArgumentParser(description="Generate the portable NZBPort Downloader shortcut.")
 arguments.add_argument("--unsigned-output", type=Path, help="Write just the workflow plist for inspection.")
 args = arguments.parse_args()
-resource = Path(__file__).resolve().parents[1] / "Sources/RelayCore/Resources/MobileImport.shortcut"
+resource = Path(__file__).resolve().parents[1] / "Sources/DownloaderCore/Resources/MobileImport.shortcut"
 if args.unsigned_output:
     args.unsigned_output.write_bytes(plistlib.dumps(workflow, fmt=plistlib.FMT_BINARY, sort_keys=False))
 else:

@@ -1,7 +1,7 @@
 import Foundation
-import RelayCore
+import DownloaderCore
 import Testing
-@testable import NZBRelay
+@testable import NZBPortDownloader
 
 @MainActor @Test func legacyServerIsMigratedAndThreeServerProfilesPersist() throws {
     let name = "NZBPortDownloader.ServerTests.\(UUID().uuidString)"
@@ -304,4 +304,48 @@ import Testing
     #expect(saved.map(\.state) == [.queued, .queued, .failed])
     #expect(saved.prefix(2).allSatisfy { $0.startsAutomatically == true })
     #expect(saved.first?.destination == custom)
+}
+
+@MainActor @Test(arguments: [false, true])
+func onboardingOnlyStartsForNewInstallationsWithUnfinishedSetup(existingInstallation: Bool) throws {
+    let name = "NZBPortDownloader.OnboardingTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    if existingInstallation {
+        defaults.set(try JSONEncoder().encode(UsenetSettings()), forKey: UsenetSettings.storageKey)
+    }
+    let first = DirectDownloadsModel(defaults: defaults, directory: root)
+    #expect(first.showsOnboarding == !existingInstallation)
+    try #require(first.saveServer(UsenetServerProfile(host: "server.invalid")))
+
+    let resumed = DirectDownloadsModel(defaults: defaults, directory: root)
+    #expect(resumed.showsOnboarding == !existingInstallation)
+    resumed.finishOnboarding()
+    #expect(!resumed.showsOnboarding)
+    let reopened = DirectDownloadsModel(defaults: defaults, directory: root)
+    #expect(!reopened.showsOnboarding)
+    #expect(reopened.settings.servers.first?.host == "server.invalid")
+}
+
+@Test func onboardingEnablesMultipleIndexersAndOnlySavesNewlySelectedCredentials() {
+    var saved = DirectIndexerSettings()
+    saved.apiKeys[IndexerPreferences.Indexer.nzbFinder.rawValue] = "existing-fixture"
+    var draft = saved
+    draft.apiKeys[IndexerPreferences.Indexer.videothek.rawValue] = "selected-fixture"
+    draft.apiKeys[IndexerPreferences.Indexer.drunkenSlug.rawValue] = "unselected-fixture"
+    draft.easynewsUsername = "fixture"
+    #expect(!draft.hasCredentials(for: .easynews))
+    draft.easynewsPassword = "fixture-password"
+    #expect(draft.hasCredentials(for: .easynews))
+
+    let selected: Set<IndexerPreferences.Indexer> = [.videothek, .easynews]
+    draft.configureForOnboarding(selected, keepingSavedCredentials: saved)
+    #expect(Set(draft.preferences.order).subtracting(draft.preferences.disabled) == selected)
+    #expect(draft.apiKeys[IndexerPreferences.Indexer.videothek.rawValue] == "selected-fixture")
+    #expect(draft.apiKeys[IndexerPreferences.Indexer.nzbFinder.rawValue] == "existing-fixture")
+    #expect(draft.apiKeys[IndexerPreferences.Indexer.drunkenSlug.rawValue] == nil)
+    #expect(draft.easynewsPassword == "fixture-password")
 }

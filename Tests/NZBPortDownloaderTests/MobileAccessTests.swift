@@ -1,7 +1,7 @@
 import Foundation
-import RelayCore
+import DownloaderCore
 import Testing
-@testable import NZBRelay
+@testable import NZBPortDownloader
 
 @MainActor @Test func mobileAccessAuthenticatesAndSharesTheMacQueueOverHTTP() async throws {
     let name = "NZBPortDownloader.MobileTests.\(UUID().uuidString)"
@@ -61,7 +61,9 @@ import Testing
 
     let page = try await request("/", authorized: false)
     #expect(page.0 == 200)
-    #expect(String(decoding: page.1, as: UTF8.self).contains("/api/jobs"))
+    let html = String(decoding: page.1, as: UTF8.self)
+    #expect(html.contains("/api/jobs"))
+    #expect(html.contains("<p class=\"eyebrow\">NZBPort Downloader</p>"))
     #expect(page.2.value(forHTTPHeaderField: "Cache-Control") == "no-store")
     let shortcut = try await request("/shortcut", authorized: false)
     #expect(shortcut.0 == 200)

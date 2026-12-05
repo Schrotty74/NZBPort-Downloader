@@ -2,15 +2,15 @@
 import PackageDescription
 
 let package = Package(
-    name: "NZBRelay",
+    name: "NZBPortDownloader",
     defaultLocalization: "en",
     platforms: [.macOS("26.0")],
-    products: [.executable(name: "NZBRelay", targets: ["NZBRelay"])],
+    products: [.executable(name: "NZBPortDownloader", targets: ["NZBPortDownloader"])],
     targets: [
-        .target(name: "RelayCore", resources: [.process("Resources")]),
-        .executableTarget(name: "NZBRelay", dependencies: ["RelayCore"]),
-        .testTarget(name: "RelayCoreTests", dependencies: ["RelayCore"]),
-        .testTarget(name: "NZBPortDownloaderTests", dependencies: ["NZBRelay", "RelayCore"])
+        .target(name: "DownloaderCore", resources: [.process("Resources")]),
+        .executableTarget(name: "NZBPortDownloader", dependencies: ["DownloaderCore"]),
+        .testTarget(name: "DownloaderCoreTests", dependencies: ["DownloaderCore"]),
+        .testTarget(name: "NZBPortDownloaderTests", dependencies: ["NZBPortDownloader", "DownloaderCore"])
     ],
     swiftLanguageModes: [.v6]
 )

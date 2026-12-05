@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>NZBPort Downloader</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --page: #f3f5f8;
+      --surface: #fff;
+      --text: #172033;
+      --muted: #657187;
+      --line: #e2e7ee;
+      --accent: #315bd6;
+      --accent-soft: #e9efff;
+      --danger: #a52e37;
+      --success: #187348;
+      --shadow: 0 16px 42px rgb(34 49 78 / 8%);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #10141c;
+        --surface: #1a202b;
+        --text: #edf1f8;
+        --muted: #a3adbd;
+        --line: #303948;
+        --accent: #9db5ff;
+        --accent-soft: #293757;
+        --danger: #ff9a9e;
+        --success: #85d9ac;
+        --shadow: 0 16px 42px rgb(0 0 0 / 20%);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      background: radial-gradient(ellipse at 50% -18%, var(--accent-soft), transparent 38rem), var(--page);
+    }
+    main { width: min(calc(100% - 28px), 680px); margin: 0 auto; padding: 38px 0 max(36px, env(safe-area-inset-bottom)); }
+    header { margin: 0 0 24px; }
+    .eyebrow { margin: 0 0 5px; color: var(--accent); font-size: .76rem; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(1.7rem, 8vw, 2.25rem); letter-spacing: -.045em; line-height: 1.15; }
+    header p:last-child { margin: 9px 0 0; color: var(--muted); }
+    .panel { padding: clamp(18px, 5vw, 26px); border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: var(--shadow); }
+    .panel + .panel { margin-top: 16px; }
+    h2 { margin: 0 0 17px; font-size: 1.08rem; letter-spacing: -.015em; }
+    label { display: block; margin: 15px 0 6px; font-size: .9rem; font-weight: 650; }
+    input, select, button { font: inherit; }
+    input[type="text"], input[type="password"], input[type="file"], select {
+      display: block; width: 100%; min-width: 0; min-height: 48px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px;
+      color: var(--text); background: var(--surface);
+    }
+    input:focus-visible, select:focus-visible, button:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
+    input[type="file"] { padding: 8px; }
+    button { min-height: 44px; padding: 9px 15px; border: 0; border-radius: 11px; color: white; background: #315bd6; font-weight: 700; cursor: pointer; }
+    @media (prefers-color-scheme: dark) { button { color: #101522; background: #a9bdff; } }
+    button.secondary { color: var(--text); background: var(--accent-soft); }
+    button:disabled { opacity: .48; cursor: wait; }
+    .submit { width: 100%; margin-top: 16px; }
+    .form-note, .hint { margin: 7px 0 0; color: var(--muted); font-size: .84rem; }
+    .divider { height: 1px; margin: 22px 0; background: var(--line); }
+    .notice { min-height: 1.4em; margin: 10px 0 0; color: var(--muted); font-size: .9rem; }
+    .notice[data-kind="error"] { color: var(--danger); }
+    .notice[data-kind="success"] { color: var(--success); }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .shortcut-link { color: var(--accent); }
+    .toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .toolbar h2 { margin: 0; }
+    .job-list { display: grid; gap: 10px; }
+    .empty { margin: 0; padding: 24px 12px; border: 1px dashed var(--line); border-radius: 13px; color: var(--muted); text-align: center; }
+    .job { min-width: 0; padding: 15px; border: 1px solid var(--line); border-radius: 13px; }
+    .job-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
+    .job-title { min-width: 0; margin: 0; font-size: .96rem; font-weight: 650; overflow-wrap: anywhere; }
+    .status { flex: 0 0 auto; max-width: 44%; padding: 3px 8px; border-radius: 999px; color: var(--muted); background: var(--page); font-size: .75rem; text-align: center; }
+    .track { height: 7px; margin: 12px 0 9px; overflow: hidden; border-radius: 99px; background: var(--line); }
+    .fill { height: 100%; border-radius: inherit; background: var(--accent); transition: width .2s ease; }
+    .job-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .percent { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+    .job-bottom button { min-height: 36px; padding: 6px 12px; font-size: .84rem; }
+    [hidden] { display: none !important; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">NZBPort Downloader</p>
+      <h1 data-i18n="title">Downloads</h1>
+      <p data-i18n="subtitle">Add a link or NZB file to your Mac’s download queue.</p>
+    </header>
+
+    <section class="panel" id="access-panel" aria-labelledby="access-heading">
+      <h2 id="access-heading" data-i18n="accessHeading">Connect to your Mac</h2>
+      <form id="access-form">
+        <label for="access-code" data-i18n="accessCode">Access code</label>
+        <input id="access-code" type="password" autocomplete="current-password" required>
+        <p class="form-note" data-i18n="accessHint">The code is kept only for this browser tab.</p>
+        <button class="submit" type="submit" data-i18n="connect">Connect</button>
+      </form>
+      <p id="access-message" class="notice" role="status" aria-live="polite"></p>
+      <p class="form-note"><a class="shortcut-link" href="/shortcut" download data-i18n="shortcut">Download Shortcut</a></p>
+    </section>
+
+    <div id="app-panel" hidden>
+      <section class="panel" aria-labelledby="add-heading">
+        <h2 id="add-heading" data-i18n="addHeading">Add a download</h2>
+        <form id="link-form">
+          <label for="link-input" data-i18n="linkLabel">NZBlnk link</label>
+          <input id="link-input" name="link" type="text" inputmode="url" autocomplete="off" placeholder="nzblnk:?t=…&amp;h=…" required>
+          <label for="link-category" data-i18n="categoryLabel">Category</label>
+          <select id="link-category" name="category"></select>
+          <button class="submit" type="submit" data-i18n="addLink">Add link</button>
+        </form>
+        <div class="divider" role="separator"></div>
+        <form id="file-form">
+          <label for="file-input" data-i18n="fileLabel">NZB file</label>
+          <input id="file-input" name="file" type="file" accept=".nzb,application/x-nzb,application/xml,text/xml" required>
+          <label for="file-category" data-i18n="categoryLabel">Category</label>
+          <select id="file-category" name="category"></select>
+          <button class="submit" type="submit" data-i18n="addFile">Upload NZB</button>
+        </form>
+        <p id="add-message" class="notice" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="queue-heading">
+        <div class="toolbar">
+          <h2 id="queue-heading" data-i18n="queueHeading">Queue</h2>
+          <div class="toolbar-actions">
+            <button class="secondary" id="queue-button" type="button" data-action="pause">Pause queue</button>
+            <button class="secondary" id="refresh-button" type="button" data-i18n="refresh">Refresh</button>
+          </div>
+        </div>
+        <p id="queue-loading" class="hint" role="status" data-i18n="loading">Loading queue…</p>
+        <div id="job-list" class="job-list" aria-live="polite" aria-busy="false"></div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      const strings = {
+        en: {
+          title: "Downloads", subtitle: "Add a link or NZB file to your Mac’s download queue.",
+          accessHeading: "Connect to your Mac", accessCode: "Access code", accessHint: "The code is kept only for this browser tab.",
+          connect: "Connect", shortcut: "Download Shortcut", addHeading: "Add a download", linkLabel: "NZBlnk link", categoryLabel: "Category",
+          addLink: "Add link", fileLabel: "NZB file", addFile: "Upload NZB", queueHeading: "Queue", refresh: "Refresh",
+          loading: "Loading queue…", auto: "Automatic", standard: "Standard folder", empty: "Your queue is empty.",
+          pauseQueue: "Pause queue", resumeQueue: "Resume queue", queuePaused: "Queue paused",
+          progress: "{value}% complete", pause: "Pause", resume: "Resume", paused: "Paused", waiting: "Waiting",
+          downloading: "Downloading", unpacking: "Unpacking", sorting: "Sorting", complete: "Complete", failed: "Failed",
+          unknown: "{status}", connected: "Connected to your Mac.", badCode: "That access code was not accepted. Try again.",
+          noConnection: "Could not reach your Mac. Check the local address and try again.", invalidLink: "Enter a valid NZBlnk link.",
+          chooseFile: "Choose an NZB file.", nzbOnly: "Choose a file ending in .nzb.",
+          added: "Download added to the queue.", addFailed: "Could not add the download.", queueFailed: "Could not load the queue.",
+          actionFailed: "Could not update this download.", working: "Sending…",
+          categoryAuto: "Automatic category", categoryStandard: "Standard folder", accessRequired: "Enter the access code first."
+        },
+        de: {
+          title: "Downloads", subtitle: "Füge einen Link oder eine NZB-Datei zur Warteschlange auf deinem Mac hinzu.",
+          accessHeading: "Mit deinem Mac verbinden", accessCode: "Zugangscode", accessHint: "Der Code bleibt nur in diesem Browser-Tab gespeichert.",
+          connect: "Verbinden", shortcut: "Kurzbefehl laden", addHeading: "Download hinzufügen", linkLabel: "NZBlnk-Link", categoryLabel: "Kategorie",
+          addLink: "Link hinzufügen", fileLabel: "NZB-Datei", addFile: "NZB hochladen", queueHeading: "Warteschlange", refresh: "Aktualisieren",
+          loading: "Warteschlange wird geladen …", auto: "Automatisch", standard: "Standardordner", empty: "Die Warteschlange ist leer.",
+          pauseQueue: "Warteschlange pausieren", resumeQueue: "Warteschlange fortsetzen", queuePaused: "Warteschlange pausiert",
+          progress: "{value}% abgeschlossen", pause: "Pausieren", resume: "Fortsetzen", paused: "Pausiert", waiting: "Wartet",
+          downloading: "Lädt herunter", unpacking: "Entpackt", sorting: "Sortiert ein", complete: "Abgeschlossen", failed: "Fehlgeschlagen",
+          unknown: "{status}", connected: "Mit deinem Mac verbunden.", badCode: "Der Zugangscode wurde nicht angenommen. Versuche es erneut.",
+          noConnection: "Dein Mac ist nicht erreichbar. Prüfe die lokale Adresse und versuche es erneut.", invalidLink: "Gib einen gültigen NZBlnk-Link ein.",
+          chooseFile: "Wähle eine NZB-Datei aus.", nzbOnly: "Wähle eine Datei mit der Endung .nzb aus.",
+          added: "Download wurde zur Warteschlange hinzugefügt.", addFailed: "Download konnte nicht hinzugefügt werden.", queueFailed: "Warteschlange konnte nicht geladen werden.",
+          actionFailed: "Download konnte nicht aktualisiert werden.", working: "Wird gesendet …",
+          categoryAuto: "Automatische Kategorie", categoryStandard: "Standardordner", accessRequired: "Gib zuerst den Zugangscode ein."
+        }
+      };
+      const language = (navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en";
+      const text = strings[language];
+      document.documentElement.lang = language;
+      document.title = `NZBPort Downloader · ${text.title}`;
+      document.querySelectorAll("[data-i18n]").forEach(element => { element.textContent = text[element.dataset.i18n]; });
+
+      const accessPanel = document.getElementById("access-panel");
+      const accessForm = document.getElementById("access-form");
+      const accessCode = document.getElementById("access-code");
+      const accessMessage = document.getElementById("access-message");
+      const appPanel = document.getElementById("app-panel");
+      const addMessage = document.getElementById("add-message");
+      const queueLoading = document.getElementById("queue-loading");
+      const jobList = document.getElementById("job-list");
+      const linkForm = document.getElementById("link-form");
+      const fileForm = document.getElementById("file-form");
+      const refreshButton = document.getElementById("refresh-button");
+      const queueButton = document.getElementById("queue-button");
+      const tokenKey = "nzbport.mobile.accessCode";
+      let token = "";
+      let timer = 0;
+      let loading = false;
+      let lastState = "";
+      try { token = sessionStorage.getItem(tokenKey) || ""; } catch (_) { token = ""; }
+
+      const statusText = status => ({
+        paused: text.paused, waiting: text.waiting, queued: text.waiting,
+        downloading: text.downloading, unpacking: text.unpacking, sorting: text.sorting,
+        complete: text.complete, completed: text.complete, failed: text.failed
+      }[String(status || "").toLowerCase()] || text.unknown.replace("{status}", String(status || "")));
+
+      function showMessage(element, message, kind = "") {
+        element.textContent = message;
+        element.dataset.kind = kind;
+      }
+
+      function setConnected(connected) {
+        accessPanel.hidden = connected;
+        appPanel.hidden = !connected;
+        if (connected) {
+          showMessage(accessMessage, text.connected, "success");
+          schedulePoll(0);
+        } else {
+          clearTimeout(timer);
+          token = "";
+          lastState = "";
+          try { sessionStorage.removeItem(tokenKey); } catch (_) { /* Session storage may be unavailable. */ }
+          accessCode.value = "";
+          accessCode.focus();
+        }
+      }
+
+      async function request(path, options = {}) {
+        const headers = new Headers(options.headers || {});
+        headers.set("Authorization", `Bearer ${token}`);
+        const response = await fetch(path, { ...options, headers, cache: "no-store", credentials: "same-origin" });
+        if (response.status === 401) {
+          setConnected(false);
+          showMessage(accessMessage, text.badCode, "error");
+          throw new Error("unauthorized");
+        }
+        if (!response.ok) {
+          let message = "";
+          try { message = (await response.json()).message || ""; } catch (_) { message = ""; }
+          throw new Error(message || `HTTP ${response.status}`);
+        }
+        return response;
+      }
+
+      function updateCategories(categories) {
+        const signature = JSON.stringify(categories);
+        for (const select of [document.getElementById("link-category"), document.getElementById("file-category")]) {
+          if (select.dataset.signature === signature) continue;
+          select.dataset.signature = signature;
+          const previous = select.value;
+          select.replaceChildren();
+          const automatic = document.createElement("option");
+          automatic.value = "";
+          automatic.textContent = text.categoryAuto;
+          select.append(automatic);
+          const standard = document.createElement("option");
+          standard.value = "default";
+          standard.textContent = text.categoryStandard;
+          select.append(standard);
+          for (const category of categories) {
+            const option = document.createElement("option");
+            option.value = String(category.id);
+            option.textContent = String(category.title);
+            select.append(option);
+          }
+          if ([...select.options].some(option => option.value === previous)) select.value = previous;
+        }
+      }
+
+      function renderJobs(jobs, queuePaused) {
+        const signature = JSON.stringify({ jobs, queuePaused });
+        if (signature === lastState) return;
+        lastState = signature;
+        queueButton.textContent = queuePaused ? text.resumeQueue : text.pauseQueue;
+        queueButton.dataset.action = queuePaused ? "resume" : "pause";
+        jobList.replaceChildren();
+        if (jobs.length === 0) {
+          const empty = document.createElement("p");
+          empty.className = "empty";
+          empty.textContent = text.empty;
+          jobList.append(empty);
+          return;
+        }
+        for (const job of jobs) {
+          const article = document.createElement("article");
+          article.className = "job";
+          const top = document.createElement("div");
+          top.className = "job-top";
+          const title = document.createElement("h3");
+          title.className = "job-title";
+          title.textContent = String(job.title || "");
+          const status = document.createElement("span");
+          status.className = "status";
+          status.textContent = statusText(job.status);
+          top.append(title, status);
+          article.append(top);
+          const validProgress = typeof job.progress === "number" && Number.isFinite(job.progress);
+          if (validProgress) {
+            const value = Math.max(0, Math.min(1, job.progress));
+            const track = document.createElement("div");
+            track.className = "track";
+            track.setAttribute("role", "progressbar");
+            track.setAttribute("aria-label", String(job.title || text.queueHeading));
+            track.setAttribute("aria-valuemin", "0");
+            track.setAttribute("aria-valuemax", "100");
+            track.setAttribute("aria-valuenow", String(Math.round(value * 100)));
+            const fill = document.createElement("div");
+            fill.className = "fill";
+            fill.style.width = `${value * 100}%`;
+            track.append(fill);
+            article.append(track);
+          }
+          const bottom = document.createElement("div");
+          bottom.className = "job-bottom";
+          const progress = document.createElement("span");
+          progress.className = "percent";
+          progress.textContent = validProgress ? text.progress.replace("{value}", String(Math.round(Math.min(1, Math.max(0, job.progress)) * 100))) : "";
+          bottom.append(progress);
+          if (job.canPause || job.canResume) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "secondary";
+            button.textContent = job.canPause ? text.pause : text.resume;
+            button.addEventListener("click", () => changeJob(job.id, job.canPause ? "pause" : "resume", button));
+            bottom.append(button);
+          }
+          article.append(bottom);
+          jobList.append(article);
+        }
+      }
+
+      function schedulePoll(delay = 3000) {
+        clearTimeout(timer);
+        if (!token || document.hidden) return;
+        timer = window.setTimeout(loadState, delay);
+      }
+
+      async function loadState() {
+        if (!token || loading || document.hidden) return;
+        loading = true;
+        jobList.setAttribute("aria-busy", "true");
+        queueLoading.hidden = lastState !== "";
+        try {
+          const state = await (await request("/api/state")).json();
+          updateCategories(Array.isArray(state.categories) ? state.categories : []);
+          renderJobs(Array.isArray(state.jobs) ? state.jobs : [], state.queuePaused === true);
+          queueLoading.hidden = true;
+          queueLoading.textContent = text.loading;
+        } catch (error) {
+          if (error.message !== "unauthorized") {
+            queueLoading.hidden = false;
+            queueLoading.textContent = text.queueFailed;
+          }
+        } finally {
+          loading = false;
+          jobList.setAttribute("aria-busy", "false");
+          schedulePoll(3000);
+        }
+      }
+
+      async function changeJob(id, action, button) {
+        button.disabled = true;
+        try {
+          await request(`/api/jobs/${encodeURIComponent(String(id))}/${action}`, { method: "POST" });
+          await loadState();
+        } catch (error) {
+          if (error.message !== "unauthorized") showMessage(addMessage, text.actionFailed, "error");
+        } finally {
+          if (button.isConnected) button.disabled = false;
+        }
+      }
+
+      async function changeQueue(action) {
+        queueButton.disabled = true;
+        try {
+          await request(`/api/queue/${action}`, { method: "POST" });
+          await loadState();
+        } catch (error) {
+          if (error.message !== "unauthorized") showMessage(addMessage, text.actionFailed, "error");
+        } finally { queueButton.disabled = false; }
+      }
+
+      function addCategory(url, category) {
+        if (category) url.searchParams.set("category", category);
+        return url;
+      }
+
+      accessForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const candidate = accessCode.value.trim();
+        if (!candidate) return;
+        token = candidate;
+        showMessage(accessMessage, text.working);
+        try {
+          const response = await request("/api/state");
+          await response.json();
+          try { sessionStorage.setItem(tokenKey, token); } catch (_) { /* Keep it in memory for this page only. */ }
+          setConnected(true);
+        } catch (error) {
+          if (error.message !== "unauthorized") {
+            token = "";
+            showMessage(accessMessage, text.noConnection, "error");
+          }
+        }
+      });
+
+      linkForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (!token) return showMessage(addMessage, text.accessRequired, "error");
+        const link = document.getElementById("link-input").value.trim();
+        if (!/^nzblnk:/i.test(link)) return showMessage(addMessage, text.invalidLink, "error");
+        const button = linkForm.querySelector("button[type=submit]");
+        button.disabled = true;
+        showMessage(addMessage, text.working);
+        try {
+          const category = document.getElementById("link-category").value;
+          const response = await request("/api/jobs", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ link, ...(category ? { category } : {}) })
+          });
+          const result = await response.json();
+          showMessage(addMessage, result.message || text.added, "success");
+          linkForm.reset();
+          await loadState();
+        } catch (error) {
+          if (error.message !== "unauthorized") showMessage(addMessage, error.message || text.addFailed, "error");
+        } finally { button.disabled = false; }
+      });
+
+      fileForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (!token) return showMessage(addMessage, text.accessRequired, "error");
+        const input = document.getElementById("file-input");
+        const file = input.files && input.files[0];
+        if (!file) return showMessage(addMessage, text.chooseFile, "error");
+        if (!file.name.toLowerCase().endsWith(".nzb")) return showMessage(addMessage, text.nzbOnly, "error");
+        const button = fileForm.querySelector("button[type=submit]");
+        button.disabled = true;
+        showMessage(addMessage, text.working);
+        try {
+          const category = document.getElementById("file-category").value;
+          const url = new URL("/api/jobs", location.origin);
+          url.searchParams.set("filename", file.name);
+          addCategory(url, category);
+          const response = await request(url, {
+            method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file
+          });
+          const result = await response.json();
+          showMessage(addMessage, result.message || text.added, "success");
+          fileForm.reset();
+          await loadState();
+        } catch (error) {
+          if (error.message !== "unauthorized") showMessage(addMessage, error.message || text.addFailed, "error");
+        } finally { button.disabled = false; }
+      });
+
+      refreshButton.addEventListener("click", loadState);
+      queueButton.addEventListener("click", () => changeQueue(queueButton.dataset.action));
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) clearTimeout(timer);
+        else schedulePoll(0);
+      });
+      if (token) setConnected(true);
+    })();
+  </script>
+</body>
+</html>

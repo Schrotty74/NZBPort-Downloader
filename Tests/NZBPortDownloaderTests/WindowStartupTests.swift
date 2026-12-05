@@ -1,8 +1,8 @@
 import AppKit
-import RelayCore
+import DownloaderCore
 import SwiftUI
 import Testing
-@testable import NZBRelay
+@testable import NZBPortDownloader
 
 @MainActor @Test func compactWindowReservesRoomForHeaderAndFooter() throws {
     let name = "NZBPortDownloader.WindowTests.\(UUID().uuidString)"

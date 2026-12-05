@@ -35,8 +35,10 @@
 - In der Weboberfläche kannst du einen NZBlnk einfügen, eine NZB-Datei hochladen, die Kategorie wählen und den Fortschritt sehen. Einzelne Downloads oder die ganze Warteschlange lassen sich pausieren und fortsetzen. Der Mac muss wach sein und der Downloader in der Menüleiste laufen.
 - Mit dem iPhone-Kurzbefehl kannst du eine NZB-Datei oder einen NZBlnk über **Teilen** senden. Bietet Safari nur die ganze Webseite zum Teilen an, kopiere den Link und starte den Kurzbefehl aus der App „Kurzbefehle“. Gib die Mac-Adresse und den Zugangscode einmal beim Hinzufügen ein. Die Datei wird auch bei jeder veröffentlichten [GitHub-Version](https://github.com/Schrotty74/NZBPort-Downloader/releases) einzeln zum Download angeboten.
 
-## macOS-Einstellungen und Sicherungen
+## Erster Start, macOS-Einstellungen und Sicherungen
 
+- Bei der ersten Einrichtung kannst du mehrere Usenet-Server und Suchdienste auswählen und deren Zugangsdaten eingeben. Danach stellst du Farbschema, Farbthema und Fensterhintergrund ein. Du kannst die Einführung überspringen und die Auswahl später ändern.
+- Das App-Icon passt sich der Systemdarstellung an. Im Hauptfenster und in der Menüleiste erscheint dasselbe Download-Motiv.
 - Mit Autostart erscheint die App bei der Anmeldung in der Menüleiste. Das Hauptfenster bleibt geschlossen.
 - Die Oberfläche ist auf Deutsch und Englisch verfügbar und kann der Systemsprache folgen. Du kannst ein Farbschema und eine helle oder dunkle Darstellung wählen oder die Systemdarstellung übernehmen.
 - Du kannst Einstellungen als JSON sichern, vor dem Wiederherstellen eine Vorschau ansehen oder die Einstellungen zurücksetzen. Die Sicherung enthält auch die Konfiguration des Handy-Zugriffs. Server- und Suchdienst-Zugangsdaten werden lokal gespeichert. Bewahre Sicherungen privat auf, denn sie können diese Zugangsdaten im Klartext enthalten.
