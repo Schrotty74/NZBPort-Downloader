@@ -4,7 +4,7 @@
 
 ## Entwicklungsstand
 
-NZBPort Downloader ist eine eigenständige macOS-App für direkte Usenet-Downloads per NNTP mit TLS. Sie hat eine eigene Bundle-ID, eigene Einstellungen, eine eigene Warteschlange und einen persistenten Segmentcache. Die Entwicklung erfolgt getrennt vom ursprünglichen NZBPort mit SABnzbd-Anbindung.
+NZBPort Downloader ist eine eigenständige macOS-App für direkte Usenet-Downloads per NNTP mit TLS. Sie hat eine eigene Bundle-ID, eigene Einstellungen, eine eigene Warteschlange und einen persistenten Segmentcache.
 
 Der dokumentierte lokale Stand ist **0.1.0, Build 26**. Im simulierten NNTP-Test konnte der nächste Auftrag freie Verbindungen nutzen, bevor der erste abgeschlossen war. Beide Aufträge blieben zusammen innerhalb der Obergrenze pro Server. Entpacken und Einsortieren folgen der Auftragsreihenfolge.
 

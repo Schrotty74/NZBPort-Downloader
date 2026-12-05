@@ -6,7 +6,7 @@ Die [AGENTS.md im Projektstamm](../../AGENTS.md) verweist auf diese projektweite
 
 - Verwende SwiftUI und AppKit. Erhalte Apple Silicon und macOS 26 als Mindestanforderungen, Systemdarstellung und manuelle Hell- und Dunkelwahl sowie die nativen Liquid-Glass-Bedienelemente.
 - Entferne bestehende Funktionen, Menüs, Einstellungen oder Daten nur auf ausdrücklichen Auftrag. Prüfe bei Umbauten die betroffenen Bedienwege vor und nach der Änderung.
-- Erhalte die eigenständige Bundle-ID, Warteschlange, Einstellungen und den persistenten Segmentcache. Ändere die macOS-Standard-App für NZBlnk ausschließlich auf ausdrückliche Auswahl. Die SABnzbd-Anbindung und das iPhone-Userscript gehören zum separaten Projekt NZBPort.
+- Erhalte die eigenständige Bundle-ID, Warteschlange, Einstellungen und den persistenten Segmentcache. Ändere die macOS-Standard-App für NZBlnk ausschließlich auf ausdrückliche Auswahl.
 - Suche nacheinander in der eingestellten Reihenfolge. Überspringe deaktivierte Suchdienste und Dienste, denen erforderliche Zugangsdaten fehlen. Prüfe geänderte Suchdienste mit berechtigtem Zugang durch eine echte Suche und nach Möglichkeit durch Abruf und Prüfung einer NZB. Kennzeichne simulierte und ausgebliebene Prüfungen.
 - Kategorien und Zielordner werden lokal gespeichert. Bei aktivierter Automatik kann ein eindeutiger Titel den Download im zugeordneten Ordner starten. Bei unklarer Zuordnung erscheint die Kategorieauswahl.
 - Verwende relative Projekt- und Ressourcenpfade. Halte die Oberfläche, Themes, Lokalisierung, Suchdienste und Downloadlogik getrennt.
