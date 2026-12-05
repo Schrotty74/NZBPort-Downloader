@@ -1,8 +1,8 @@
-# NZBPort Downloader
+# NZBPort Downloader für macOS
 
-[English](README.md)
+[English](README.md) · [Beta herunterladen](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.1) · [Handy-Zugriff einrichten](MOBILE.de.md)
 
-NZBPort Downloader ist ein eigenständiger Usenet-Downloader für Macs mit Apple Silicon. Die App öffnet NZB-Dateien und NZBlnk-Links, lädt Artikel direkt über NNTP mit TLS und kann Archive entpacken und die Dateien im gewünschten Zielordner ablegen.
+NZBPort Downloader ist ein eigenständiger Usenet-Downloader für Macs mit Apple Silicon. Du kannst NZB-Dateien und NZBlnk-Links öffnen und Inhalte direkt über NNTP mit TLS laden. Unterbrochene Downloads lassen sich fortsetzen, Archive mit 7-Zip entpacken und die Warteschlange im Heimnetz am iPhone steuern.
 
 ## Die zehn wichtigsten Funktionen
 
@@ -17,14 +17,14 @@ NZBPort Downloader ist ein eigenständiger Usenet-Downloader für Macs mit Apple
 9. Warteschlange und Verlauf mit Prioritäten, Pause und Fortsetzen, aktueller Geschwindigkeit sowie Schätzungen für Restgröße und Restzeit.
 10. Automatisches Entpacken mit 7-Zip. Erkannte Filme und Serienfolgen benennt die App um und sortiert sie ein.
 
-[Weitere Funktionen und Einstellungen](FEATURES.de.md) · [Handy-Zugriff einrichten](MOBILE.de.md)
+[Weitere Funktionen und Einstellungen](FEATURES.de.md)
 
 ## Voraussetzungen und Installation
 
 - Ein Mac mit Apple Silicon und macOS 26 oder neuer.
 - Zugang zu mindestens einem Usenet-Server mit NNTP über TLS.
 
-Lade die [erste öffentliche Beta](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.1) herunter. Öffne die DMG und ziehe die App in „Programme“. Du kannst auch die ZIP entpacken und die App dorthin verschieben. Die Beta ist ad hoc signiert und wurde von Apple nicht notarisiert.
+Öffne die DMG und ziehe die App in „Programme“. Du kannst auch die ZIP entpacken und die App dorthin verschieben. Die Beta ist ad hoc signiert und wurde von Apple nicht notarisiert.
 
 ### Gatekeeper beim ersten Öffnen von NZBPort Downloader
 

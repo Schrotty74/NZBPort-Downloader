@@ -1,8 +1,8 @@
-# NZBPort Downloader
+# NZBPort Downloader for macOS
 
-[Deutsch](README.de.md)
+[Deutsch](README.de.md) · [Download the beta](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.1) · [iPhone setup](MOBILE.md)
 
-NZBPort Downloader is a standalone Usenet downloader for Apple Silicon Macs. It opens NZB files and NZBlnk links, downloads articles directly over NNTP with TLS, and can unpack archives and put the files in the folder you choose.
+NZBPort Downloader is a standalone Usenet and NZB downloader for Macs with Apple Silicon. Open an NZB file or an NZBlnk link to download over NNTP with TLS. You can resume interrupted downloads, unpack archives with 7-Zip, and manage the queue from your iPhone on the same home network.
 
 ## Ten key features
 
@@ -17,14 +17,14 @@ NZBPort Downloader is a standalone Usenet downloader for Apple Silicon Macs. It 
 9. Download queue and history with priorities, pause and resume, current speed, and estimates for remaining size and time.
 10. 7-Zip archive extraction. The app renames and sorts recognized movies and TV episodes.
 
-[More features and settings](FEATURES.md) · [Set up mobile access](MOBILE.md)
+[More features and settings](FEATURES.md)
 
 ## Requirements and installation
 
 - An Apple Silicon Mac with macOS 26 or later.
 - Access to at least one Usenet server that supports NNTP over TLS.
 
-Download the [first public beta](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.1). Open the DMG and drag the app into Applications, or extract the ZIP and move the app there. The beta is ad hoc signed and has no Apple notarization.
+Open the DMG and drag the app into Applications, or extract the ZIP and move the app there. The beta is ad hoc signed and has no Apple notarization.
 
 ### Gatekeeper when opening NZBPort Downloader for the first time
 
