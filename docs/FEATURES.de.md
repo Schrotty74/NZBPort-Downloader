@@ -1,6 +1,6 @@
 # Funktionen von NZBPort Downloader
 
-[Übersicht](../README.de.md) · [English](FEATURES.md)
+[Übersicht](README.de.md) · [English](FEATURES.md)
 
 ## Import und Suche
 

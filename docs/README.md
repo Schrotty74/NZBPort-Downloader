@@ -17,7 +17,7 @@ NZBPort Downloader is a standalone Usenet downloader for Apple Silicon Macs. It 
 9. Download queue and history with priorities, pause and resume, current speed, and estimates for remaining size and time.
 10. 7-Zip archive extraction. The app renames and sorts recognized movies and TV episodes.
 
-[More features and settings](docs/FEATURES.md)
+[More features and settings](FEATURES.md)
 
 ## Requirements and installation
 
@@ -39,6 +39,18 @@ Only approve a build downloaded from the official [NZBPort Downloader GitHub Rel
 
 See [Apple’s instructions for opening apps safely](https://support.apple.com/en-us/102445).
 
+## Build from source
+
+Once the source is published, check out the tag for the version you want to build. Use Xcode with the macOS 26 SDK or newer and select it as the active developer directory. Run this from the checkout:
+
+```sh
+zsh Scripts/build.sh
+```
+
+The script downloads and verifies the pinned 7-Zip helper and writes the ad hoc signed app to `Build/NZBPort Downloader.app`. Run `swift test` from the same directory to run the package tests.
+
+[Project status and plans](project/PROJECT_CONTEXT.md) · [Security](SECURITY.md)
+
 ## License
 
-[GNU General Public License v3.0](LICENSE)
+[GNU General Public License v3.0](../LICENSE)

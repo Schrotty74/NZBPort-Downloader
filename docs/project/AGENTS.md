@@ -1,0 +1,28 @@
+# Projektregeln für NZBPort Downloader
+
+Die [AGENTS.md im Projektstamm](../../AGENTS.md) verweist auf diese projektweiten Regeln. Den belegten Stand findest du im [Projektkontext](PROJECT_CONTEXT.md), offene Aufgaben unter [Nächste Schritte](NEXT_STEPS.md). Für die Fortsetzung steht eine [Chatvorlage](CHAT_TEMPLATE.md) bereit.
+
+## Produkt und Entwicklung
+
+- Verwende SwiftUI und AppKit. Erhalte Apple Silicon und macOS 26 als Mindestanforderungen, Systemdarstellung und manuelle Hell- und Dunkelwahl sowie die nativen Liquid-Glass-Bedienelemente.
+- Entferne bestehende Funktionen, Menüs, Einstellungen oder Daten nur auf ausdrücklichen Auftrag. Prüfe bei Umbauten die betroffenen Bedienwege vor und nach der Änderung.
+- Erhalte die eigenständige Bundle-ID, Warteschlange, Einstellungen und den persistenten Segmentcache. Ändere die macOS-Standard-App für NZBlnk ausschließlich auf ausdrückliche Auswahl. Die SABnzbd-Anbindung und das iPhone-Userscript gehören zum separaten Projekt NZBPort.
+- Suche nacheinander in der eingestellten Reihenfolge. Überspringe deaktivierte Suchdienste und Dienste, denen erforderliche Zugangsdaten fehlen. Prüfe geänderte Suchdienste mit berechtigtem Zugang durch eine echte Suche und nach Möglichkeit durch Abruf und Prüfung einer NZB. Kennzeichne simulierte und ausgebliebene Prüfungen.
+- Kategorien und Zielordner werden lokal gespeichert. Bei aktivierter Automatik kann ein eindeutiger Titel den Download im zugeordneten Ordner starten. Bei unklarer Zuordnung erscheint die Kategorieauswahl.
+- Verwende relative Projekt- und Ressourcenpfade. Halte die Oberfläche, Themes, Lokalisierung, Suchdienste und Downloadlogik getrennt.
+
+## Build und Datenschutz
+
+- `swift test` startet die automatisierten Tests. `zsh Scripts/build.sh` baut und signiert die Entwicklungs-App ad hoc unter `Build/NZBPort Downloader.app`. Das Skript bündelt den 7-Zip-Helper mit festgelegter Version, Prüfsumme und Lizenztext.
+- Prüfe nach einem Build die Projektdokumentation. Halte fest, welche Version du per Quellprüfung, Build, Test oder tatsächlicher Bedienung geprüft hast. Führe Nachweise nur dem Stand zu, für den sie vorliegen.
+- Veröffentliche ausschließlich geprüfte Dateien. Private Serveradressen, persönliche NZBlnk-Links, Zugangsdaten, Archivpasswörter, lokale Einstellungen, Sicherungen und unbereinigte Screenshots gehören weder in öffentliches Git noch in Pakete. Die [Sicherheitshinweise](../SECURITY.md) beschreiben den Umgang der App mit Zugangsdaten.
+- Änderungen an Zertifikaten, Teams, Accounts und global installierten Abhängigkeiten erfordern einen ausdrücklichen Auftrag.
+
+## Releases
+
+- Veröffentliche Releases im [Repository von NZBPort Downloader](https://github.com/Schrotty74/NZBPort-Downloader) erst nach ausdrücklicher Freigabe. Lokale Entwicklungsbuilds bleiben lokal. Git-Verknüpfungen und andere Git-Veröffentlichungen brauchen einen Auftrag.
+- Veröffentliche mit jedem Release den vollständigen baubaren Quellstand im selben Repository. Zum Tag gehören Manifest, App-Quellen, Build-Skripte, Ressourcen und die im Paket deklarierten Testziele. Temporäre Testprogramme, Testaufnahmen, lokale Build-Ausgaben und private Einstellungen bleiben lokal.
+- Erkläre in beiden READMEs die Voraussetzungen und den Build-Befehl. Prüfe vor der Freigabe, ob sich die App mit den vorgesehenen öffentlichen Dateien bauen lässt. Leite Projektpfade aus dem Checkout ab und vermeide Abhängigkeiten von privaten Rechnern, Benutzerpfaden und lokalen Datenträgern.
+- Stelle bei jedem Release eine DMG mit Applications-Verknüpfung, eine ZIP und SHA-256-Prüfsummen bereit. Prüfe App-Signatur, Paketinhalt, Verknüpfung und Prüfsummen nach dem Upload. Veröffentliche Testversionen als Vorabrelease.
+- Schreibe den Changelog ausschließlich auf Englisch. Verwende je nach Inhalt `Added`, `Changed` und `Fixed`, gefolgt von `Requirements and limitations` und `Validation`. Der Name der Version steht im GitHub-Release-Titel. Orientiere dich am [NZBPort-Release 0.2](https://github.com/Schrotty74/NZBPort/releases/tag/v0.2).
+- Prüfe bei jedem Release alle öffentlichen Markdown-Dateien. Aktualisiere nach Bedarf die englische und deutsche README samt Funktionsseiten, den Projektstand und die nächsten Schritte sowie betroffene Regeln, Hinweise und Links. Pflege die Änderungen vor dem Tag ein. Gleiche die veröffentlichte Dokumentation nach dem Upload mit Version, Dateipaketen und Prüfergebnissen ab. Eine ad hoc signierte App gilt nicht als von Apple notarisiert.

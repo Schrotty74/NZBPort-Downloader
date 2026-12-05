@@ -17,7 +17,7 @@ NZBPort Downloader ist ein eigenständiger Usenet-Downloader für Macs mit Apple
 9. Warteschlange und Verlauf mit Prioritäten, Pause und Fortsetzen, aktueller Geschwindigkeit sowie Schätzungen für Restgröße und Restzeit.
 10. Automatisches Entpacken mit 7-Zip. Erkannte Filme und Serienfolgen benennt die App um und sortiert sie ein.
 
-[Weitere Funktionen und Einstellungen](docs/FEATURES.de.md)
+[Weitere Funktionen und Einstellungen](FEATURES.de.md)
 
 ## Voraussetzungen und Installation
 
@@ -39,6 +39,18 @@ Erlaube nur einen Build aus den offiziellen [NZBPort-Downloader-GitHub-Releases]
 
 Siehe auch [Apples Anleitung zum sicheren Öffnen von Apps](https://support.apple.com/de-de/102445).
 
+## Aus dem Quellcode bauen
+
+Sobald der Quellcode veröffentlicht ist, checke den Tag der gewünschten Version aus. Verwende Xcode mit dem macOS-26-SDK oder neuer und wähle es als aktive Entwicklungsumgebung aus. Führe im Projektordner folgenden Befehl aus.
+
+```sh
+zsh Scripts/build.sh
+```
+
+Das Skript lädt den 7-Zip-Helper in der festgelegten Version, prüft seine Prüfsumme und legt die ad hoc signierte App unter `Build/NZBPort Downloader.app` ab. Mit `swift test` führst du im selben Ordner die Pakettests aus.
+
+[Projektstand und Planung](project/PROJECT_CONTEXT.md) · [Sicherheit (Englisch)](SECURITY.md)
+
 ## Lizenz
 
-[GNU General Public License v3.0](LICENSE)
+[GNU General Public License v3.0](../LICENSE)
