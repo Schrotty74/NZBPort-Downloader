@@ -94,7 +94,8 @@ enum DirectArchiveExtraction {
             .trimmingCharacters(in: .whitespaces)
     }
 
-    static func finish(_ job: DirectDownloadJob, archives: [URL], tool: URL, password: String?,
+    static func finish(_ job: DirectDownloadJob, archives: [URL], tool: URL, unrar: URL? = nil,
+                       preparedRAR: PreparedRARExtraction? = nil, password: String?,
                        keepNFO: Bool = false, onPhase: DirectDownloadEngine.ProcessingProgress? = nil) async throws -> DirectDownloadEngine.Completion {
         let fm = FileManager.default
         let destination = try finishedFolder(for: job)
@@ -119,9 +120,6 @@ enum DirectArchiveExtraction {
             throw RelayError.message("The first volume of the archive is missing.")
         }
         if !archives.isEmpty {
-            guard FileManager.default.isExecutableFile(atPath: tool.path) else {
-                throw RelayError.message("7-Zip is missing from this build of NZBPort Downloader.")
-            }
             for (index, archive) in archives.enumerated() {
                 try Task.checkCancellation()
                 var target = staging
@@ -129,7 +127,21 @@ enum DirectArchiveExtraction {
                     target = staging.appendingPathComponent(String(index + 1), isDirectory: true)
                     try fm.createDirectory(at: target, withIntermediateDirectories: false)
                 }
-                try await extract(archive, to: target, tool: tool, password: password, keepNFO: keepNFO)
+                if let unrar, archive.pathExtension.lowercased() == "rar" {
+                    if let preparedRAR, archive.lastPathComponent == preparedRAR.firstVolume {
+                        for item in try fm.contentsOfDirectory(at: preparedRAR.output, includingPropertiesForKeys: nil) {
+                            try Task.checkCancellation()
+                            try fm.moveItem(at: item, to: target.appendingPathComponent(item.lastPathComponent))
+                        }
+                    } else {
+                        try await DirectRARExtraction.extract(archive, to: target, tool: unrar, password: password)
+                    }
+                } else {
+                    guard fm.isExecutableFile(atPath: tool.path) else {
+                        throw RelayError.message("7-Zip is missing from this build of NZBPort Downloader.")
+                    }
+                    try await extract(archive, to: target, tool: tool, password: password, keepNFO: keepNFO)
+                }
             }
         }
         let skippedExtensions = keepNFO ? ["par", "par2"] : ["par", "par2", "nfo"]
@@ -373,11 +385,7 @@ enum DirectArchiveExtraction {
         }
     }
 
-    private static func extract(_ archive: URL, to target: URL, tool: URL, password: String?,
-                                keepNFO: Bool) async throws {
-        guard password?.utf8.contains(where: { $0 == 0 || $0 == 10 || $0 == 13 }) != true else {
-            throw RelayError.message("The archive password contains an unsupported line break or control character.")
-        }
+    static func sandboxedProcess(tool: URL, target: URL, arguments: (String) -> [String]) throws -> Process {
         let output = try target.withUnsafeFileSystemRepresentation { path in
             guard let path, let canonical = realpath(path, nil) else {
                 throw RelayError.message("The extraction destination is not accessible.")
@@ -390,16 +398,28 @@ enum DirectArchiveExtraction {
         process.arguments = [
             "-D", "OUTPUT=\(output)", "-p",
             "(version 1) (allow default) (deny file-write*) (deny network*) (allow file-write* (subpath (param \"OUTPUT\")))",
-            tool.path, "x", "-y", "-bd", "-spd", "-aou", "-o\(output)"
-        ] + (keepNFO ? [] : ["-ssc-", "-xr!*.nfo"]) + ["--", archive.path]
+            tool.path
+        ] + arguments(output)
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        return process
+    }
+
+    private static func extract(_ archive: URL, to target: URL, tool: URL, password: String?,
+                                keepNFO: Bool) async throws {
+        guard password?.utf8.contains(where: { $0 == 0 || $0 == 10 || $0 == 13 }) != true else {
+            throw RelayError.message("The archive password contains an unsupported line break or control character.")
+        }
+        let process = try sandboxedProcess(tool: tool, target: target) { output in
+            ["x", "-y", "-bd", "-spd", "-aou", "-o\(output)"]
+                + (keepNFO ? [] : ["-ssc-", "-xr!*.nfo"]) + ["--", archive.path]
+        }
         let terminalInput = Pipe()
         if let password {
             try terminalInput.fileHandleForWriting.write(contentsOf: Data((password + "\n").utf8))
         }
         try terminalInput.fileHandleForWriting.close()
         process.standardInput = terminalInput
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
         try process.run()
         do {
             while process.isRunning { try await Task.sleep(for: .milliseconds(150)) }

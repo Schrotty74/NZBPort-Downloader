@@ -180,3 +180,19 @@ import Testing
     try fm.createDirectory(at: root.appendingPathComponent("Blade Runner"), withIntermediateDirectories: false)
     #expect(try DirectArchiveExtraction.finishedFolder(for: numericTitle).lastPathComponent == "Blade Runner 2099")
 }
+
+@Test func directUnpackRecognizesOneConsecutiveRARVolumeSet() throws {
+    func plan(_ filenames: [String]) throws -> [String] {
+        let files = filenames.enumerated().map { index, name in
+            "<file subject='&quot;\(name)&quot;'><segments><segment number='1'>article\(index)@invalid</segment></segments></file>"
+        }
+        let manifest = try DirectNZB(data: Data(("<nzb>" + files.joined() + "</nzb>").utf8))
+        return DirectRARExtraction.plan(for: manifest).map(\.filename)
+    }
+
+    #expect(try plan(["sample.part02.rar", "sample.par2", "sample.part01.rar"]) == ["sample.part01.rar", "sample.part02.rar"])
+    #expect(try plan(["sample.r00", "sample.rar"]) == ["sample.rar", "sample.r00"])
+    #expect(try plan(["sample.part01.rar", "sample.part03.rar"]).isEmpty)
+    #expect(try plan(["sample.part01.rar", "other.part02.rar"]).isEmpty)
+    #expect(try plan(["sample.part01.rar", "sample.part01.rar", "sample.part02.rar"]).isEmpty)
+}

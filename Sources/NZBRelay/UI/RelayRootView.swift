@@ -4,13 +4,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum DownloaderPanel: String, Identifiable {
-    case backup, history, notifications, mobileAccess, about
+    case backup, notifications, mobileAccess, about
     var id: Self { self }
 
     var title: String {
         switch self {
         case .backup: L("Sicherung")
-        case .history: L("Downloadverlauf")
         case .notifications: L("Mitteilungen")
         case .mobileAccess: L("Handy-Zugriff")
         case .about: L("Über NZBPort Downloader")
@@ -27,6 +26,8 @@ struct RelayRootView: View {
     let history: DownloadHistoryController
     let mobileAccess: MobileDownloadsAccess
     var applyBackup: (DownloaderSettingsBackup) -> Void
+    var openHistory: () -> Void
+    var openFileList: (DirectDownloadJob) -> Void
     var fitContent: (CGFloat) -> Void
     @State private var dropTargeted = false
     @State private var headerHeight: CGFloat?
@@ -64,39 +65,12 @@ struct RelayRootView: View {
             Button(L("NZBlnk aus Zwischenablage"), systemImage: "doc.on.clipboard") { model.pasteLink() }
             Button(L("Kategorien …"), systemImage: "folder") { model.showsCategories = true }
             Button(L("Suchdienste"), systemImage: "magnifyingglass") { model.showsIndexers = true }
-            Toggle(L("Neue Downloads pausiert hinzufügen"), isOn: Binding(
-                get: { model.settings.addsDownloadsPaused },
-                set: { model.setAddsDownloadsPaused($0) }
-            ))
-            Divider()
-            Menu(L("Erscheinungsbild"), systemImage: "circle.lefthalf.filled") {
-                Picker(L("Farbschema"), selection: $appearance.mode) {
-                    ForEach(AppAppearance.allCases) { mode in Text(mode.title).tag(mode) }
-                }
-                Picker(L("Farbthema"), selection: $appearance.theme) {
-                    ForEach(ColorTheme.allCases) { theme in Text(theme.title).tag(theme) }
-                }
-                Picker(L("Fensterhintergrund"), selection: $appearance.background) {
-                    ForEach(BackgroundStyle.allCases) { style in Text(style.title).tag(style) }
-                }
-            }
-            Picker(L("Sprache"), selection: $language.selection) {
-                ForEach(AppLanguage.allCases) { choice in Text(choice.title).tag(choice) }
-            }
-            Menu(L("Autostart"), systemImage: "power") {
-                Toggle(L("Beim Anmelden starten"), isOn: Binding(
-                    get: { loginItem.requested }, set: { loginItem.setEnabled($0) }
-                ))
-                .disabled(loginItem.changing)
-                if loginItem.needsApproval {
-                    Button(L("In macOS erlauben …")) { loginItem.openSystemSettings() }
-                }
-            }
+            Button(L("Downloadverlauf"), systemImage: "clock", action: openHistory)
             Divider()
             Menu(L("Einstellungen"), systemImage: "gearshape") {
-                DownloaderSettingsMenu(model: model, watcher: watcher, open: { model.panel = $0 })
+                DownloaderSettingsMenu(model: model, watcher: watcher, appearance: appearance,
+                                       language: language, loginItem: loginItem, open: { model.panel = $0 })
             }
-            Button(L("Downloadverlauf"), systemImage: "clock") { model.panel = .history }
             Button(L("Über NZBPort Downloader"), systemImage: "info.circle") { model.panel = .about }
         } label: {
             Image(systemName: "gearshape")
@@ -149,7 +123,7 @@ struct RelayRootView: View {
                         }
                     }
                 }
-                DirectDownloadsView(model: model)
+                DirectDownloadsView(model: model, openFileList: openFileList)
             }
             .padding(RelayTheme.pagePadding)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -322,9 +296,15 @@ extension DirectDownloadJob.Priority {
 struct DownloaderSettingsMenu: View {
     let model: DirectDownloadsModel
     let watcher: WatchedNZBFolderMonitor
+    @Bindable var appearance: AppearanceSettings
+    @Bindable var language: LanguageSettings
+    let loginItem: LoginItemSettings
     let open: (DownloaderPanel) -> Void
 
     var body: some View {
+        Toggle(L("Neue Downloads pausiert hinzufügen"), isOn: Binding(
+            get: { model.settings.addsDownloadsPaused }, set: { model.setAddsDownloadsPaused($0) }
+        ))
         Menu(L("Downloadordner"), systemImage: "folder.badge.plus") {
             if let folder = watcher.folder {
                 Text(folder.lastPathComponent)
@@ -336,9 +316,42 @@ struct DownloaderSettingsMenu: View {
                 set: { model.setTrashesImportedNZBs($0) }
             ))
         }
-        Button(L("Sicherung …"), systemImage: "externaldrive") { open(.backup) }
+        Picker(L("Archiv entpacken"), selection: Binding(
+            get: { model.settings.archiveExtractionMode },
+            set: { model.setArchiveExtractionMode($0) }
+        )) {
+            ForEach(ArchiveExtractionMode.allCases) { mode in
+                Text(mode.title).tag(mode)
+            }
+        }
         Button(L("Mitteilungen …"), systemImage: "bell") { open(.notifications) }
         Button(L("Handy-Zugriff …"), systemImage: "iphone") { open(.mobileAccess) }
+        Divider()
+        Picker(L("Sprache"), selection: $language.selection) {
+            ForEach(AppLanguage.allCases) { choice in Text(choice.title).tag(choice) }
+        }
+        Menu(L("Autostart"), systemImage: "power") {
+            Toggle(L("Beim Anmelden starten"), isOn: Binding(
+                get: { loginItem.requested }, set: { loginItem.setEnabled($0) }
+            ))
+            .disabled(loginItem.changing)
+            if loginItem.needsApproval {
+                Button(L("In macOS erlauben …")) { loginItem.openSystemSettings() }
+            }
+        }
+        Menu(L("Erscheinungsbild"), systemImage: "circle.lefthalf.filled") {
+            Picker(L("Farbschema"), selection: $appearance.mode) {
+                ForEach(AppAppearance.allCases) { mode in Text(mode.title).tag(mode) }
+            }
+            Picker(L("Farbthema"), selection: $appearance.theme) {
+                ForEach(ColorTheme.allCases) { theme in Text(theme.title).tag(theme) }
+            }
+            Picker(L("Fensterhintergrund"), selection: $appearance.background) {
+                ForEach(BackgroundStyle.allCases) { style in Text(style.title).tag(style) }
+            }
+        }
+        Divider()
+        Button(L("Sicherung …"), systemImage: "externaldrive") { open(.backup) }
     }
 }
 
@@ -358,14 +371,9 @@ private struct DownloaderPanelSheet: View {
             switch panel {
             case .backup:
                 DownloaderSettingsBackupView(settings: model.settings, launchAtLogin: loginItem.requested,
-                                             watchedFolderPath: watcher.backupPath, onApply: applyBackup)
+                                             watchedFolderPath: watcher.backupPath, mobileAccess: mobileAccess,
+                                             onApply: applyBackup)
                 if let notice = model.notice, notice.isError { Text(notice.text).foregroundStyle(.secondary) }
-            case .history:
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) { DownloadHistoryView(entries: history.entries) }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(idealHeight: 290, maxHeight: 340)
             case .notifications:
                 DownloadNotificationSettingsView(controller: history)
             case .mobileAccess:

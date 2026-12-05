@@ -3,6 +3,7 @@ import RelayCore
 
 struct DirectDownloadsView: View {
     @Bindable var model: DirectDownloadsModel
+    let openFileList: (DirectDownloadJob) -> Void
     @State private var showsServer = false
     @State private var editing: UsenetServerProfile?
     @State private var removing: UsenetServerProfile?
@@ -24,22 +25,11 @@ struct DirectDownloadsView: View {
             }
 
             if model.settings.queuePaused || !pendingJobs.isEmpty {
-                HStack {
-                    Button(model.settings.queuePaused ? L("Warteschlange fortsetzen") : L("Warteschlange pausieren"),
-                           systemImage: model.settings.queuePaused ? "play" : "pause") {
-                        model.setQueuePaused(!model.settings.queuePaused)
-                    }
-                    Button(L("Alle fortsetzen"), systemImage: "play") { model.resumeAllDownloads() }
-                        .disabled(!model.hasPausedDownloads || model.removingJob != nil)
-                    Spacer()
-                    if let remaining = model.estimatedRemainingBytes {
-                        Text(ByteCountFormatter.string(fromByteCount: remaining, countStyle: .decimal) + " " + L("übrig"))
-                    }
-                    if let seconds = model.estimatedRemainingSeconds {
-                        Text(L("≈ \(Int((seconds / 60).rounded(.up))) Min."))
-                    }
-                }
-                .font(.caption)
+                DownloadQueueControls(isPaused: model.settings.queuePaused,
+                                      canResumeAll: model.hasPausedDownloads && model.removingJob == nil,
+                                      estimate: queueEstimate,
+                                      togglePause: { model.setQueuePaused(!model.settings.queuePaused) },
+                                      resumeAll: { model.resumeAllDownloads() })
             }
 
             if pendingJobs.isEmpty {
@@ -74,6 +64,17 @@ struct DirectDownloadsView: View {
         } message: { _ in
             Text(L("Der Auftrag und seine temporären Dateien werden gelöscht."))
         }
+    }
+
+    private var queueEstimate: String {
+        var values: [String] = []
+        if let remaining = model.estimatedRemainingBytes {
+            values.append(ByteCountFormatter.string(fromByteCount: remaining, countStyle: .decimal) + " " + L("übrig"))
+        }
+        if let seconds = model.estimatedRemainingSeconds {
+            values.append(L("≈ \(Int((seconds / 60).rounded(.up))) Min."))
+        }
+        return values.joined(separator: " · ")
     }
 
     private var serverList: some View {
@@ -123,11 +124,12 @@ struct DirectDownloadsView: View {
     private func jobRow(_ job: DirectDownloadJob) -> some View {
         let category = job.category.flatMap(CategoryRecognition.Kind.init(rawValue:))
         let destination = category?.title ?? job.categoryName ?? L("Standardordner")
+        let transfer = model.transfers[job.id]
         return VStack(alignment: .leading, spacing: 5) {
-            HStack {
+            HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(job.title).font(.headline).lineLimit(2)
-                    HStack(spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Menu {
                             if job.usesExactDestination == true {
                                 Text(job.destination.path)
@@ -151,44 +153,50 @@ struct DirectDownloadsView: View {
                         }
                         .menuStyle(.borderlessButton)
                         .help(L("Ziel ändern") + " · " + job.destination.path)
-                        .disabled(model.transfers[job.id] != nil || model.removingJob == job.id)
+                        .disabled(transfer != nil || model.removingJob == job.id)
                         Text("·").accessibilityHidden(true)
-                        Text(model.status(for: job)).foregroundStyle(.secondary)
+                        DownloadJobStatus(text: model.status(for: job), isTransferring: transfer != nil)
                     }
                     .font(.caption)
                 }
-                Spacer()
-                if let transfer = model.transfers[job.id] {
-                    Button(L("Pausieren")) { model.pause(job.id) }
-                        .disabled(transfer.isPausing || model.removingJob == job.id)
-                } else if job.state == .queued && job.startsAutomatically == true {
-                    Button(L("Pausieren")) { model.pauseScheduledDownload(job.id) }
-                        .disabled(model.removingJob == job.id)
-                } else {
-                    Button(job.state == .queued ? L("Starten") : L("Fortsetzen")) { model.requestStart(job.id) }
-                        .disabled(model.removingJob != nil)
-                }
-                Button(role: .destructive) { removingDownload = job } label: {
-                    Label(L("Download entfernen"), systemImage: "minus.circle")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 8) {
+                    Button(L("Dateiliste öffnen"), systemImage: "list.bullet.rectangle") { openFileList(job) }
                         .labelStyle(.iconOnly)
-                        .foregroundStyle(Color.red)
+                        .help(L("Dateiliste öffnen"))
+                    if let transfer {
+                        Button(L("Pausieren")) { model.pause(job.id) }
+                            .disabled(transfer.isPausing || model.removingJob == job.id)
+                    } else if job.state == .queued && job.startsAutomatically == true {
+                        Button(L("Pausieren")) { model.pauseScheduledDownload(job.id) }
+                            .disabled(model.removingJob == job.id)
+                    } else {
+                        Button(job.state == .queued ? L("Starten") : L("Fortsetzen")) { model.requestStart(job.id) }
+                            .disabled(model.removingJob != nil)
+                    }
+                    Button(role: .destructive) { removingDownload = job } label: {
+                        Label(L("Download entfernen"), systemImage: "minus.circle")
+                            .labelStyle(.iconOnly)
+                            .foregroundStyle(Color.red)
+                    }
+                    .tint(.red)
+                    .help(L("Download entfernen"))
+                    .disabled(model.removingJob != nil)
                 }
-                .tint(.red)
-                .help(L("Download entfernen"))
-                .disabled(model.removingJob != nil)
+                .fixedSize()
             }
-            if let transfer = model.transfers[job.id] {
-                if transfer.totalSegments > 0 && transfer.processingPhase == nil {
-                    ProgressView(value: Double(transfer.presentSegments), total: Double(transfer.totalSegments))
-                } else {
-                    ProgressView()
-                }
+            if let transfer {
+                let progress = transfer.totalSegments > 0 && transfer.processingPhase == nil
+                    ? Double(transfer.presentSegments) : nil
+                ProgressView(value: progress, total: Double(max(1, transfer.totalSegments)))
+                    .progressViewStyle(.linear)
             }
             if let error = job.error {
                 Text(error).font(.caption).foregroundStyle(.secondary)
             }
         }
         .contextMenu {
+            Button(L("Dateiliste öffnen"), systemImage: "list.bullet.rectangle") { openFileList(job) }
             Menu(L("Priorität")) {
                 Picker(L("Priorität"), selection: Binding(
                     get: { model.jobs.first { $0.id == job.id }?.effectivePriority ?? .normal },
@@ -202,6 +210,46 @@ struct DirectDownloadsView: View {
     }
 }
 
+
+struct DownloadQueueControls: View {
+    let isPaused: Bool
+    let canResumeAll: Bool
+    let estimate: String
+    let togglePause: () -> Void
+    let resumeAll: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Button(isPaused ? L("Warteschlange fortsetzen") : L("Warteschlange pausieren"),
+                       systemImage: isPaused ? "play" : "pause", action: togglePause)
+                Button(L("Alle fortsetzen"), systemImage: "play", action: resumeAll)
+                    .disabled(!canResumeAll)
+            }
+            .fixedSize()
+            Text(estimate)
+                .monospacedDigit()
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .help(estimate)
+        }
+        .font(.caption)
+    }
+}
+
+struct DownloadJobStatus: View {
+    let text: String
+    let isTransferring: Bool
+
+    var body: some View {
+        Text(text)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+            .lineLimit(isTransferring ? 2 : 1, reservesSpace: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .help(text)
+    }
+}
 
 private struct UsenetServerEditor: View {
     @State var server: UsenetServerProfile

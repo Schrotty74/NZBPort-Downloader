@@ -33,6 +33,7 @@ final class DownloadHistoryController {
     private(set) var notificationMessage: String?
 
     @ObservationIgnored private let historyURL: URL
+    @ObservationIgnored private var needsLegacyImport: Bool
     @ObservationIgnored private let defaults: UserDefaults
     private let notificationPreferenceKey = "downloaderCompletionNotificationsEnabled"
 
@@ -42,12 +43,13 @@ final class DownloadHistoryController {
             .appendingPathComponent(Bundle.main.bundleIdentifier ?? "io.github.Schrotty74.NZBPortDownloader", isDirectory: true)
         historyURL = supportRoot.appendingPathComponent("DownloadHistory.json")
         notificationsEnabled = defaults.bool(forKey: notificationPreferenceKey)
-        let saved = (try? JSONDecoder().decode([DownloadHistoryEntry].self, from: Data(contentsOf: historyURL))) ?? []
-        entries = Array(saved.sorted { $0.date > $1.date }.prefix(10))
+        let saved = try? JSONDecoder().decode([DownloadHistoryEntry].self, from: Data(contentsOf: historyURL))
+        needsLegacyImport = saved == nil
+        entries = Array((saved ?? []).sorted { $0.date > $1.date }.prefix(10))
     }
 
     func restoreExistingJobs(_ jobs: [DirectDownloadJob]) {
-        guard entries.isEmpty else { return }
+        guard needsLegacyImport, entries.isEmpty else { return }
         let terminal = jobs.filter { $0.state == .finished || $0.state == .failed }
         entries = terminal.reversed().prefix(10).map { job in
             let modified = (try? job.output.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
@@ -70,14 +72,24 @@ final class DownloadHistoryController {
         notificationsEnabled = defaults.bool(forKey: notificationPreferenceKey)
     }
 
+    func clearHistory() throws {
+        try writeHistory([])
+        entries.removeAll()
+    }
+
     private func saveHistory() {
         do {
-            try FileManager.default.createDirectory(at: historyURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(entries)
-            try data.write(to: historyURL, options: .atomic)
+            try writeHistory(entries)
         } catch {
             notificationMessage = Self.localized("Verlauf konnte nicht gespeichert werden.", "Could not save download history.")
         }
+    }
+
+    private func writeHistory(_ history: [DownloadHistoryEntry]) throws {
+        try FileManager.default.createDirectory(at: historyURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let data = try JSONEncoder().encode(history)
+        try data.write(to: historyURL, options: .atomic)
+        needsLegacyImport = false
     }
 
     /// Call only from an explicit user action. No notification permission is requested at launch.
@@ -129,41 +141,102 @@ final class DownloadHistoryController {
 }
 
 struct DownloadHistoryView: View {
-    let entries: [DownloadHistoryEntry]
+    let controller: DownloadHistoryController
+    let appearance: AppearanceSettings
+    let language: LanguageSettings
+    @State private var confirmsClear = false
+    @State private var clearFailed = false
+
+    func makeWindow() -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 440),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                              backing: .buffered, defer: false)
+        window.title = L("Downloadverlauf")
+        window.appearance = appearance.mode.native
+        window.isReleasedWhenClosed = false
+        window.contentMinSize = NSSize(width: 440, height: 250)
+        let host = NSHostingView(rootView: self)
+        host.sizingOptions = []
+        window.contentView = host
+        window.center()
+        return window
+    }
 
     var body: some View {
-        Group {
-            if entries.isEmpty {
-                Text(DownloadHistoryController.localized("Noch keine abgeschlossenen Downloads.", "No completed downloads yet."))
-                    .foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            if controller.entries.isEmpty {
+                ContentUnavailableView(L("Der Downloadverlauf ist leer."), systemImage: "clock")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ForEach(Array(entries.prefix(10)), id: \.id) { entry in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(entry.title).fontWeight(.semibold).lineLimit(2)
-                            Spacer(minLength: 8)
-                            Text(entry.state == .finished
-                                 ? DownloadHistoryController.localized("Fertig", "Finished")
-                                 : DownloadHistoryController.localized("Fehlgeschlagen", "Failed"))
-                                .foregroundStyle(entry.state == .finished ? Color.secondary : Color.red)
-                        }
-                        HStack {
-                            Text(entry.category ?? DownloadHistoryController.localized("Standardordner", "Default folder"))
-                            if entry.date != .distantPast {
-                                Text("·")
-                                Text(entry.date, style: .relative)
-                            }
-                        }
-                        .font(.caption).foregroundStyle(.secondary)
-                        Text(entry.outputPath).font(.caption2).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(2)
-                        if let error = entry.error, entry.state == .failed {
-                            Text(error).font(.caption).foregroundStyle(.red).lineLimit(3)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(controller.entries) { entry in
+                            historyRow(entry)
+                            if entry.id != controller.entries.last?.id { Divider() }
                         }
                     }
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, 20)
                 }
             }
+            Divider()
+            HStack {
+                if clearFailed {
+                    Text(L("Verlauf konnte nicht geleert werden.")).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(L("Verlauf leeren …"), systemImage: "trash") { confirmsClear = true }
+                    .disabled(controller.entries.isEmpty)
+            }
+            .padding(16)
         }
+        .environment(\.locale, Localization.locale)
+        .environment(\.colorTheme, appearance.theme)
+        .tint(appearance.theme.accent)
+        .background { RelayBackground(style: appearance.background) }
+        .preferredColorScheme(appearance.mode.colorScheme)
+        .id(language.effectiveLanguage)
+        .alert(L("Downloadverlauf leeren?"), isPresented: $confirmsClear) {
+            Button(L("Abbrechen"), role: .cancel) {}
+            Button(L("Verlauf leeren"), role: .destructive) {
+                do {
+                    try controller.clearHistory()
+                    clearFailed = false
+                } catch {
+                    clearFailed = true
+                }
+            }
+        } message: {
+            Text(L("Alle Einträge werden aus dem Verlauf entfernt. Heruntergeladene Dateien bleiben erhalten."))
+        }
+    }
+
+    private func historyRow(_ entry: DownloadHistoryEntry) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(entry.title)
+                    .fontWeight(.semibold)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(entry.state == .finished ? L("Fertig") : L("Fehlgeschlagen"))
+                    .foregroundStyle(entry.state == .finished ? Color.secondary : Color.red)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            HStack {
+                Text(entry.category ?? L("Standardordner"))
+                if entry.date != .distantPast {
+                    Text("·")
+                    Text(entry.date, style: .relative)
+                }
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            Text(entry.outputPath)
+                .font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            if let error = entry.error, entry.state == .failed {
+                Text(error).font(.caption).foregroundStyle(.red).lineLimit(3)
+            }
+        }
+        .padding(.vertical, 10)
     }
 }
 

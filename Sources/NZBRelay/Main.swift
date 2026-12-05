@@ -15,9 +15,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var receivedExternalInput = false
     private var statusSummary: NSMenuItem?
     private var window: NSWindow?
+    private var historyWindow: NSWindow?
+    private var fileListWindow: NSWindow?
     private var desiredContentHeight: CGFloat = 0
     private var fitTask: Task<Void, Never>?
     private var resizedByUser = false
+    private let mainWindowFrameName = "NZBPortDownloader.MainWindow"
     private var statusItem: NSStatusItem?
     private lazy var appearanceMenu = AppearanceMenu(settings: appearance)
     private lazy var languageMenu = LanguageMenu(settings: language)
@@ -33,10 +36,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             guard let self else { return }
             self.window?.appearance = self.appearance.mode.native
             self.window?.backgroundColor = self.appearance.theme.windowColor
+            self.historyWindow?.appearance = self.appearance.mode.native
+            self.fileListWindow?.appearance = self.appearance.mode.native
         }
         language.onChange = { [weak self] in
             self?.buildMenu()
             self?.buildStatusMenu()
+            self?.historyWindow?.title = L("Downloadverlauf")
+            self?.fileListWindow?.title = L("NZB-Dateiliste")
         }
         loginItem.onError = { [weak self] error in
             self?.downloads.notice = Notice(text: "Autostart konnte nicht geändert werden: \(error.localizedDescription)", isError: true)
@@ -119,12 +126,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             let hostingView = NSHostingView(rootView: RelayRootView(
                 model: downloads, appearance: appearance, language: language, loginItem: loginItem,
                 watcher: watcher, history: history, mobileAccess: mobileAccess, applyBackup: { [weak self] in self?.applyBackup($0) },
+                openHistory: { [weak self] in self?.openHistory() },
+                openFileList: { [weak self] job in self?.openFileList(job) },
                 fitContent: { [weak self] height in self?.scheduleWindowFit(height) }
             ))
             hostingView.sizingOptions = []
             window.contentView = hostingView
+            resizedByUser = window.setFrameUsingName(mainWindowFrameName)
+            if !resizedByUser { window.center() }
             window.delegate = self
-            window.center()
             self.window = window
         }
         window?.makeKeyAndOrderFront(nil)
@@ -162,10 +172,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     func windowWillStartLiveResize(_ notification: Notification) { resizedByUser = true }
+
+    func windowDidEndLiveResize(_ notification: Notification) { saveMainWindowFrame() }
+
+    func windowDidMove(_ notification: Notification) { saveMainWindowFrame() }
+
+    private func saveMainWindowFrame() {
+        guard resizedByUser, let window, window.isVisible, !window.inLiveResize,
+              !window.isMiniaturized, !window.styleMask.contains(.fullScreen) else { return }
+        window.saveFrame(usingName: mainWindowFrameName)
+    }
+
     func windowWillClose(_ notification: Notification) {
         fitTask?.cancel()
         fitTask = nil
-        resizedByUser = false
     }
 
     @objc private func openFiles() { showWindow(); downloads.chooseFiles() }
@@ -181,7 +201,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     @objc private func pasteLink() { downloads.pasteLink(background: true) }
 
-    @objc private func openHistory() { openPanel(.history) }
+    @objc private func openHistory() {
+        if historyWindow == nil {
+            historyWindow = DownloadHistoryView(controller: history, appearance: appearance, language: language).makeWindow()
+        }
+        historyWindow?.deminiaturize(nil)
+        historyWindow?.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+
+    private func openFileList(_ job: DirectDownloadJob) {
+        downloads.inspectedJob = job
+        if fileListWindow == nil {
+            fileListWindow = DownloadFileListView(model: downloads, appearance: appearance, language: language).makeWindow()
+        }
+        fileListWindow?.deminiaturize(nil)
+        fileListWindow?.makeKeyAndOrderFront(nil)
+    }
 
     private func openPanel(_ panel: DownloaderPanel) {
         showWindow()
@@ -196,11 +232,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         appearance.theme = backup.colorTheme
         appearance.background = backup.backgroundStyle
         language.selection = backup.language
+        mobileAccess.restoreConfiguration(backup.mobileAccess, downloads: downloads)
         let mustChooseFolder = watcher.restoreBackupPath(backup.watchedFolderPath)
         loginItem.setEnabled(backup.launchAtLogin)
         if mustChooseFolder, downloads.notice == nil {
             downloads.notice = Notice(text: "Wähle den überwachten NZB-Ordner erneut aus.", isError: false)
         }
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        if menu === statusItem?.menu { loginItem.refresh() }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -237,36 +278,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         menu.addItem(summary)
         menu.addItem(.separator())
         statusSummary = summary
-        let open = NSMenuItem(title: L("NZBPort Downloader öffnen"), action: #selector(openWindow), keyEquivalent: "")
-        open.target = self
-        menu.addItem(open)
-        let choose = NSMenuItem(title: L("NZB-Dateien öffnen …"), action: #selector(openFiles), keyEquivalent: "")
-        choose.target = self
-        menu.addItem(choose)
-        for (title, action) in [
-            (L("NZBlnk aus Zwischenablage"), #selector(pasteLink)),
-            (L("Kategorien …"), #selector(openCategories)),
-            (L("Suchdienste"), #selector(openIndexers)),
-            (L("Downloadverlauf"), #selector(openHistory))
+        for (title, icon, action) in [
+            (L("NZBPort Downloader öffnen"), "macwindow", #selector(openWindow)),
+            (L("NZB-Dateien öffnen …"), "doc.badge.plus", #selector(openFiles)),
+            (L("NZBlnk aus Zwischenablage"), "doc.on.clipboard", #selector(pasteLink)),
+            (L("Kategorien …"), "folder", #selector(openCategories)),
+            (L("Suchdienste"), "magnifyingglass", #selector(openIndexers)),
+            (L("Downloadverlauf"), "clock", #selector(openHistory))
         ] {
             let entry = NSMenuItem(title: title, action: action, keyEquivalent: "")
             entry.target = self
+            entry.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
             menu.addItem(entry)
         }
         menu.addItem(.separator())
-        let preferences = NSMenuItem(title: L("Erscheinungsbild"), action: nil, keyEquivalent: "")
-        preferences.submenu = appearanceMenu.makeItem().submenu
-        menu.addItem(preferences)
-        let languageItem = NSMenuItem(title: L("Sprache"), action: nil, keyEquivalent: "")
-        languageItem.submenu = languageMenu.makeItem().submenu
-        menu.addItem(languageItem)
-        menu.addItem(loginItemMenu.makeItem())
         let settings = NSMenuItem(title: L("Einstellungen"), action: nil, keyEquivalent: "")
-        settings.submenu = NSHostingMenu(rootView: DownloaderSettingsMenu(model: downloads, watcher: watcher) { [weak self] in
+        settings.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
+        settings.submenu = NSHostingMenu(rootView: DownloaderSettingsMenu(
+            model: downloads, watcher: watcher, appearance: appearance, language: language, loginItem: loginItem
+        ) { [weak self] in
             self?.openPanel($0)
         })
         menu.addItem(settings)
-        menu.addItem(.separator())
         menu.addItem(aboutItem())
         menu.addItem(.separator())
         menu.addItem(withTitle: L("NZBPort Downloader beenden"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -280,9 +313,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let appItem = NSMenuItem()
         menu.addItem(appItem)
         let appMenu = NSMenu()
-        appMenu.addItem(appearanceMenu.makeItem())
-        appMenu.addItem(languageMenu.makeItem())
-        appMenu.addItem(loginItemMenu.makeItem())
+        let settings = NSMenuItem(title: L("Einstellungen"), action: nil, keyEquivalent: "")
+        let settingsMenu = NSMenu(title: settings.title)
+        settingsMenu.addItem(languageMenu.makeItem())
+        settingsMenu.addItem(loginItemMenu.makeItem())
+        settingsMenu.addItem(appearanceMenu.makeItem())
+        settings.submenu = settingsMenu
+        appMenu.addItem(settings)
         appMenu.addItem(aboutItem())
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: L("NZBPort Downloader beenden"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")

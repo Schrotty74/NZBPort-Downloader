@@ -1,39 +1,35 @@
-# Projektkontext für NZBPort Downloader
+# NZBPort Downloader project status
 
-[Projektregeln](AGENTS.md) · [Nächste Schritte](NEXT_STEPS.md)
+[Project rules](AGENTS.md) · [Next steps](NEXT_STEPS.md)
 
-## Entwicklungsstand
+## Current release candidate
 
-NZBPort Downloader ist eine eigenständige macOS-App für direkte Usenet-Downloads per NNTP mit TLS. Sie hat eine eigene Bundle-ID, eigene Einstellungen, eine eigene Warteschlange und einen persistenten Segmentcache.
+The standalone macOS downloader has its own bundle identifier, settings, queue and persistent segment cache. The first public beta is [0.1.0 Beta 1, Build 31](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.1). Beta 2 is version 0.1.0-beta.2, Build 40.
 
-Die erste öffentliche Beta ist **0.1.0 Beta 1, Build 31**. Im simulierten NNTP-Test konnte der nächste Auftrag freie Verbindungen nutzen, bevor der erste abgeschlossen war. Beide Aufträge blieben zusammen innerhalb der Obergrenze pro Server. Entpacken und Einsortieren folgen der Auftragsreihenfolge.
+The app downloads directly over NNTP/TLS and can use multiple active servers, with up to 15 connections per server. It accepts NZB files and NZBlnk links, including imports through a local home-network web interface. The optional iPhone shortcut sends an NZBlnk from the share sheet. A user confirmed the browser interface and NZBlnk shortcut transfer on an iPhone. The shortcut's NZB-file transfer from iPhone has not yet been confirmed.
 
-Für Build 26 bestanden 82 automatisierte Tests. Der lokale Build und seine Ad-hoc-Signatur wurden geprüft. Die Bedienung in der laufenden App und der Übergang mit echten Usenet-Servern stehen noch aus.
+Settings can be exported to and restored from JSON. The backup includes mobile-access settings. Credentials in backups are plain text, so backup files must remain private. The app can unpack with 7-Zip or, when selected in settings, UnRAR. With UnRAR, recognized multipart RAR archives can unpack while parts arrive. The NZB file list shows names, declared sizes, segment counts and recognized multipart RAR sets. The download history has its own resizable window and can be cleared without deleting downloaded files. The main window restores its size and position after manual resizing.
 
-Für Build 27 bestanden 83 automatisierte Tests. Ein Test über den lokalen HTTP-Listener prüfte den Zugangscode, die Übernahme von Links und Dateien und die Steuerung derselben Warteschlange. Die Weboberfläche wurde in Chrome mit simulierten Antworten bedient. App-Signatur und verpackte Ressourcen wurden geprüft. Der Praxistest mit einem iPhone im Heimnetz steht aus.
+## Changes after Beta 1
 
-Für Build 28 bestanden 84 automatisierte Tests. Ein Test mit einem unsichtbaren AppKit-Fenster prüfte den Platz für Kopf- und Fußzeile bei verschiedenen Fensterhöhen. Signatur geprüft. Der sichtbare Neustart steht noch aus.
-
-Für Build 29 wurden die Zuordnung der beiden aktiven Netzwerkanschlüsse, der HTTP-Zugriff und die App-Signatur geprüft. Die Anzeige im geöffneten Einstellungsfenster steht noch aus.
-
-Der Nutzer hat den Browserzugriff im Heimnetz und die Anmeldung am iPhone bestätigt. Build 30 enthält den korrigierten Kurzbefehl mit zwei Importfragen für die einmalige Einrichtung. Der Nutzer bestätigte anschließend, dass ein über das Teilen-Menü gesendeter NZBlnk in der Warteschlange auf dem Mac ankam. Die Übergabe einer NZB-Datei auf dem iPhone steht noch aus.
-
-Für Build 31 bestanden 84 automatisierte Tests. Das Infofenster und die Update-Suche verwenden das eigene Downloader-Repository. Die Beta erhält die geprüfte Kurzbefehldatei aus Build 30.
-
-## Entwicklung bis Build 31
-
-| Builds | Änderungen |
+| Builds | Changes |
 | --- | --- |
-| 1–3 | Eigenständige Downloader-App mit NNTP/TLS, persistenten Segmenten und parallelen Serververbindungen. Einstellungen für einen einzelnen Server werden in ein Serverprofil übernommen. |
-| 4–6 | NZBlnk-Verarbeitung mit Kategorieauswahl, zehn Suchdiensten und Unterstützung der HTTP- und HTTPS-Namensräume in NZB-Dateien. |
-| 7–10 | Entpacken mit 7-Zip, Ablage in Kategorieordnern, Status und Kategorie in der Warteschlange sowie optional pausiertes Hinzufügen. Abgeschlossene Aufträge verlassen die aktive Liste. |
-| 11–14 | Segmentspeicherung im Download-Arbeitsordner für neue Aufträge, Übertragungsgeschwindigkeit und Direct Write. Hinzu kamen optionales Behalten von NFO-Dateien, Nachbearbeitung über Datenträgergrenzen und bestätigtes Entfernen unfertiger Aufträge. |
-| 15–18 | Autostart, erweiterte Funktionen für Kategorien und Warteschlange, Menüleiste, Verlauf und Einstellungen als JSON-Sicherung. Verbesserte Medienerkennung und Verarbeitung einer NZB als Folgeauftrag. |
-| 19–21 | Anpassungen an Fenstergröße und Fortschrittsanzeige, effizientere CRC32-Prüfung, Zielwechsel bei inaktiven Aufträgen und schnellerer Beginn beim Fortsetzen. |
-| 22–25 | Unterstützung weiterer yEnc-Varianten und wechselnder Artikelnamen, bevorzugte Nutzung vorhandener Serienordner ohne Jahreszusatz und frühere Anzeige vorhandener Segmente beim Fortsetzen. |
-| 26 | Überlappende Transfers mit gemeinsamem Verbindungslimit pro Server und Nachbearbeitung in Auftragsreihenfolge. |
-| 27 | Optionale Weboberfläche im Heimnetz, NZBlnk- und Datei-Import per HTTP, Steuerung der Warteschlange und signierter iPhone-Kurzbefehl. |
-| 28 | Kopf- und Fußzeile bleiben innerhalb der verfügbaren Fensterfläche, auch bei kleinem Fenster. |
-| 29 | WLAN- und Ethernet-Adressen sind im Handy-Zugriff beschriftet. |
-| 30 | Korrigierter iPhone-Kurzbefehl mit einmaliger Eingabe von Mac-Adresse und Zugangscode beim Hinzufügen. |
-| 31 | Erste öffentliche Beta mit Umstellung der Update-Suche auf das eigene GitHub-Repository und Anleitung für den Handy-Zugriff. |
+| 32–33 | Added mobile-access settings to JSON backup and restore, retaining current mobile settings for older backups. Consolidated appearance, language, startup and queue options in the settings menu. |
+| 34 | Made download history resizable and added a confirmed clear action that removes history entries only. Saved the main window size and position after manual resizing. |
+| 35 | Added an archive-extractor setting for 7-Zip or UnRAR with Direct Unpack. 7-Zip remains the default; UnRAR can process recognized multipart RAR archives as verified parts arrive. ZIP and 7z continue to use 7-Zip. |
+| 36 | Fixed yEnc decoding for lines whose transmitted length grows beyond the advertised payload width because of escape sequences. Decoded size and CRC checks remain in place. Four live articles from each of two configured servers passed through the production decoder. |
+| 37 | Added a resizable NZB file list with filenames, declared sizes, segment counts and multipart RAR detection. The list also follows a nested follow-up NZB. |
+| 38 | Ordered parts of recognized multipart RAR archives for Direct Unpack and added a running status to the NZB file list. The user confirmed Direct Unpack and sorting with a live multipart RAR download in Build 38. |
+| 39 | Kept queue controls and the progress bar in place when long status text wraps in a narrow window. |
+
+## Validation history
+
+- Build 31 Beta 1 passed 84 automated tests. The DMG, ZIP, Applications link, app signatures and shortcut were checked. Uploaded assets matched their local copies byte for byte.
+- Build 35 passed 89 automated tests. A simulated NNTP test started extracting two 13-part RAR5 archives before the second part arrived. One test archive was password protected. Extracted output matched the test data.
+- Build 36 passed 90 automated tests. Four live articles from each of two configured servers decoded with the production yEnc decoder.
+- Build 37 passed 91 automated tests. Tests covered missing or invalid NZB size metadata and switching the file list to a follow-up NZB.
+- Build 38 passed 92 automated tests. A simulated NNTP test checked request ordering for `.rar`, `.r00` and `.r01` and the normal download path without Direct Unpack. The user later confirmed a live Direct Unpack and sorting run on this build.
+- Build 39 passed 93 automated tests. An AppKit layout test checked short and wrapped status text with changing progress values.
+- Build 40 passed all 93 automated tests. The public source build succeeded. The app and both bundled helper signatures were checked. The DMG checksum, Applications symlink and app signature were checked. The ZIP extracted successfully and contained an app executable matching the DMG copy byte for byte. The signed shortcut matched the Beta 1 asset byte for byte, and all local package checksums passed. The packages downloaded from GitHub and a fresh visible Build 40 app session have not yet been checked.
+
+The live Direct Unpack and sorting run was confirmed on Build 38, not Build 40. Keep runtime checks tied to the exact build observed. PAR2 verification and repair remain planned.

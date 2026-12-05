@@ -13,8 +13,10 @@ actor DirectWriteStorage {
     }
 
     private let directory: URL
-    private var publishedNames = Set<String>()
+    private var publishedNames: [URL: Set<String>] = [:]
     private var receipts: [Int: [Int: Receipt]] = [:]
+    private(set) var downloadFinished = false
+    private(set) var downloadFailed = false
 
     init(directory: URL) { self.directory = directory }
 
@@ -59,7 +61,15 @@ actor DirectWriteStorage {
         receipts[file, default: [:]][number] = receipt
     }
 
-    func complete(file: Int, manifest: DirectNZB.File, in staging: URL) throws {
+    func isComplete(file: Int, manifest: DirectNZB.File) -> Bool {
+        receipts[file]?.count == manifest.segments.count
+    }
+
+    func markDownloadFinished() { downloadFinished = true }
+    func markDownloadFailed() { downloadFailed = true }
+
+    @discardableResult
+    func complete(file: Int, manifest: DirectNZB.File, in staging: URL) throws -> URL {
         guard let saved = receipts[file], let first = saved[1] else { throw Self.incomplete }
         var offset: Int64 = 0
         var fullCRC: UInt32?
@@ -89,13 +99,14 @@ actor DirectWriteStorage {
         let fm = FileManager.default
         let name = manifest.outputFilename(from: first.filename, namesVary: namesVary)
         guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\\"),
-              publishedNames.insert(name.precomposedStringWithCanonicalMapping.lowercased()).inserted else {
+              publishedNames[staging, default: []].insert(name.precomposedStringWithCanonicalMapping.lowercased()).inserted else {
             throw RelayError.message("The download includes an invalid or duplicate filename.")
         }
         let target = staging.appendingPathComponent(name)
         // Keep the original data so an interrupted finalization can safely retry.
         do { try fm.linkItem(at: source, to: target) }
         catch { try fm.copyItem(at: source, to: target) }
+        return target
     }
 
     private func partialURL(_ file: Int) -> URL {

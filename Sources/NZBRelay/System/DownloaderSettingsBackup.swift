@@ -22,9 +22,10 @@ struct DownloaderSettingsBackup: Codable, Sendable {
     var completionNotifications: Bool
     var includePrereleases: Bool
     var watchedFolderPath: String?
+    var mobileAccess: MobileDownloadsAccess.Configuration?
 
     init(settings: UsenetSettings, defaults: UserDefaults = .standard,
-         launchAtLogin: Bool, watchedFolderPath: String?) {
+         launchAtLogin: Bool, watchedFolderPath: String?, mobileAccess: MobileDownloadsAccess.Configuration? = nil) {
         var exportableSettings = settings
         exportableSettings.queuePaused = false
         exportableSettings.resumeAfterQueuePause = nil
@@ -37,6 +38,7 @@ struct DownloaderSettingsBackup: Codable, Sendable {
         completionNotifications = defaults.bool(forKey: "downloaderCompletionNotificationsEnabled")
         includePrereleases = defaults.bool(forKey: "downloaderIncludePrereleases")
         self.watchedFolderPath = watchedFolderPath.flatMap { Self.validFolderPath($0) ? $0 : nil }
+        self.mobileAccess = mobileAccess
     }
 
     private init(usenet: UsenetSettings, language: AppLanguage, appearance: AppAppearance,
@@ -68,6 +70,7 @@ struct DownloaderSettingsBackup: Codable, Sendable {
         guard data.count <= maximumBytes, var backup = try? JSONDecoder().decode(Self.self, from: data),
               backup.format == formatName, backup.version == schemaVersion,
               backup.watchedFolderPath.map(validFolderPath) ?? true,
+              backup.mobileAccess?.isValid != false,
               valid(settings: backup.usenet) else { throw invalidBackup }
         // These fields point at transient queue activity and may reference a job
         // that is absent on this Mac; do not restore them from portable settings.
@@ -107,6 +110,9 @@ struct DownloaderSettingsBackup: Codable, Sendable {
                      "Abschlussmitteilungen: \(completionNotifications ? "ein" : "aus")",
                      "Vorabversionen: \(includePrereleases ? "ein" : "aus")"]
         if let watchedFolderPath { lines.append("Überwachter Ordner: \(watchedFolderPath) (muss nach Import erneut freigegeben werden)") }
+        if let mobileAccess {
+            lines.append("Handy-Zugriff: \(mobileAccess.enabled ? "ein" : "aus") (Port \(mobileAccess.port))")
+        }
         lines.append("Die JSON-Datei enthält Zugangsdaten im Klartext.")
         return lines.joined(separator: "\n")
     }
@@ -225,6 +231,7 @@ struct DownloaderSettingsBackupView: View {
     let settings: UsenetSettings
     let launchAtLogin: Bool
     let watchedFolderPath: String?
+    let mobileAccess: MobileDownloadsAccess
     let onApply: (DownloaderSettingsBackup) -> Void
     @State private var controller = DownloaderSettingsBackupController()
 
@@ -232,7 +239,8 @@ struct DownloaderSettingsBackupView: View {
         VStack(alignment: .leading, spacing: 12) {
             Button("Einstellungen exportieren …") {
                 controller.export(DownloaderSettingsBackup(settings: settings, launchAtLogin: launchAtLogin,
-                                                            watchedFolderPath: watchedFolderPath))
+                                                            watchedFolderPath: watchedFolderPath,
+                                                            mobileAccess: mobileAccess.configuration))
             }
             Button("Einstellungen importieren …") {
                 controller.importSettings(onConfirm: onApply)

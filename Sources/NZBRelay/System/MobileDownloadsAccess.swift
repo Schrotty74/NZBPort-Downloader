@@ -11,6 +11,20 @@ final class MobileDownloadsAccess {
         let interfaceName: String
     }
 
+    struct Configuration: Codable, Equatable, Sendable {
+        let enabled: Bool
+        let port: UInt16
+        let accessCode: String
+
+        var isValid: Bool {
+            guard port >= 1024 else { return false }
+            if accessCode.isEmpty { return !enabled }
+            return accessCode.utf8.count == 32 && accessCode.utf8.allSatisfy {
+                (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0)
+            }
+        }
+    }
+
     static let defaultPort: UInt16 = 8765
     private static let portKey = "mobileDownloadsPort"
     private static let enabledKey = "mobileDownloadsEnabled"
@@ -22,6 +36,9 @@ final class MobileDownloadsAccess {
     private(set) var ready = false
     private(set) var error: String?
     private(set) var addresses: [Address] = []
+    var configuration: Configuration {
+        Configuration(enabled: enabled, port: port, accessCode: code)
+    }
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var server: LocalHTTPServer?
     @ObservationIgnored private var generation = 0
@@ -37,6 +54,18 @@ final class MobileDownloadsAccess {
 
     func startIfEnabled(downloads: DirectDownloadsModel) {
         if enabled, server == nil { begin(downloads: downloads) }
+    }
+
+    func restoreConfiguration(_ restored: Configuration?, downloads: DirectDownloadsModel) {
+        guard let restored, restored != configuration else { return }
+        stop()
+        enabled = restored.enabled
+        port = restored.port
+        code = restored.accessCode
+        defaults.set(enabled, forKey: Self.enabledKey)
+        defaults.set(Int(port), forKey: Self.portKey)
+        defaults.set(code, forKey: Self.codeKey)
+        startIfEnabled(downloads: downloads)
     }
 
     func setEnabled(_ value: Bool, port newPort: UInt16? = nil, downloads: DirectDownloadsModel) {

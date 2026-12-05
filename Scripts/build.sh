@@ -17,15 +17,27 @@ if [[ ! -f "$ARCHIVER_ARCHIVE" ]]; then
 fi
 printf '%s  %s\n' "$ARCHIVER_SHA256" "$ARCHIVER_ARCHIVE" | shasum -a 256 -c -
 tar -xf "$ARCHIVER_ARCHIVE" -C "$ICON_BUILD_DIR" 7zz License.txt
+UNRAR_ARCHIVE="$PROJECT_DIR/Build/rarmacos-arm-723.tar.gz"
+UNRAR_SHA256="68b393c000758d477fde43c955ff7542f12f76f3f5e87cdda923152fc791bd4d"
+if [[ ! -f "$UNRAR_ARCHIVE" ]]; then
+    curl -fsSL "https://www.rarlab.com/rar/rarmacos-arm-723.tar.gz" -o "$ICON_BUILD_DIR/unrar.tar.gz"
+    printf '%s  %s\n' "$UNRAR_SHA256" "$ICON_BUILD_DIR/unrar.tar.gz" | shasum -a 256 -c -
+    mv "$ICON_BUILD_DIR/unrar.tar.gz" "$UNRAR_ARCHIVE"
+fi
+printf '%s  %s\n' "$UNRAR_SHA256" "$UNRAR_ARCHIVE" | shasum -a 256 -c -
+tar -xzf "$UNRAR_ARCHIVE" -C "$ICON_BUILD_DIR" rar/unrar rar/license.txt
 mkdir -p "$APP_DIR/Contents/Helpers"
 install -m 755 "$ICON_BUILD_DIR/7zz" "$APP_DIR/Contents/Helpers/7zz"
 codesign --force --sign - "$APP_DIR/Contents/Helpers/7zz"
+install -m 755 "$ICON_BUILD_DIR/rar/unrar" "$APP_DIR/Contents/Helpers/unrar"
+codesign --force --sign - "$APP_DIR/Contents/Helpers/unrar"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 cp "$BIN_DIR/NZBRelay" "$APP_DIR/Contents/MacOS/NZBPortDownloader"
 xcrun strip -S "$APP_DIR/Contents/MacOS/NZBPortDownloader"
 cp "$PROJECT_DIR/Resources/Info.plist" "$APP_DIR/Contents/Info.plist"
 swift "$PROJECT_DIR/Scripts/RenderBrand.swift" "$PROJECT_DIR/Resources"
 install -m 644 "$ICON_BUILD_DIR/License.txt" "$APP_DIR/Contents/Resources/7-Zip-License.txt"
+install -m 644 "$ICON_BUILD_DIR/rar/license.txt" "$APP_DIR/Contents/Resources/UnRAR-License.txt"
 cp "$PROJECT_DIR/Resources/BrandMark.png" "$APP_DIR/Contents/Resources/BrandMark.png"
 RESOURCE_BUNDLE="NZBRelay_RelayCore.bundle"
 if [[ -d "$APP_DIR/Contents/Resources/$RESOURCE_BUNDLE" ]]; then

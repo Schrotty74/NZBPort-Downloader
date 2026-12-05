@@ -18,10 +18,12 @@
 ## Queue and completed files
 
 - Direct Write stores each segment at its offset in the working file. The persistent cache verifies downloaded segments when a job resumes and fetches missing or damaged parts again.
+- Choose 7-Zip or UnRAR under **Settings → Archive extraction**. 7-Zip remains the default and handles formats such as ZIP and 7z. When UnRAR is selected, the app can start extracting a recognized multipart RAR archive as its verified parts arrive. The NZB file list shows the archive members, their declared sizes and segment counts, and whether a multipart RAR set was recognized. It also indicates when Direct Unpack is running.
 
 - Add new jobs in a paused state if you want to review the queue before downloading. Pause or resume individual jobs or the entire queue. Remove unfinished jobs with confirmation.
 - Server connection limits are shared across overlapping downloads. Unpacking and sorting run in queue order.
 - Completed jobs leave the active queue and remain in the history. You can see queue status in the menu bar and enable macOS notifications for completed and failed jobs.
+- The history opens in a resizable window. Clear it from the menu after confirmation; this removes history entries and leaves downloaded files in place. The main window restores its size and position after you resize it.
 - The app prefers a matching existing TV folder without a year suffix. A new folder can take its year from the release name. You can choose to keep NFO files with the finished files.
 - If the only payload after downloading or unpacking is another NZB file, the app can queue it as a follow-up with the same category, destination and priority.
 
@@ -37,4 +39,4 @@
 
 - Enable launch at login to start in the menu bar with the main window closed.
 - The interface is available in English and German and can follow the system language. Choose a color theme and follow the system appearance or select light or dark mode.
-- Export settings to a JSON backup, preview an import before restoring it, or reset preferences. The app stores server and search credentials locally. Backup files can contain those credentials in plain text, so keep the files private.
+- Export settings to a JSON backup, preview an import before restoring it, or reset preferences. Backups include the mobile access configuration and other app settings. The app stores server and search credentials locally. Backup files can contain those credentials in plain text, so keep the files private.

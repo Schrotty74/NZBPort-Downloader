@@ -28,7 +28,24 @@ func directNZBOrdersSegmentsAndIgnoresMetadata(_ namespace: String) throws {
         #expect(manifest.files.count == 1)
         #expect(file.segments.map(\.number) == [1, 2])
         #expect(file.segments.map(\.messageID) == ["first@example.invalid", "second@example.invalid"])
+        #expect(file.declaredBytes == 579)
     }
+}
+
+@Test func directNZBDeclaredBytesAreOptionalAndOverflowSafe() throws {
+    func parse(_ byteAttributes: [String?]) throws -> DirectNZB.File {
+        let segments = byteAttributes.enumerated().map { index, bytes in
+            let size = bytes.map { " bytes=\"\($0)\"" } ?? ""
+            return "<segment number=\"\(index + 1)\"\(size)>article\(index)@invalid</segment>"
+        }.joined()
+        let xml = "<nzb><file subject='&quot;sample.mkv&quot;'><segments>\(segments)</segments></file></nzb>"
+        return try #require(DirectNZB(data: Data(xml.utf8)).files.first)
+    }
+
+    #expect(try parse(["12", "30"]).declaredBytes == 42)
+    #expect(try parse(["12", nil]).declaredBytes == nil)
+    #expect(try parse(["12", "invalid"]).declaredBytes == nil)
+    #expect(try parse([String(Int64.max), "1"]).declaredBytes == nil)
 }
 
 @Test(arguments: [
@@ -70,6 +87,19 @@ func directNZBRejectsInvalidManifest(_ xml: String) throws {
     #expect(part.totalSize == 9)
     #expect(part.fullCRC32 == 0xcbf4_3926)
     #expect(part.data == Data("6789".utf8))
+}
+
+@Test func yEncAcceptsLinesWrappedBeforeEscaping() throws {
+    let payload = Data([61, 64, 61, 74, 61, 77, 61, 125])
+    let header = Data("=ybegin line=4 size=4 name=example.bin".utf8)
+    let trailer = Data("=yend size=4 crc32=7a740808".utf8)
+    #expect(try YEncPart.decode([header, payload, trailer]).data == Data([214, 224, 227, 19]))
+    #expect(throws: RelayError.self) {
+        try YEncPart.decode([Data("=ybegin line=3 size=4 name=example.bin".utf8), payload, trailer])
+    }
+    #expect(throws: RelayError.self) {
+        try YEncPart.decode([header, payload, Data("=yend size=4 crc32=00000000".utf8)])
+    }
 }
 
 @Test(arguments: ["../x", #"dir\x"#, "dir/x", "disk:x", ".", "..", " "])

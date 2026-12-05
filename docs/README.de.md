@@ -1,8 +1,8 @@
 # NZBPort Downloader für macOS
 
-[English](README.md) · [Beta herunterladen](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.1) · [Handy-Zugriff einrichten](MOBILE.de.md) · [Import-API](API.de.md)
+[English](README.md) · [Beta 2 herunterladen](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.2) · [Handy-Zugriff einrichten](MOBILE.de.md) · [Import-API](API.de.md)
 
-NZBPort Downloader ist ein eigenständiger Usenet-Downloader für Macs mit Apple Silicon. Du kannst NZB-Dateien und NZBlnk-Links öffnen und Inhalte direkt über NNTP mit TLS laden. Unterbrochene Downloads lassen sich fortsetzen, Archive mit 7-Zip entpacken und die Warteschlange im Heimnetz am iPhone steuern.
+NZBPort Downloader ist ein eigenständiger Usenet-Downloader für Macs mit Apple Silicon. Du kannst NZB-Dateien und NZBlnk-Links öffnen und Inhalte direkt über NNTP mit TLS laden. Unterbrochene Downloads lassen sich fortsetzen. Für Archive stehen 7-Zip und optional UnRAR zur Wahl. Über ein Handy im selben Heimnetz kannst du Downloads hinzufügen und die Warteschlange steuern.
 
 ## Die zehn wichtigsten Funktionen
 
@@ -10,12 +10,12 @@ NZBPort Downloader ist ein eigenständiger Usenet-Downloader für Macs mit Apple
 2. Mehrere Usenet-Server mit bis zu 15 Verbindungen pro aktivem Server. Fehlt ein Artikel, fragt die App bei den anderen aktiven Servern nach.
 3. Überlappende Downloads und Nachbearbeitung. Der nächste Auftrag kann freie Verbindungen nutzen, während der aktuelle noch lädt, entpackt oder einsortiert wird.
 4. Fortsetzen mit Direct Write. Die App schreibt Teile direkt an ihre Position, prüft sie beim Fortsetzen und lädt fehlende oder beschädigte Teile erneut.
-5. Handy-Zugriff im Heimnetz. Füge in der Weboberfläche einen NZBlnk ein, lade eine NZB-Datei hoch oder steuere die Warteschlange. Über den optionalen iPhone-Kurzbefehl kannst du Links und Dateien direkt aus dem Teilen-Menü senden.
+5. Downloads vom Handy hinzufügen. Füge in der Weboberfläche einen NZBlnk ein, lade eine NZB-Datei hoch oder steuere die Warteschlange. Der optionale iPhone-Kurzbefehl übernimmt Links und Dateien aus dem Teilen-Menü.
 6. NZB- und NZBlnk-Import je nach Eingabe über Dateiauswahl, Drag-and-drop, Zwischenablage oder einen optional überwachten Ordner.
 7. Zehn Suchdienste, darunter Easynews. Die Reihenfolge ist einstellbar und jeder Dienst lässt sich einzeln testen.
 8. Automatische Kategoriezuordnung für Serien, Filme und Spiele mit eigenen Regeln und Ordnern. Bei unklaren Titeln kannst du die Kategorie wählen.
 9. Warteschlange und Verlauf mit Prioritäten, Pause und Fortsetzen, aktueller Geschwindigkeit sowie Schätzungen für Restgröße und Restzeit.
-10. Automatisches Entpacken mit 7-Zip. Erkannte Filme und Serienfolgen benennt die App um und sortiert sie ein.
+10. Archive mit 7-Zip oder optional UnRAR entpacken. Mit UnRAR kann die App erkannte mehrteilige RAR-Archive schon während des Downloads entpacken. Erkannte Filme und Serienfolgen benennt sie um und sortiert sie ein.
 
 [Weitere Funktionen und Einstellungen](FEATURES.de.md)
 
@@ -47,7 +47,7 @@ Checke den Tag der gewünschten Version aus. Verwende Xcode mit dem macOS-26-SDK
 zsh Scripts/build.sh
 ```
 
-Das Skript lädt den 7-Zip-Helper in der festgelegten Version, prüft seine Prüfsumme und legt die ad hoc signierte App unter `Build/NZBPort Downloader.app` ab. Mit `swift test` führst du im selben Ordner die Pakettests aus.
+Das Skript lädt die festgelegten Versionen von 7-Zip und UnRAR, prüft ihre Prüfsummen und legt die ad hoc signierte App unter `Build/NZBPort Downloader.app` ab. Mit `swift test` führst du im selben Ordner die Pakettests aus.
 
 [Projektstand und Planung](project/PROJECT_CONTEXT.md) · [Sicherheit (Englisch)](SECURITY.md)
 

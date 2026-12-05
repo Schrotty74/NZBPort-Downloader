@@ -11,7 +11,14 @@ public struct DirectNZB: Sendable {
         }
 
         public let segments: [Segment]
-        let suggestedFilename: String?
+        public let suggestedFilename: String?
+        public let declaredBytes: Int64?
+
+        init(segments: [Segment], suggestedFilename: String?, declaredBytes: Int64? = nil) {
+            self.segments = segments
+            self.suggestedFilename = suggestedFilename
+            self.declaredBytes = declaredBytes
+        }
 
         func outputFilename(from encodedName: String, namesVary: Bool = false) -> String {
             if namesVary || URL(fileURLWithPath: encodedName).pathExtension.isEmpty {
@@ -23,6 +30,7 @@ public struct DirectNZB: Sendable {
 
     public let files: [File]
     let archivePassword: String?
+    public var directUnpackVolumeCount: Int { DirectRARExtraction.plan(for: self).count }
 
     public init(data: Data) throws {
         guard data.count <= 16 * 1024 * 1024, let xml = Self.xmlText(data),
@@ -67,6 +75,8 @@ private final class DirectNZBReader: NSObject, XMLParserDelegate {
     private var messageIDs: Set<String> = []
     private var sawSegments = false
     private var suggestedFilename: String?
+    private var declaredBytes: Int64 = 0
+    private var hasValidDeclaredBytes = true
     private var segmentNumber: Int?
     private var segmentText = ""
     private var passwordText: String?
@@ -89,6 +99,8 @@ private final class DirectNZBReader: NSObject, XMLParserDelegate {
             reject(parser)
         } else if path == Self.filePath {
             suggestedFilename = Self.filename(in: attributeDict["subject"])
+            declaredBytes = 0
+            hasValidDeclaredBytes = true
         } else if path == Self.segmentsPath {
             if sawSegments { reject(parser) }
             sawSegments = true
@@ -98,6 +110,22 @@ private final class DirectNZBReader: NSObject, XMLParserDelegate {
             guard let text = attributeDict["number"], let number = positiveDecimal(text, as: Int.self) else {
                 reject(parser)
                 return
+            }
+            if let bytes = attributeDict["bytes"] {
+                if hasValidDeclaredBytes {
+                    if let size = Self.nonnegativeByteCount(bytes) {
+                        let (sum, overflow) = declaredBytes.addingReportingOverflow(size)
+                        if overflow {
+                            hasValidDeclaredBytes = false
+                        } else {
+                            declaredBytes = sum
+                        }
+                    } else {
+                        hasValidDeclaredBytes = false
+                    }
+                }
+            } else {
+                hasValidDeclaredBytes = false
             }
             segmentNumber = number
             segmentText = ""
@@ -154,8 +182,11 @@ private final class DirectNZBReader: NSObject, XMLParserDelegate {
                 reject(parser)
                 return
             }
-            files.append(.init(segments: segments, suggestedFilename: suggestedFilename))
+            files.append(.init(segments: segments, suggestedFilename: suggestedFilename,
+                               declaredBytes: hasValidDeclaredBytes ? declaredBytes : nil))
             suggestedFilename = nil
+            declaredBytes = 0
+            hasValidDeclaredBytes = true
             segments.removeAll()
             sawSegments = false
         }
@@ -176,6 +207,11 @@ private final class DirectNZBReader: NSObject, XMLParserDelegate {
         }
         let unique = Set(candidates)
         return unique.count == 1 ? unique.first : nil
+    }
+
+    private static func nonnegativeByteCount(_ text: String) -> Int64? {
+        guard !text.isEmpty, text.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
+        return Int64(text)
     }
 
     func parser(_ parser: XMLParser, foundInternalEntityDeclarationWithName name: String, value: String?) {
@@ -259,7 +295,8 @@ public struct YEncPart: Sendable {
                 return Self(filename: filename, offset: offset, totalSize: totalSize, partNumber: partNumber,
                             fullCRC32: fullCRC, data: decoded)
             }
-            guard line.count <= lineLength + 1 else { throw invalid }
+            // Some posters wrap before escaping; each escape then adds one wire byte.
+            let lineStart = decoded.count
             var escaped = false
             for byte in line {
                 guard byte != 0, byte != 10, byte != 13 else { throw invalid }
@@ -267,7 +304,7 @@ public struct YEncPart: Sendable {
                     escaped = true
                     continue
                 }
-                guard decoded.count < expectedSize else { throw invalid }
+                guard decoded.count - lineStart < lineLength, decoded.count < expectedSize else { throw invalid }
                 decoded.append(escaped ? byte &- 64 &- 42 : byte &- 42)
                 escaped = false
             }

@@ -1,6 +1,20 @@
 import Foundation
 import RelayCore
 
+enum ArchiveExtractionMode: String, Codable, CaseIterable, Identifiable {
+    case sevenZip
+    case unrarDirect
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .sevenZip: L("7-Zip")
+        case .unrarDirect: L("UnRAR mit Direct Unpack")
+        }
+    }
+}
+
 struct UsenetServerProfile: Codable, Identifiable {
     var id = UUID()
     var name = ""
@@ -51,6 +65,7 @@ struct UsenetSettings: Codable {
     var addsDownloadsPaused = false
     var keepsNFOFiles = false
     var trashesImportedNZBs = false
+    var archiveExtractionMode: ArchiveExtractionMode = .sevenZip
     var indexers = DirectIndexerSettings()
 
     var categories: [DirectCategory] { DirectCategory.builtIn + customCategories }
@@ -94,6 +109,7 @@ struct UsenetSettings: Codable {
         addsDownloadsPaused = try values.decodeIfPresent(Bool.self, forKey: .addsDownloadsPaused) ?? false
         keepsNFOFiles = try values.decodeIfPresent(Bool.self, forKey: .keepsNFOFiles) ?? false
         trashesImportedNZBs = try values.decodeIfPresent(Bool.self, forKey: .trashesImportedNZBs) ?? false
+        archiveExtractionMode = try values.decodeIfPresent(ArchiveExtractionMode.self, forKey: .archiveExtractionMode) ?? .sevenZip
         indexers = try values.decodeIfPresent(DirectIndexerSettings.self, forKey: .indexers) ?? .init()
         if let profiles = try values.decodeIfPresent([UsenetServerProfile].self, forKey: .servers) {
             servers = profiles
@@ -109,7 +125,7 @@ struct UsenetSettings: Codable {
         }
     }
 
-    private enum CodingKeys: String, CodingKey { case servers, destination, categoryFolders, automaticallyCategorizes, addsDownloadsPaused, keepsNFOFiles, trashesImportedNZBs, indexers
+    private enum CodingKeys: String, CodingKey { case servers, destination, categoryFolders, automaticallyCategorizes, addsDownloadsPaused, keepsNFOFiles, trashesImportedNZBs, archiveExtractionMode, indexers
         case customCategories, hiddenCategories, categoryFavorites, categoryRules, categoryMappings, queuePaused, resumeAfterQueuePause }
     private enum LegacyKeys: String, CodingKey { case host, port, username, password }
 }

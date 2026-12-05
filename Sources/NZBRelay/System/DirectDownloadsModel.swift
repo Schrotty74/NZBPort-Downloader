@@ -20,6 +20,7 @@ final class DirectDownloadsModel {
         var lastProgressUpdate = 0.0
         var isPausing = false
         var isWaitingForProcessing = false
+        var isDirectUnpacking = false
         var processingPhase: DirectDownloadEngine.ProcessingPhase?
         var presentSegments: Int { min(totalSegments, completedSegments + pendingCacheChecks) }
     }
@@ -36,6 +37,7 @@ final class DirectDownloadsModel {
     var notice: Notice?
     var showsCategories = false
     var showsIndexers = false
+    var inspectedJob: DirectDownloadJob?
     var panel: DownloaderPanel?
     var categorySelection: DirectIntake?
     var duplicateIntake: DirectIntake?
@@ -288,6 +290,12 @@ final class DirectDownloadsModel {
         catch { notice = Notice(error: error) }
     }
 
+    func downloadManifest(for id: UUID) async throws -> DirectNZB {
+        try await Task.detached(priority: .userInitiated) { [store] in
+            try DirectNZB(data: store.manifestData(for: id))
+        }.value
+    }
+
     func saveNZB(for intake: DirectIntake) {
         Task {
             do {
@@ -322,6 +330,10 @@ final class DirectDownloadsModel {
 
     func setKeepsNFOFiles(_ value: Bool) {
         changeSettings { $0.keepsNFOFiles = value }
+    }
+
+    func setArchiveExtractionMode(_ mode: ArchiveExtractionMode) {
+        changeSettings { $0.archiveExtractionMode = mode }
     }
 
     func setAutomaticCategories(_ value: Bool) {
@@ -518,15 +530,21 @@ final class DirectDownloadsModel {
             case nil: break
             }
             if transfer.totalSegments == 0 { return L("Download wird vorbereitet …") }
+            if transfer.isDirectUnpacking, transfer.completedSegments == transfer.totalSegments {
+                return L("Dateien werden entpackt …")
+            }
             if transfer.completedSegments == transfer.totalSegments {
                 return job.usesDirectWrite == true ? L("Dateien werden geprüft …") : L("Dateien werden zusammengesetzt …")
             }
             if transfer.presentSegments == transfer.totalSegments, transfer.pendingCacheChecks > 0 {
                 return L("Gespeicherte Teile werden geprüft …")
             }
-            let progress = L("\(transfer.presentSegments) von \(transfer.totalSegments) Teilen geladen")
-            guard let rate = transfer.speed else { return progress }
-            return progress + " · " + ByteCountFormatter.string(fromByteCount: rate, countStyle: .decimal) + "/s"
+            var progress = L("\(transfer.presentSegments) von \(transfer.totalSegments) Teilen geladen")
+            if let rate = transfer.speed {
+                progress += " · " + ByteCountFormatter.string(fromByteCount: rate, countStyle: .decimal) + "/s"
+            }
+            if transfer.isDirectUnpacking { progress += " · " + L("Direct Unpack") }
+            return progress
         }
         switch job.state {
         case .queued: return L("Wartet")
@@ -698,6 +716,8 @@ final class DirectDownloadsModel {
             transfers[id] = Transfer()
             notice = nil
             let engine = DirectDownloadEngine(store: store)
+            let helpers = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers", isDirectory: true)
+            let unrar = settings.archiveExtractionMode == .unrarDirect ? helpers.appendingPathComponent("unrar") : nil
             let report: DirectDownloadEngine.Progress = { [weak self] completed, total, bytes, restored, pendingCache in
                 await self?.updateProgress(id: id, completed: completed, total: total, bytes: bytes,
                                            restored: restored, pendingCache: pendingCache)
@@ -707,19 +727,24 @@ final class DirectDownloadsModel {
                 do {
                     let generation = isLookahead ? await batch.budget.beginLookaheadGeneration() : 0
                     try Task.checkCancellation()
+                    let preparedRAR: PreparedRARExtraction?
                     do {
                         let meter = Task { await measureDownloadSpeed(for: id) }
                         defer {
                             meter.cancel()
                             transfers[id]?.speed = nil
                         }
-                        _ = try await engine.run(
+                        preparedRAR = try await engine.runForProcessing(
                             job, servers: batch.servers, budget: batch.budget, isLookahead: isLookahead,
-                            lookaheadGeneration: generation, onConnectionReleased: {
+                            lookaheadGeneration: generation, unrar: unrar,
+                            mayStartDirectUnpack: { await self.activeJob == id },
+                            onDirectUnpackActivity: { active in await self.updateDirectUnpack(active, for: id) },
+                            onConnectionReleased: {
                                 await self.allowLookahead(after: id, generation: generation, budget: batch.budget)
                             }, progress: report
-                        )
+                        ).preparedRAR
                     }
+                    defer { preparedRAR?.discard() }
                     try Task.checkCancellation()
                     if activeJob != id {
                         transfers[id]?.isWaitingForProcessing = true
@@ -730,8 +755,8 @@ final class DirectDownloadsModel {
                     transfers[id]?.processingPhase = .preparing
                     await allowLookahead(after: id, generation: generation, budget: batch.budget)
                     try Task.checkCancellation()
-                    let tool = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/7zz")
-                    let result = try await engine.finish(job, using: tool, keepNFO: settings.keepsNFOFiles) { phase in
+                    let result = try await engine.finish(job, using: helpers.appendingPathComponent("7zz"),
+                                                         unrar: unrar, preparedRAR: preparedRAR, keepNFO: settings.keepsNFOFiles) { phase in
                         await self.updateProcessingPhase(phase, for: id)
                     }
                     let output: URL
@@ -802,6 +827,7 @@ final class DirectDownloadsModel {
             try? store.clearCache(for: next.id)
             throw error
         }
+        if inspectedJob?.id == job.id { inspectedJob = next }
         do { try await store.discardUnfinishedFiles(for: job) }
         catch { notice = Notice(error: error) }
     }
@@ -877,6 +903,10 @@ final class DirectDownloadsModel {
 
     private func save(_ job: DirectDownloadJob) throws {
         try persist(jobs.map { $0.id == job.id ? job : $0 })
+    }
+
+    private func updateDirectUnpack(_ active: Bool, for id: UUID) {
+        transfers[id]?.isDirectUnpacking = active
     }
 
     private func updateProcessingPhase(_ phase: DirectDownloadEngine.ProcessingPhase, for id: UUID) {

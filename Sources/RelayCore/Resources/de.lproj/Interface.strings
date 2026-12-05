@@ -148,6 +148,9 @@
 "Die Sicherung ersetzt die gespeicherten Einstellungen, auch die API-Keys und den Autostart." = "Die Sicherung ersetzt die gespeicherten Einstellungen, auch die API-Keys und den Autostart.";
 "Downloadordner wählen …" = "Downloadordner wählen …";
 "Downloadordner" = "Downloadordner";
+"Archiv entpacken" = "Archiv entpacken";
+"7-Zip" = "7-Zip";
+"UnRAR mit Direct Unpack" = "UnRAR mit Direct Unpack";
 "Einstellungen auf Standard zurückgesetzt." = "Einstellungen auf Standard zurückgesetzt.";
 "Einstellungen exportieren …" = "Einstellungen exportieren …";
 "Einstellungen exportiert." = "Einstellungen exportiert.";

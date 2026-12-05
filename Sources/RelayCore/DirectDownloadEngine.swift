@@ -179,6 +179,18 @@ public struct DirectDownloadEngine: Sendable {
                     lookaheadGeneration: UInt64 = 0,
                     onConnectionReleased: (@Sendable () async -> Void)? = nil,
                     progress: Progress? = nil) async throws -> URL {
+        try await runForProcessing(job, servers: servers, budget: budget, isLookahead: isLookahead,
+                                   lookaheadGeneration: lookaheadGeneration,
+                                   onConnectionReleased: onConnectionReleased, progress: progress).directory
+    }
+
+    public func runForProcessing(_ job: DirectDownloadJob, servers: [ServerPool],
+                                 budget: DownloadConnectionBudget?, isLookahead: Bool = false,
+                                 lookaheadGeneration: UInt64 = 0, unrar: URL? = nil,
+                                 mayStartDirectUnpack: @escaping @Sendable () async -> Bool = { true },
+                                 onDirectUnpackActivity: (@Sendable (Bool) async -> Void)? = nil,
+                                 onConnectionReleased: (@Sendable () async -> Void)? = nil,
+                                 progress: Progress? = nil) async throws -> (directory: URL, preparedRAR: PreparedRARExtraction?) {
         guard job.destination.isFileURL,
               !job.destination.path.isEmpty, job.destination.path.hasPrefix("/") else {
             throw RelayError.message("Choose a local download folder.")
@@ -191,32 +203,53 @@ public struct DirectDownloadEngine: Sendable {
             guard values.isDirectory == true, values.isSymbolicLink != true else {
                 throw RelayError.message("The download destination is already occupied.")
             }
-            return job.downloadOutput
+            return (job.downloadOutput, nil)
         }
 
         let manifest = try store.manifest(for: job.id)
         let cache = try segmentDirectory(for: job)
-        let work = manifest.files.enumerated().flatMap { index, file in
-            file.segments.map { SegmentWork(file: index, segment: $0, cache: cache) }
-        }
         let writer = job.usesDirectWrite == true ? DirectWriteStorage(directory: cache) : nil
-        try await fetchMissing(work, servers: servers, budget: budget, isLookahead: isLookahead,
-                               lookaheadGeneration: lookaheadGeneration,
-                               onConnectionReleased: onConnectionReleased, progress: progress,
-                               writer: writer, cache: cache)
-        try Task.checkCancellation()
-        if let writer {
-            let staging = try prepareAssembly(for: job)
-            defer { try? FileManager.default.removeItem(at: staging) }
-            for (index, file) in manifest.files.enumerated() {
-                try Task.checkCancellation()
-                try await writer.complete(file: index, manifest: file, in: staging)
-            }
-            try Task.checkCancellation()
-            try FileManager.default.moveItem(at: staging, to: job.downloadOutput)
-            return job.downloadOutput
+        let volumes = writer != nil && job.downloadWorkspace != nil && unrar != nil
+            ? DirectRARExtraction.plan(for: manifest) : []
+        let archiveFiles = volumes.map(\.fileIndex)
+        let archiveFileSet = Set(archiveFiles)
+        let orderedFiles = archiveFiles + manifest.files.indices.filter { !archiveFileSet.contains($0) }
+        let prioritizedSegments = archiveFiles.reduce(0) { $0 + manifest.files[$1].segments.count }
+        let work = orderedFiles.flatMap { index in
+            manifest.files[index].segments.map { SegmentWork(file: index, segment: $0, cache: cache) }
         }
-        return try assemble(manifest, cache: cache, job: job)
+        async let preparedRAR: PreparedRARExtraction? = {
+            guard !volumes.isEmpty, let writer, let unrar, let workspace = job.downloadWorkspace else { return nil }
+            let prepared = await DirectRARExtraction.prepare(volumes: volumes, manifest: manifest, writer: writer, workspace: workspace, tool: unrar,
+                                                           mayStart: mayStartDirectUnpack, onStart: { await onDirectUnpackActivity?(true) })
+            await onDirectUnpackActivity?(false)
+            return prepared
+        }()
+        // A RAR can finish before the remaining NZB files succeed. Discard its provisional output on failure.
+        do {
+            try await fetchMissing(work, prioritizedSegments: prioritizedSegments, servers: servers, budget: budget, isLookahead: isLookahead,
+                                   lookaheadGeneration: lookaheadGeneration,
+                                   onConnectionReleased: onConnectionReleased, progress: progress,
+                                   writer: writer, cache: cache)
+            try Task.checkCancellation()
+            if let writer {
+                let staging = try prepareAssembly(for: job)
+                defer { try? FileManager.default.removeItem(at: staging) }
+                for (index, file) in manifest.files.enumerated() {
+                    try Task.checkCancellation()
+                    try await writer.complete(file: index, manifest: file, in: staging)
+                }
+                try Task.checkCancellation()
+                try FileManager.default.moveItem(at: staging, to: job.downloadOutput)
+                await writer.markDownloadFinished()
+                return (job.downloadOutput, await preparedRAR)
+            }
+            return (try assemble(manifest, cache: cache, job: job), nil)
+        } catch {
+            if let writer { await writer.markDownloadFailed() }
+            await preparedRAR?.discard()
+            throw error
+        }
     }
 
     private func segmentDirectory(for job: DirectDownloadJob) throws -> URL {
@@ -235,7 +268,7 @@ public struct DirectDownloadEngine: Sendable {
         return cache
     }
 
-    private func fetchMissing(_ work: [SegmentWork], servers: [ServerPool], budget: DownloadConnectionBudget?,
+    private func fetchMissing(_ work: [SegmentWork], prioritizedSegments: Int, servers: [ServerPool], budget: DownloadConnectionBudget?,
                               isLookahead: Bool, lookaheadGeneration: UInt64,
                               onConnectionReleased: (@Sendable () async -> Void)?,
                               progress: Progress?, writer: DirectWriteStorage?, cache: URL) async throws {
@@ -254,8 +287,11 @@ public struct DirectDownloadEngine: Sendable {
             }
             return
         }
-        // Begin requests for missing articles without waiting for stored payloads to be verified.
-        var waiting = work.indices.filter { !cached.contains($0) } + cached.sorted()
+        // Verify cached RAR segments in volume order too, so a resumed set can start unpacking early.
+        // For ordinary files, begin missing requests before verifying cached payloads.
+        let ordinary = work.indices.dropFirst(prioritizedSegments)
+        var waiting = Array(work.indices.prefix(prioritizedSegments))
+            + ordinary.filter { !cached.contains($0) } + ordinary.filter { cached.contains($0) }
         let maximum = servers.map(\.connections).max() ?? 1
         // Give each server a slot before adding its extra connections. Even
         // small NZBs can benefit from more than one server.
@@ -477,14 +513,16 @@ public struct DirectDownloadEngine: Sendable {
         return job.downloadOutput
     }
 
-    public func finish(_ job: DirectDownloadJob, using tool: URL, keepNFO: Bool = false,
+    public func finish(_ job: DirectDownloadJob, using tool: URL, unrar: URL? = nil,
+                       preparedRAR: PreparedRARExtraction? = nil, keepNFO: Bool = false,
                        onPhase: ProcessingProgress? = nil) async throws -> Completion {
         let password = try store.manifest(for: job.id).archivePassword
         if let nested = try DirectArchiveExtraction.containedNZB(in: job.downloadOutput, title: job.title, password: password) {
             return .followNZB(nested)
         }
         let archives = try DirectArchiveExtraction.entryArchives(in: job.downloadOutput)
-        return try await DirectArchiveExtraction.finish(job, archives: archives, tool: tool, password: password,
+        return try await DirectArchiveExtraction.finish(job, archives: archives, tool: tool, unrar: unrar,
+                                                        preparedRAR: preparedRAR, password: password,
                                                         keepNFO: keepNFO, onPhase: onPhase)
     }
 

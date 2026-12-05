@@ -44,6 +44,28 @@ import Testing
     #expect(reopened.settings.destination.path.hasSuffix("fixture-dest"))
 }
 
+@MainActor @Test func archiveExtractionChoicePersistsAndOldSettingsDefaultToSevenZip() throws {
+    let suite = "NZBPortDownloader.ArchiveModeTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    var legacy = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(UsenetSettings())) as? [String: Any])
+    legacy.removeValue(forKey: "archiveExtractionMode")
+    let legacyData = try JSONSerialization.data(withJSONObject: legacy)
+    #expect(try JSONDecoder().decode(UsenetSettings.self, from: legacyData).archiveExtractionMode == .sevenZip)
+
+    let model = DirectDownloadsModel(defaults: defaults, directory: root)
+    model.setArchiveExtractionMode(.unrarDirect)
+    #expect(DirectDownloadsModel(defaults: defaults, directory: root).settings.archiveExtractionMode == .unrarDirect)
+
+    let backup = DownloaderSettingsBackup(settings: model.settings, defaults: defaults,
+                                          launchAtLogin: false, watchedFolderPath: nil)
+    let restored = try DownloaderSettingsBackup.decode(backup.encoded())
+    #expect(restored.usenet.archiveExtractionMode == .unrarDirect)
+}
+
 @MainActor @Test func linksRecognizeSeriesAndUseManualCategoryWhenNeeded() async throws {
     let name = "NZBPortDownloader.CategoryTests.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: name))
@@ -148,6 +170,48 @@ import Testing
     #expect(!imported.usenet.trashesImportedNZBs)
 }
 
+@MainActor @Test func settingsBackupRestoresMobileAccessAndAcceptsOlderFiles() throws {
+    let suite = "NZBPortDownloader.MobileBackupTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let downloads = DirectDownloadsModel(defaults: defaults, directory: directory)
+    let access = MobileDownloadsAccess(defaults: defaults)
+    let code = UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "")
+    let configured = MobileDownloadsAccess.Configuration(enabled: false, port: 8766, accessCode: code)
+    access.restoreConfiguration(configured, downloads: downloads)
+
+    var backup = DownloaderSettingsBackup(settings: downloads.settings, defaults: defaults,
+                                          launchAtLogin: false, watchedFolderPath: nil,
+                                          mobileAccess: access.configuration)
+    let restored = try DownloaderSettingsBackup.decode(backup.encoded())
+    #expect(restored.mobileAccess == configured)
+    #expect(!restored.preview.contains(code))
+    #expect(restored.preview.contains("8766"))
+    access.restoreConfiguration(.init(enabled: false, port: 8765, accessCode: ""), downloads: downloads)
+    access.restoreConfiguration(restored.mobileAccess, downloads: downloads)
+    #expect(MobileDownloadsAccess(defaults: defaults).configuration == configured)
+
+    backup.mobileAccess = nil
+    let old = try DownloaderSettingsBackup.decode(backup.encoded())
+    #expect(old.mobileAccess == nil)
+    access.restoreConfiguration(old.mobileAccess, downloads: downloads)
+    #expect(access.configuration == configured)
+
+    backup.mobileAccess = .init(enabled: true, port: 8766, accessCode: code)
+    #expect(try DownloaderSettingsBackup.decode(backup.encoded()).mobileAccess?.enabled == true)
+    for invalid in [
+        MobileDownloadsAccess.Configuration(enabled: true, port: 8766, accessCode: ""),
+        MobileDownloadsAccess.Configuration(enabled: false, port: 8766, accessCode: code + "\n"),
+        MobileDownloadsAccess.Configuration(enabled: false, port: 80, accessCode: code),
+    ] {
+        backup.mobileAccess = invalid
+        let data = try backup.encoded()
+        #expect(throws: NSError.self) { try DownloaderSettingsBackup.decode(data) }
+    }
+}
+
 @MainActor @Test func uhdBluRayReleaseIsAutomaticallyQueuedAsAMovie() async throws {
     let name = "NZBPortDownloader.UHDMovieTests.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: name))
@@ -180,11 +244,15 @@ import Testing
     job.state = .paused
     job.downloadDestination = root.appendingPathComponent("Downloads")
     job.usesDownloadWorkspace = true
-    let outer = #"<nzb><file><segments><segment number="1">outer@example.invalid</segment></segments></file></nzb>"#
-    let inner = #"<nzb><file><segments><segment number="1">film@example.invalid</segment></segments></file></nzb>"#
+    let outer = #"<nzb><file subject="&quot;first.rar&quot;"><segments><segment number="1" bytes="100">outer@example.invalid</segment></segments></file></nzb>"#
+    let inner = #"<nzb><file subject="&quot;movie.mkv&quot;"><segments><segment number="1" bytes="800">film@example.invalid</segment></segments></file></nzb>"#
     try store.saveManifest(Data(outer.utf8), for: job)
     try store.saveQueue([job])
     let model = DirectDownloadsModel(defaults: defaults, directory: root)
+    model.inspectedJob = job
+    let initialFiles = try await model.downloadManifest(for: job.id)
+    #expect(initialFiles.files.first?.suggestedFilename == "first.rar")
+    #expect(initialFiles.files.first?.declaredBytes == 100)
     try await model.continueDownload(job, with: NZBFile(data: Data(inner.utf8), filename: "film.nzb"))
 
     let next = try #require(model.jobs.first)
@@ -192,6 +260,10 @@ import Testing
     #expect(next.id != job.id && next.state == .queued && next.startsAutomatically == true)
     #expect(next.category == "movies" && next.destination == job.destination && next.priority == .high)
     #expect(next.followedNZBs == 1)
+    #expect(model.inspectedJob?.id == next.id)
+    let nextFiles = try await model.downloadManifest(for: next.id)
+    #expect(nextFiles.files.first?.suggestedFilename == "movie.mkv")
+    #expect(nextFiles.files.first?.declaredBytes == 800)
     #expect(try store.manifestData(for: next.id) == Data(inner.utf8))
     #expect(try store.loadQueue().first?.id == next.id)
 }

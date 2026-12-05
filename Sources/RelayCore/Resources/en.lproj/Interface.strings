@@ -144,6 +144,9 @@
 "Kategorie löschen: %@" = "Delete category: %@";
 "Vorhandene Kategorien" = "Existing categories";
 "Downloadordner" = "Download Folder";
+"Archiv entpacken" = "Extract archives with";
+"7-Zip" = "7-Zip";
+"UnRAR mit Direct Unpack" = "UnRAR with Direct Unpack";
 "Downloadordner wählen …" = "Choose Download Folder …";
 "Überwachung beenden" = "Stop Watching";
 "Wähle den Ordner, in dem dein Browser fertige NZB-Dateien speichert." = "Choose the folder where your browser saves completed NZB files.";
@@ -265,6 +268,19 @@
 "Dateien werden in den Zielordner kopiert …" = "Copying files to the destination…";
 
 "Dateien werden vorbereitet …" = "Preparing files…";
+"Dateiliste öffnen" = "Open File List";
+"NZB-Dateiliste" = "NZB File List";
+"NZB-Dateiliste wird geladen …" = "Loading NZB file list…";
+"NZB-Dateiliste nicht verfügbar" = "NZB File List Unavailable";
+"Datei %lld ohne Namen" = "Unnamed file %lld";
+"Folge-NZB" = "Follow-up NZB";
+"Mehrteiliges RAR-Archiv mit %lld Teilen erkannt." = "Multipart RAR archive with %lld volumes detected.";
+"Direct Unpack läuft" = "Direct Unpack in progress";
+"In dieser NZB ist kein eindeutiger mehrteiliger RAR-Satz erkennbar." = "This NZB does not identify a complete multipart RAR set.";
+"Dateiname" = "Filename";
+"NZB-Größe" = "NZB Size";
+"Segmente" = "Segments";
+"Unbekannt" = "Unknown";
 "Download entfernen?" = "Remove Download?";
 "Download entfernen" = "Remove Download";
 "Der Auftrag und seine temporären Dateien werden gelöscht." = "The job and its temporary files will be deleted.";
@@ -280,6 +296,12 @@
 "Titelregel entfernen" = "Remove Title Rule";
 "Titelregel hinzufügen" = "Add Title Rule";
 "Downloadverlauf" = "Download History";
+"Der Downloadverlauf ist leer." = "Download history is empty.";
+"Verlauf leeren …" = "Clear History…";
+"Downloadverlauf leeren?" = "Clear Download History?";
+"Verlauf leeren" = "Clear History";
+"Verlauf konnte nicht geleert werden." = "Could not clear download history.";
+"Alle Einträge werden aus dem Verlauf entfernt. Heruntergeladene Dateien bleiben erhalten." = "All history entries will be removed. Downloaded files will be kept.";
 "Mitteilungen" = "Notifications";
 "Mitteilungen …" = "Notifications…";
 "Sicherung …" = "Backup…";

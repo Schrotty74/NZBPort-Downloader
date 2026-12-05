@@ -1,11 +1,11 @@
-# Chatvorlage für NZBPort Downloader
+# Chat template for NZBPort Downloader
 
-Ich arbeite am eigenständigen macOS-Projekt **NZBPort Downloader**. Verwende die vorhandene Entwicklungskopie dieses Projekts.
+I am working on the standalone macOS project **NZBPort Downloader**. Use the existing development copy of this project.
 
-Lies zuerst die [AGENTS.md im Projektstamm](../../AGENTS.md), anschließend die [Projektregeln](AGENTS.md), den [Projektkontext](PROJECT_CONTEXT.md) und die [nächsten Schritte](NEXT_STEPS.md). Falls in der Entwicklungskopie die lokale Build-Historie vorliegt, lies die für den Auftrag relevanten Einträge. Prüfe vor einem Build oder einer Veröffentlichung den tatsächlichen Stand.
+Read the root [AGENTS.md](../../AGENTS.md), then the [project rules](AGENTS.md), [project context](PROJECT_CONTEXT.md) and [next steps](NEXT_STEPS.md). Check the relevant local build history in `Documentation/Project/PROJECT_CONTEXT.md` when it is available. Verify the actual project and GitHub states before building or publishing.
 
-Die Entwicklungs-App liegt nach dem Build unter `Build/NZBPort Downloader.app`. Halte bestehende Bedienwege, Einstellungen und Daten intakt. Der erste öffentliche Stand ist 0.1.0 Beta 1. Weitere Releases brauchen meine ausdrückliche Freigabe.
+The development app is built at `Build/NZBPort Downloader.app`. Preserve existing workflows, settings and data. The first public beta is 0.1.0 Beta 1. Release work needs my explicit instruction. Keep private project documents, credentials, settings and backups out of public files and packages.
 
-## Aktueller Auftrag
+## Current task
 
-Hier den konkreten Auftrag einfügen.
+Add the task here.

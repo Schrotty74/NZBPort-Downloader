@@ -36,6 +36,35 @@ private func yEncLines(_ text: String, part: Int, from: Int, to: Int) -> [Data] 
     ]
 }
 
+@Test(arguments: [false, true])
+func directUnpackRequestsRARVolumesInExtractionOrder(_ usesUnrar: Bool) async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let filenames = ["fixture.par2", "fixture.r01", "fixture.r00", "fixture.rar", "fixture.nfo"]
+    let ids = filenames.indices.map { "article\($0)@invalid" }
+    let files = zip(filenames, ids).map { name, id in
+        "<file subject='&quot;\(name)&quot;'><segments><segment number='1'>\(id)</segment></segments></file>"
+    }
+    let articles = Dictionary(uniqueKeysWithValues: zip(ids, filenames).map { id, name in
+        (id, [Data("=ybegin line=128 size=1 name=\(name)".utf8), Data([42]), Data("=yend size=1".utf8)])
+    })
+    var job = DirectDownloadJob(title: "Fixture", destination: root.appendingPathComponent("output"))
+    job.downloadDestination = root.appendingPathComponent("downloads")
+    job.usesDownloadWorkspace = true
+    job.usesDirectWrite = true
+    let store = DirectDownloadStore(root: root.appendingPathComponent("queue"))
+    try store.saveManifest(Data(("<nzb>" + files.joined() + "</nzb>").utf8), for: job)
+    let source = FixtureArticleSource(articles: articles)
+    let result = try await DirectDownloadEngine(store: store).runForProcessing(
+        job, servers: [.init(connections: 1, makeSource: { source })], budget: nil,
+        unrar: usesUnrar ? URL(fileURLWithPath: "/usr/bin/true") : nil,
+        mayStartDirectUnpack: { false }
+    )
+    let expected = usesUnrar ? [ids[3], ids[2], ids[1], ids[0], ids[4]] : ids
+    #expect(await source.requests == expected)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: result.directory.path).sorted() == filenames.sorted())
+}
+
 @Test(arguments: [(false, false), (true, false), (true, true)])
 func directDownloadResumesFromPersistentSegmentsWithAFreshStore(_ modes: (workspace: Bool, direct: Bool)) async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
