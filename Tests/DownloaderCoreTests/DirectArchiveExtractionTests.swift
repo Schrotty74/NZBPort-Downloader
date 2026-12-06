@@ -143,6 +143,39 @@ import Testing
     #expect(fm.fileExists(atPath: file.path))
 }
 
+@Test func multipleFollowUpNZBsOfferNamedChoicesAndPreservePasswords() async throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    var job = DirectDownloadJob(title: "Example", destination: root.appendingPathComponent("Movies"))
+    job.downloadDestination = root.appendingPathComponent("Downloads")
+    job.usesDownloadWorkspace = true
+    try fm.createDirectory(at: job.downloadOutput, withIntermediateDirectories: true)
+    let outer = #"<nzb><head><meta type="password">archive</meta></head><file><segments><segment number="1">outer@example.invalid</segment></segments></file></nzb>"#
+    let first = #"<nzb><file><segments><segment number="1">first@example.invalid</segment></segments></file></nzb>"#
+    let second = #"<nzb><head><meta type="password">own</meta></head><file><segments><segment number="1">second@example.invalid</segment></segments></file></nzb>"#
+    let firstURL = job.downloadOutput.appendingPathComponent("Part 2.nzb")
+    try Data(first.utf8).write(to: firstURL)
+    try Data(second.utf8).write(to: job.downloadOutput.appendingPathComponent("Part 10.NZB"))
+    try Data("invalid".utf8).write(to: job.downloadOutput.appendingPathComponent("Broken.nzb"))
+    let store = DirectDownloadStore(root: root.appendingPathComponent("Cache"))
+    try store.saveManifest(Data(outer.utf8), for: job)
+    let engine = DirectDownloadEngine(store: store)
+
+    let result = try await engine.finish(job, using: root.appendingPathComponent("unused"))
+    guard case .chooseFollowNZB(let options) = result else {
+        Issue.record("Expected to choose a follow-up NZB")
+        return
+    }
+    #expect(options.map(\.name) == ["Part 2.nzb", "Part 10.NZB"])
+    let manifests = try options.map { try DirectNZB(data: $0.file.data) }
+    #expect(manifests.map(\.archivePassword) == ["archive", "own"])
+    #expect(manifests.map { $0.files.first?.segments.first?.messageID }
+        == ["first@example.invalid", "second@example.invalid"])
+    #expect(fm.fileExists(atPath: firstURL.path))
+    #expect(!fm.fileExists(atPath: job.destination.path))
+}
+
 @Test func explicitlyChosenDirectoryGetsFileWithItsMediaTitle() async throws {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -195,4 +228,192 @@ import Testing
     #expect(try plan(["sample.part01.rar", "sample.part03.rar"]).isEmpty)
     #expect(try plan(["sample.part01.rar", "other.part02.rar"]).isEmpty)
     #expect(try plan(["sample.part01.rar", "sample.part01.rar", "sample.part02.rar"]).isEmpty)
+}
+
+@Test func extensionListsFilterStandardOutputAndKeepTheRawFiles() async throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let extensions = DownloadExtensionFilter.parse(" .Sfv, txt ; .sfv ")
+    #expect(extensions == ["sfv", "txt"])
+    for mode in [DownloadExtensionFilter.Mode.blockList, .allowList] {
+        let job = DirectDownloadJob(title: mode.rawValue, destination: root)
+        try fm.createDirectory(at: job.downloadOutput, withIntermediateDirectories: true)
+        for name in ["Setup-1.BIN", "checksum.SFV", "readme.txt"] {
+            try Data(name.utf8).write(to: job.downloadOutput.appendingPathComponent(name))
+        }
+        let filter = DownloadExtensionFilter(mode: mode, extensions: extensions)
+        let result = try await DirectArchiveExtraction.finish(
+            job, archives: [], tool: root.appendingPathComponent("unused"), password: nil, extensionFilter: filter
+        )
+        guard case .files(let target) = result else { Issue.record("Expected filtered files"); return }
+        let expected = mode == .blockList ? ["Setup-1.BIN"] : ["checksum.SFV", "readme.txt"]
+        #expect(try fm.contentsOfDirectory(atPath: target.path).sorted() == expected)
+        #expect(try fm.contentsOfDirectory(atPath: job.downloadOutput.path).count == 3)
+    }
+}
+
+@Test func downloadOnlyKeepsArchivesAndNamesWithoutUsingAnExtractor() async throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    var job = DirectDownloadJob(title: "Example.Film.2024", destination: root)
+    job.category = "movies"
+    job.processingMode = .downloadOnly
+    try fm.createDirectory(at: job.downloadOutput, withIntermediateDirectories: true)
+    let names = ["setup-1.bin", "Game.part1.RAR", "Game.part2.RAR", "Game.par2"]
+    for name in names { try Data(name.utf8).write(to: job.downloadOutput.appendingPathComponent(name)) }
+    let store = DirectDownloadStore(root: root.appendingPathComponent("Queue"))
+    try store.saveManifest(Data(#"<nzb><file><segments><segment number="1">wrapper@example.invalid</segment></segments></file></nzb>"#.utf8), for: job)
+    let filter = DownloadExtensionFilter(mode: .allowList, extensions: ["mkv"])
+    let result = try await DirectDownloadEngine(store: store).finish(
+        job, using: root.appendingPathComponent("unused"), extensionFilter: filter
+    )
+    guard case .files(let target) = result else { Issue.record("Expected the original files"); return }
+    #expect(target.path != job.downloadOutput.path)
+    #expect(try fm.contentsOfDirectory(atPath: target.path).sorted() == names.sorted())
+    for name in names {
+        #expect(try Data(contentsOf: target.appendingPathComponent(name)) == Data(name.utf8))
+    }
+}
+
+@Test func unwantedFilePatternsMatchExtensionsNamesAndRelativePaths() async throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let job = DirectDownloadJob(title: "Example", destination: root)
+    let names = ["setup.bin", "release.SFV", "THUMBS.DB", "data.tmp", "images/cover.jpg", "docs/manual.jpg", "docs/test.jpg"]
+    for name in names {
+        let file = job.downloadOutput.appendingPathComponent(name)
+        try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(name.utf8).write(to: file)
+    }
+    let filter = DownloadExtensionFilter(unwanted: DownloadExtensionFilter.parseUnwanted("sfv, thumbs.db, *.tmp, images/*, */test.jpg"))
+    let result = try await DirectArchiveExtraction.finish(
+        job, archives: [], tool: root.appendingPathComponent("unused"), password: nil, extensionFilter: filter
+    )
+    guard case .files(let target) = result else { Issue.record("Expected filtered files"); return }
+    #expect(try fm.contentsOfDirectory(atPath: target.path).sorted() == ["docs", "setup.bin"])
+    #expect(try fm.contentsOfDirectory(atPath: target.appendingPathComponent("docs").path) == ["manual.jpg"])
+    #expect(fm.fileExists(atPath: job.downloadOutput.appendingPathComponent("docs/test.jpg").path))
+}
+
+@Test func replacingDotsChangesOnlyTheAutomaticallyNamedOutputFolder() throws {
+    let root = URL(fileURLWithPath: "/tmp/User.Chosen", isDirectory: true)
+    var job = DirectDownloadJob(title: "Example.Title", destination: root)
+    #expect(try DirectArchiveExtraction.finishedFolder(for: job).lastPathComponent.hasPrefix("Example.Title "))
+    let formatted = try DirectArchiveExtraction.finishedFolder(for: job, replacesDots: true)
+    #expect(formatted.lastPathComponent.hasPrefix("Example Title "))
+    #expect(formatted.deletingLastPathComponent().path == root.path)
+    #expect(job.downloadOutput.lastPathComponent.hasPrefix("Example.Title "))
+    job.usesExactDestination = true
+    #expect(try DirectArchiveExtraction.finishedFolder(for: job, replacesDots: true) == root)
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["NZBPORT_TEST_HELPERS"] != nil))
+func downloadOnlyFollowsMetadataZIPButKeepsPayloadZIPPacked() async throws {
+    let path = try #require(ProcessInfo.processInfo.environment["NZBPORT_TEST_HELPERS"])
+    let tool = URL(fileURLWithPath: path).appendingPathComponent("7zz")
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let store = DirectDownloadStore(root: root.appendingPathComponent("Queue"))
+    let engine = DirectDownloadEngine(store: store)
+    let manifest = Data(#"<nzb><file><segments><segment number="1">wrapper@example.invalid</segment></segments></file></nzb>"#.utf8)
+    for isWrapper in [true, false] {
+        var job = DirectDownloadJob(title: isWrapper ? "Wrapper" : "Payload", destination: root)
+        job.processingMode = .downloadOnly
+        try fm.createDirectory(at: job.downloadOutput, withIntermediateDirectories: true)
+        let input = root.appendingPathComponent(isWrapper ? "follow.nzb" : "setup-1.bin")
+        try (isWrapper ? manifest : Data("installer component".utf8)).write(to: input)
+        let archive = job.downloadOutput.appendingPathComponent("files.zip")
+        let create = Process()
+        create.executableURL = tool
+        create.currentDirectoryURL = root
+        create.arguments = ["a", archive.path, input.lastPathComponent]
+        create.standardOutput = FileHandle.nullDevice
+        try await DirectArchiveExtraction.runProcess(create)
+        #expect(create.terminationStatus == 0)
+        try store.saveManifest(manifest, for: job)
+        let result = try await engine.finish(job, using: tool)
+        if isWrapper {
+            guard case .followNZB(let file) = result else { Issue.record("Expected to follow the wrapper NZB"); return }
+            #expect(file.data == manifest)
+        } else {
+            guard case .files(let target) = result else { Issue.record("Expected the archived payload"); return }
+            #expect(try fm.contentsOfDirectory(atPath: target.path) == ["files.zip"])
+        }
+    }
+}
+
+@Test func customSortingUsesRelativeFoldersAndKeepsMatchingSidecars() async throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    var sorting = DownloadSorting()
+    sorting.series.enabled = true
+    sorting.series.template = "%sn/Staffel.%0s/%sn - S%0sE%0e - %en.%ext"
+    sorting.series.categories = ["custom-tv"]
+    sorting.movies.enabled = true
+    sorting.movies.template = "%title (%year)/%title (%year).%ext"
+    #expect(sorting.isValid)
+    let fixtures: [(release: String, category: String, kind: String, name: String, folder: String, stem: String)] = [
+        ("Example.Show.S02E03E04.A.New.Day.1080p", "custom-tv", "series", "Example.Show.S02E03E04.A.New.Day",
+         "Example Show/Staffel 02", "Example Show - S02E03E04 - A New Day"),
+        ("Example.Movie.2025.1080p.WEB", "movies", "movies", "original",
+         "Example Movie (2025)", "Example Movie (2025)"),
+    ]
+    for fixture in fixtures {
+        var job = DirectDownloadJob(title: fixture.release, destination: root)
+        job.category = fixture.category
+        job.mediaKind = fixture.kind
+        try fm.createDirectory(at: job.downloadOutput, withIntermediateDirectories: true)
+        for ext in ["mkv", "srt"] {
+            try Data(ext.utf8).write(to: job.downloadOutput.appendingPathComponent(fixture.name + "." + ext))
+        }
+        let result = try await DirectArchiveExtraction.finish(
+            job, archives: [], tool: root.appendingPathComponent("unused"), password: nil,
+            replacesFolderDots: true, sorting: sorting
+        )
+        guard case .files(let target) = result else { Issue.record("Expected sorted files"); return }
+        #expect(target.path == root.appendingPathComponent(fixture.folder).path)
+        #expect(try fm.contentsOfDirectory(atPath: target.path).sorted() == [fixture.stem + ".mkv", fixture.stem + ".srt"])
+    }
+
+    sorting.movies.template = "../%title.%ext"
+    #expect(!sorting.isValid)
+    sorting.movies.template = "%unknown/%title.%ext"
+    #expect(!sorting.isValid)
+}
+
+@Test func customSortingRejectsFilenameCollisionsWithoutChangingRawFiles() async throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    var job = DirectDownloadJob(title: "Example.Show.S01.1080p", destination: root)
+    job.category = "series"
+    try fm.createDirectory(at: job.downloadOutput, withIntermediateDirectories: true)
+    let names = ["Example.Show.S01E01.mkv", "Example.Show.S01E02.mkv"]
+    for name in names { try Data(name.utf8).write(to: job.downloadOutput.appendingPathComponent(name)) }
+    var sorting = DownloadSorting()
+    sorting.series.enabled = true
+    sorting.series.template = "%sn/%sn.%ext"
+    await #expect(throws: RelayError.self) {
+        try await DirectArchiveExtraction.finish(job, archives: [], tool: root.appendingPathComponent("unused"),
+                                                 password: nil, sorting: sorting)
+    }
+    #expect(try fm.contentsOfDirectory(atPath: job.downloadOutput.path).sorted() == names)
+    #expect(!fm.fileExists(atPath: root.appendingPathComponent("Example Show").path))
+}
+
+@Test func sortingHelpTokensRenderTitleVariantsAndFileMetadata() throws {
+    let rule = DownloadSorting.Rule(template: "%0decade/%s.n/S%0sE%0e - %e_n [%r] - %fn.%ext", categories: ["series"])
+    let values = [
+        "%title": "Café Show", "%0decade": "2020", "%0s": "01", "%0e": "05",
+        "%en": "A New Day", "%r": "1080p", "%fn": "file", "%ext": "mkv",
+    ]
+    #expect(rule.isValid)
+    #expect(DownloadSorting.render(rule, values: values, replacesFolderDots: false)
+        == ["2020", "Café.Show", "S01E05 - A_New_Day [1080p] - file.mkv"])
+    #expect(DownloadSorting.render(rule, values: values, replacesFolderDots: true)?.dropFirst().first == "Café Show")
 }

@@ -275,3 +275,73 @@ func downloadJoinsObfuscatedPartsAndUsesTheNZBFilename(_ directWrite: Bool) asyn
     #expect(try fm.contentsOfDirectory(atPath: output.path) == ["episode.mkv"])
     #expect(try Data(contentsOf: output.appendingPathComponent("episode.mkv")) == Data("123456789".utf8))
 }
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["NZBPORT_TEST_HELPERS"] != nil), arguments: [false, true])
+func repairModeRecoversAMissingArticleAndKeepsTheOriginalFileName(directWrite: Bool) async throws {
+    struct Source: NNTPArticleSource {
+        let articles: [String: [Data]]
+        func body(messageID: String) async throws -> [Data] {
+            guard let body = articles[messageID] else { throw DirectNNTPError.serverRejected(430) }
+            return body
+        }
+        func close() async {}
+    }
+    func encode(_ bytes: Data) -> [Data] {
+        stride(from: 0, to: bytes.count, by: 64).map { offset in
+            var encoded = Data()
+            for byte in bytes[offset..<min(offset + 64, bytes.count)] {
+                let shifted = byte &+ 42
+                if [0, 10, 13, 61].contains(shifted) { encoded.append(61); encoded.append(shifted &+ 64) }
+                else { encoded.append(shifted) }
+            }
+            return encoded
+        }
+    }
+
+    let path = try #require(ProcessInfo.processInfo.environment["NZBPORT_TEST_HELPERS"])
+    let par2 = URL(fileURLWithPath: path).appendingPathComponent("par2")
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let fixture = root.appendingPathComponent("Fixtures")
+    try fm.createDirectory(at: fixture, withIntermediateDirectories: true)
+    let original = Data((0..<4096).map { UInt8($0 % 251) })
+    let name = "setup-1.bin"
+    try original.write(to: fixture.appendingPathComponent(name))
+    let create = Process()
+    create.executableURL = par2
+    create.currentDirectoryURL = fixture
+    create.arguments = ["c", "-q", "-s256", "-c4", "setup.par2", name]
+    create.standardOutput = FileHandle.nullDevice
+    try await DirectArchiveExtraction.runProcess(create)
+    #expect(create.terminationStatus == 0)
+
+    var files = ["<file subject='&quot;\(name)&quot;'><segments><segment number='1'>missing@invalid</segment><segment number='2'>part@invalid</segment></segments></file>"]
+    var articles = [
+        "part@invalid": [Data("=ybegin part=2 total=2 line=128 size=4096 name=\(name)".utf8),
+                         Data("=ypart begin=513 end=4096".utf8)]
+            + encode(Data(original.dropFirst(512))) + [Data("=yend size=3584 part=2".utf8)]
+    ]
+    for (index, recovery) in try fm.contentsOfDirectory(at: fixture, includingPropertiesForKeys: nil).enumerated()
+    where recovery.pathExtension == "par2" {
+        let bytes = try Data(contentsOf: recovery)
+        let id = "par\(index)@invalid"
+        files.append("<file><segments><segment number='1'>\(id)</segment></segments></file>")
+        articles[id] = [Data("=ybegin line=128 size=\(bytes.count) name=\(recovery.lastPathComponent)".utf8)]
+            + encode(bytes) + [Data("=yend size=\(bytes.count)".utf8)]
+    }
+    var job = DirectDownloadJob(title: "Example", destination: root.appendingPathComponent("Output"))
+    job.downloadDestination = root.appendingPathComponent("Downloads")
+    job.usesDownloadWorkspace = true
+    job.usesDirectWrite = directWrite
+    job.processingMode = .downloadAndRepair
+    let store = DirectDownloadStore(root: root.appendingPathComponent("Queue"))
+    try store.saveManifest(Data(("<nzb>" + files.joined() + "</nzb>").utf8), for: job)
+    let source = Source(articles: articles)
+    let engine = DirectDownloadEngine(store: store)
+    let raw = try await engine.runForProcessing(job, servers: [.init(connections: 1) { source }], budget: nil, par2: par2)
+    #expect(try Data(contentsOf: raw.directory.appendingPathComponent(name)) == original)
+    let result = try await engine.finish(job, using: root.appendingPathComponent("unused"), par2: par2)
+    guard case .files(let target) = result else { Issue.record("Expected the repaired files"); return }
+    #expect(try Data(contentsOf: target.appendingPathComponent(name)) == original)
+}

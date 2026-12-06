@@ -2,13 +2,23 @@
 
 [Project rules](AGENTS.md) · [Next steps](NEXT_STEPS.md)
 
-## Current release candidate
+## Current release
 
-The standalone macOS downloader has its own bundle identifier, settings, queue and persistent segment cache. The first public beta is [0.1.0 Beta 1, Build 31](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.1). The current public beta is version 0.1.0-beta.2, Build 44.
+The standalone macOS downloader has its own bundle identifier, settings, queue and persistent segment cache. The first public beta is [0.1.0 Beta 1, Build 31](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.1). Beta 2 is [0.1.0-beta.2, Build 44](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.2). The current public beta is [0.1.0 Beta 3, Build 84](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.3).
 
 The app downloads directly over NNTP/TLS and can use multiple active servers, with up to 15 connections per server. It accepts NZB files and NZBlnk links, including imports through a local home-network web interface. The optional iPhone shortcut sends an NZBlnk from the share sheet. A user confirmed the browser interface and NZBlnk shortcut transfer on an iPhone. The shortcut's NZB-file transfer from iPhone has not yet been confirmed.
 
-Settings can be exported to and restored from JSON. The backup includes mobile-access settings. Credentials in backups are plain text, so backup files must remain private. The app can unpack with 7-Zip or, when selected in settings, UnRAR. With UnRAR, recognized multipart RAR archives can unpack while parts arrive. The NZB file list shows names, declared sizes, segment counts and recognized multipart RAR sets. The download history has its own resizable window and can be cleared without deleting downloaded files. The main window restores its size and position after manual resizing. New installations can use a first-launch guide to set up multiple servers, multiple search providers and their credentials, and the app’s appearance.
+Settings can be exported to and restored from JSON. The backup includes mobile-access settings, categories, sorting templates and file filters. Credentials in backups are plain text, so backup files must remain private. The app can unpack with 7-Zip or UnRAR. Direct Unpack is an optional UnRAR setting for recognized multipart RAR archives. The NZB file list shows names, declared sizes, segment counts and recognized multipart RAR sets. Jobs support standard processing, download-only and download-with-repair modes; repair uses available PAR2 recovery files. The build bundles pinned 7-Zip, UnRAR and PAR2 helpers. The download history has its own resizable window and can be cleared without deleting downloaded files. The first-launch guide now runs in the main window and can be reopened from Settings. Built-in and custom categories can be renamed or removed. Category and default-folder views show paths only when the user has selected a custom destination.
+
+## Changes after Beta 2
+
+| Builds | Changes |
+| --- | --- |
+| 45–50 | Moved settings into pages in the main window. Added category and progress details to the mobile queue, compact category display, and removal of queued jobs from the mobile interface. |
+| 51–57 | Made UnRAR and Direct Unpack separate choices. Added support for multiple follow-up NZBs, with a choice prompt, and brought these options to mobile access. |
+| 58–62 | Added per-job processing modes, PAR2 repair, file filters, unwanted-file patterns, and configurable movie and TV sorting templates. Added category-specific template selection and a readable placeholder guide. |
+| 72–79 | Restored the native settings menu and improved setup and settings sizing. The setup can be restarted; appearance follows the macOS system setting again. |
+| 80–84 | Moved setup into the main window. Settings pages expand to fit their content. Default categories no longer expose filesystem paths; users can rename or remove categories. The default download-folder row is labeled without showing its path. |
 
 ## Changes after Beta 1
 
@@ -34,5 +44,6 @@ Settings can be exported to and restored from JSON. The backup includes mobile-a
 - Build 38 passed 92 automated tests. A simulated NNTP test checked request ordering for `.rar`, `.r00` and `.r01` and the normal download path without Direct Unpack. The user later confirmed a live Direct Unpack and sorting run on this build.
 - Build 39 passed 93 automated tests. An AppKit layout test checked short and wrapped status text with changing progress values.
 - Build 44 passed all 95 automated tests. The local app, bundled helper signatures and release packages were checked. The test suite verifies the app’s User-Agent during simulated provider searches and NZB retrieval. No live Videothek request or visible onboarding session was tested.
+- Build 84 passed all 115 automated tests. The app architecture, bundled helper signatures, DMG and ZIP contents, Applications link, iPhone shortcut and SHA-256 files were checked. The DMG and ZIP match their checked local copies. No live Usenet download was performed for this build.
 
-The live Direct Unpack and sorting run was confirmed on Build 38. Keep runtime checks tied to the exact build observed. PAR2 verification and repair remain planned.
+The live Direct Unpack and sorting run was confirmed on Build 38. Keep runtime checks tied to the exact build observed. Build 84 package and asset checks are complete.

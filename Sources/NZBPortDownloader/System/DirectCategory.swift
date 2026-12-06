@@ -7,7 +7,14 @@ struct DirectCategory: Codable, Equatable, Identifiable {
     let name: String
 
     var kind: CategoryRecognition.Kind? { .init(rawValue: id) }
-    var title: String { kind?.title ?? name }
+    var customTitle: String? { kind?.folderName == name ? nil : name }
+    var title: String { customTitle ?? kind?.title ?? name }
+
+    static func validName(_ value: String) -> Bool {
+        let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !name.isEmpty && name != "." && name != ".."
+            && name.rangeOfCharacter(from: CharacterSet(charactersIn: "/\\:").union(.controlCharacters)) == nil
+    }
 
     static var builtIn: [Self] {
         [CategoryRecognition.Kind.series, .movies, .games, .misc].map {

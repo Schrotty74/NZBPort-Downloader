@@ -4,7 +4,7 @@ I am working on the standalone macOS project **NZBPort Downloader**. Use the exi
 
 Read the root [AGENTS.md](../../AGENTS.md), then the [project rules](AGENTS.md), [project context](PROJECT_CONTEXT.md) and [next steps](NEXT_STEPS.md). Check the relevant local build history in `Documentation/Project/PROJECT_CONTEXT.md` when it is available. Verify the actual project and GitHub states before building or publishing.
 
-The development app is built at `Build/NZBPort Downloader.app`. Preserve existing workflows, settings and data. The current public beta is 0.1.0 Beta 2, Build 44. Release work needs my explicit instruction. Keep private project documents, credentials, settings and backups out of public files and packages.
+The development app is built at `Build/NZBPort Downloader.app`. Preserve existing workflows, settings and data. The current public beta is 0.1.0 Beta 3, Build 84. Release work needs my explicit instruction. Keep private project documents, credentials, settings and backups out of public files and packages.
 
 ## Current task
 

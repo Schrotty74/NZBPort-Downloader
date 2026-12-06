@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <title>NZBPort Downloader</title>
+  <link rel="icon" type="image/x-icon" sizes="32x32" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="180x180" href="/nzbport-downloader-icon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <style>
     :root {
       color-scheme: light dark;
@@ -62,6 +65,10 @@
     button.secondary { color: var(--text); background: var(--accent-soft); }
     button:disabled { opacity: .48; cursor: wait; }
     .submit { width: 100%; margin-top: 16px; }
+    .remember-code { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 0; }
+    .queue-preference { margin: 0 0 10px; }
+    .queue-preference .remember-code { margin: 0; }
+    .queue-preference .form-note { margin: 0 0 0 23px; }
     .form-note, .hint { margin: 7px 0 0; color: var(--muted); font-size: .84rem; }
     .divider { height: 1px; margin: 22px 0; background: var(--line); }
     .notice { min-height: 1.4em; margin: 10px 0 0; color: var(--muted); font-size: .9rem; }
@@ -75,13 +82,22 @@
     .empty { margin: 0; padding: 24px 12px; border: 1px dashed var(--line); border-radius: 13px; color: var(--muted); text-align: center; }
     .job { min-width: 0; padding: 15px; border: 1px solid var(--line); border-radius: 13px; }
     .job-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
-    .job-title { min-width: 0; margin: 0; font-size: .96rem; font-weight: 650; overflow-wrap: anywhere; }
-    .status { flex: 0 0 auto; max-width: 44%; padding: 3px 8px; border-radius: 999px; color: var(--muted); background: var(--page); font-size: .75rem; text-align: center; }
+    .job-title { flex: 1; min-width: 0; margin: 0; font-size: .96rem; font-weight: 650; overflow-wrap: anywhere; }
+    .job-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 44%; min-width: 0; }
+    .status, .job-category { max-width: 100%; padding: 3px 8px; border-radius: 999px; font-size: .75rem; text-align: center; overflow-wrap: anywhere; }
+    .status { color: var(--muted); background: var(--page); }
+    .job-category { padding: 2px 7px; color: var(--accent); background: var(--accent-soft); font-size: .7rem; }
     .track { height: 7px; margin: 12px 0 9px; overflow: hidden; border-radius: 99px; background: var(--line); }
     .fill { height: 100%; border-radius: inherit; background: var(--accent); transition: width .2s ease; }
-    .job-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .job-bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
     .percent { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
     .job-bottom button { min-height: 36px; padding: 6px 12px; font-size: .84rem; }
+    .job-bottom .job-remove { width: 44px; min-height: 44px; padding: 0; color: var(--danger); font-size: 1.15rem; }
+    .job-dialog { width: min(calc(100% - 28px), 420px); color: var(--text); background: var(--surface); }
+    .job-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+    .job-dialog .form-note { overflow-wrap: anywhere; }
+    .job-dialog .toolbar-actions { justify-content: flex-end; margin-top: 16px; }
+    button.destructive { color: #fff; background: #b4232a; }
     [hidden] { display: none !important; }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
   </style>
@@ -99,7 +115,10 @@
       <form id="access-form">
         <label for="access-code" data-i18n="accessCode">Access code</label>
         <input id="access-code" type="password" autocomplete="current-password" required>
-        <p class="form-note" data-i18n="accessHint">The code is kept only for this browser tab.</p>
+        <label class="remember-code">
+          <input id="remember-code" type="checkbox">
+          <span data-i18n="rememberCode">Remember on this device</span>
+        </label>
         <button class="submit" type="submit" data-i18n="connect">Connect</button>
       </form>
       <p id="access-message" class="notice" role="status" aria-live="polite"></p>
@@ -133,11 +152,74 @@
           <div class="toolbar-actions">
             <button class="secondary" id="queue-button" type="button" data-action="pause">Pause queue</button>
             <button class="secondary" id="refresh-button" type="button" data-i18n="refresh">Refresh</button>
+            <button class="secondary" id="sign-out-button" type="button" data-i18n="signOut">Sign out</button>
           </div>
         </div>
+        <div class="queue-preference">
+          <label class="remember-code" for="follow-up-preference">
+            <input id="follow-up-preference" type="checkbox" aria-describedby="follow-up-help" checked disabled>
+            <span data-i18n="askFollowUp">Ask when there are multiple follow-up NZBs</span>
+          </label>
+          <p id="follow-up-help" class="form-note" data-i18n="followUpHelp">Turn off to add all valid follow-up NZBs automatically.</p>
+        </div>
         <p id="queue-loading" class="hint" role="status" data-i18n="loading">Loading queue…</p>
+        <p id="queue-message" class="notice" role="status" hidden></p>
         <div id="job-list" class="job-list" aria-live="polite" aria-busy="false"></div>
       </section>
+      <dialog class="panel job-dialog" id="category-dialog" aria-labelledby="category-heading">
+        <form id="category-form">
+          <h2 id="category-heading" data-i18n="changeCategory">Change category</h2>
+          <p id="category-job-title" class="form-note"></p>
+          <label for="job-category" data-i18n="categoryLabel">Category</label>
+          <select id="job-category" required></select>
+          <p id="category-message" class="notice" role="status" hidden></p>
+          <div class="toolbar-actions">
+            <button type="button" class="secondary" id="cancel-category" data-i18n="cancel" autofocus>Cancel</button>
+            <button type="submit" id="save-category" data-i18n="save">Save</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog class="panel job-dialog" id="processing-dialog" aria-labelledby="processing-heading">
+        <form id="processing-form">
+          <h2 id="processing-heading" data-i18n="processing">Processing</h2>
+          <p id="processing-job-title" class="form-note"></p>
+          <select id="job-processing" aria-labelledby="processing-heading">
+            <option value="standard" data-i18n="processingStandard">Standard (verify and unpack)</option>
+            <option value="downloadOnly" data-i18n="processingDownloadOnly">Download only</option>
+            <option value="downloadAndRepair" data-i18n="processingDownloadAndRepair">Download and repair</option>
+          </select>
+          <p id="processing-message" class="notice" role="status" hidden></p>
+          <div class="toolbar-actions">
+            <button type="button" class="secondary" id="cancel-processing" data-i18n="cancel" autofocus>Cancel</button>
+            <button type="submit" id="save-processing" data-i18n="save">Save</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog class="panel job-dialog" id="follow-up-dialog" aria-labelledby="follow-up-heading">
+        <form id="follow-up-form">
+          <h2 id="follow-up-heading" data-i18n="chooseFollowUp">Choose follow-up NZBs</h2>
+          <p id="follow-up-job-title" class="form-note"></p>
+          <label for="follow-up-selection" data-i18n="followUpFiles">Follow-up NZBs</label>
+          <select id="follow-up-selection" required autofocus></select>
+          <p id="follow-up-message" class="notice" role="status" hidden></p>
+          <div class="toolbar-actions">
+            <button type="button" class="secondary" id="cancel-follow-up" data-i18n="cancel">Cancel</button>
+            <button type="submit" id="apply-follow-up" data-i18n="applyFollowUp">Add to queue</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog class="panel job-dialog" id="remove-dialog" aria-labelledby="remove-heading" aria-describedby="remove-warning">
+        <form id="remove-form">
+          <h2 id="remove-heading" data-i18n="removeTitle">Remove download?</h2>
+          <p id="remove-job-title" class="form-note"></p>
+          <p id="remove-warning" class="form-note" data-i18n="removeWarning">The job and its temporary files will be deleted.</p>
+          <p id="remove-message" class="notice" role="status" hidden></p>
+          <div class="toolbar-actions">
+            <button type="button" class="secondary" id="cancel-remove" data-i18n="cancel" autofocus>Cancel</button>
+            <button type="submit" class="destructive" id="confirm-remove" data-i18n="remove">Remove</button>
+          </div>
+        </form>
+      </dialog>
     </div>
   </main>
 
@@ -146,7 +228,7 @@
       const strings = {
         en: {
           title: "Downloads", subtitle: "Add a link or NZB file to your Mac’s download queue.",
-          accessHeading: "Connect to your Mac", accessCode: "Access code", accessHint: "The code is kept only for this browser tab.",
+          accessHeading: "Connect to your Mac", accessCode: "Access code", rememberCode: "Remember on this device", signOut: "Sign out",
           connect: "Connect", shortcut: "Download Shortcut", addHeading: "Add a download", linkLabel: "NZBlnk link", categoryLabel: "Category",
           addLink: "Add link", fileLabel: "NZB file", addFile: "Upload NZB", queueHeading: "Queue", refresh: "Refresh",
           loading: "Loading queue…", auto: "Automatic", standard: "Standard folder", empty: "Your queue is empty.",
@@ -158,11 +240,21 @@
           chooseFile: "Choose an NZB file.", nzbOnly: "Choose a file ending in .nzb.",
           added: "Download added to the queue.", addFailed: "Could not add the download.", queueFailed: "Could not load the queue.",
           actionFailed: "Could not update this download.", working: "Sending…",
-          categoryAuto: "Automatic category", categoryStandard: "Standard folder", accessRequired: "Enter the access code first."
+          categoryAuto: "Automatic category", categoryStandard: "Standard folder", accessRequired: "Enter the access code first.",
+          changeCategory: "Change category", chooseCategory: "Choose a category", customDestination: "Custom destination", unknownCategory: "Unknown category",
+          categoryChanged: "Category updated.", cancel: "Cancel", save: "Save",
+          processing: "Processing", processingStandard: "Standard (verify and unpack)", processingDownloadOnly: "Download only",
+          processingDownloadAndRepair: "Download and repair", processingChanged: "Processing updated.",
+          askFollowUp: "Ask when there are multiple follow-up NZBs", followUpHelp: "Turn off to add all valid follow-up NZBs automatically.",
+          chooseFollowUp: "Choose follow-up NZBs", followUpFiles: "Follow-up NZBs", followUpPending: "Choice needed",
+          allFollowUp: "All NZBs", applyFollowUp: "Add to queue", followUpAdded: "Follow-up NZBs added to the queue.",
+          settingSaved: "Setting saved.", settingFailed: "Could not save the setting.",
+          remove: "Remove", removeTitle: "Remove download?", removeLabel: "Remove download",
+          removeWarning: "The job and its temporary files will be deleted.", removed: "Job removed."
         },
         de: {
           title: "Downloads", subtitle: "Füge einen Link oder eine NZB-Datei zur Warteschlange auf deinem Mac hinzu.",
-          accessHeading: "Mit deinem Mac verbinden", accessCode: "Zugangscode", accessHint: "Der Code bleibt nur in diesem Browser-Tab gespeichert.",
+          accessHeading: "Mit deinem Mac verbinden", accessCode: "Zugangscode", rememberCode: "Auf diesem Gerät merken", signOut: "Abmelden",
           connect: "Verbinden", shortcut: "Kurzbefehl laden", addHeading: "Download hinzufügen", linkLabel: "NZBlnk-Link", categoryLabel: "Kategorie",
           addLink: "Link hinzufügen", fileLabel: "NZB-Datei", addFile: "NZB hochladen", queueHeading: "Warteschlange", refresh: "Aktualisieren",
           loading: "Warteschlange wird geladen …", auto: "Automatisch", standard: "Standardordner", empty: "Die Warteschlange ist leer.",
@@ -174,7 +266,17 @@
           chooseFile: "Wähle eine NZB-Datei aus.", nzbOnly: "Wähle eine Datei mit der Endung .nzb aus.",
           added: "Download wurde zur Warteschlange hinzugefügt.", addFailed: "Download konnte nicht hinzugefügt werden.", queueFailed: "Warteschlange konnte nicht geladen werden.",
           actionFailed: "Download konnte nicht aktualisiert werden.", working: "Wird gesendet …",
-          categoryAuto: "Automatische Kategorie", categoryStandard: "Standardordner", accessRequired: "Gib zuerst den Zugangscode ein."
+          categoryAuto: "Automatische Kategorie", categoryStandard: "Standardordner", accessRequired: "Gib zuerst den Zugangscode ein.",
+          changeCategory: "Kategorie ändern", chooseCategory: "Kategorie auswählen", customDestination: "Eigener Zielordner", unknownCategory: "Unbekannte Kategorie",
+          categoryChanged: "Kategorie geändert.", cancel: "Abbrechen", save: "Speichern",
+          processing: "Verarbeitung", processingStandard: "Standard (prüfen und entpacken)", processingDownloadOnly: "Nur herunterladen",
+          processingDownloadAndRepair: "Herunterladen und reparieren", processingChanged: "Verarbeitung geändert.",
+          askFollowUp: "Bei mehreren Folge-NZBs nachfragen", followUpHelp: "Ohne Nachfrage werden alle gültigen Folge-NZBs übernommen.",
+          chooseFollowUp: "Folge-NZBs auswählen", followUpFiles: "Folge-NZBs", followUpPending: "Auswahl nötig",
+          allFollowUp: "Alle NZBs", applyFollowUp: "Übernehmen", followUpAdded: "Auswahl zur Warteschlange hinzugefügt.",
+          settingSaved: "Einstellung gespeichert.", settingFailed: "Einstellung konnte nicht gespeichert werden.",
+          remove: "Entfernen", removeTitle: "Download entfernen?", removeLabel: "Download entfernen",
+          removeWarning: "Der Auftrag und seine temporären Dateien werden gelöscht.", removed: "Auftrag entfernt."
         }
       };
       const language = (navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en";
@@ -186,21 +288,62 @@
       const accessPanel = document.getElementById("access-panel");
       const accessForm = document.getElementById("access-form");
       const accessCode = document.getElementById("access-code");
+      const rememberCode = document.getElementById("remember-code");
       const accessMessage = document.getElementById("access-message");
       const appPanel = document.getElementById("app-panel");
       const addMessage = document.getElementById("add-message");
       const queueLoading = document.getElementById("queue-loading");
+      const queueMessage = document.getElementById("queue-message");
       const jobList = document.getElementById("job-list");
       const linkForm = document.getElementById("link-form");
       const fileForm = document.getElementById("file-form");
       const refreshButton = document.getElementById("refresh-button");
       const queueButton = document.getElementById("queue-button");
+      const categoryDialog = document.getElementById("category-dialog");
+      const categoryForm = document.getElementById("category-form");
+      const categorySelect = document.getElementById("job-category");
+      const categoryMessage = document.getElementById("category-message");
+      const saveCategory = document.getElementById("save-category");
+      const cancelCategory = document.getElementById("cancel-category");
+      const processingDialog = document.getElementById("processing-dialog");
+      const processingForm = document.getElementById("processing-form");
+      const processingSelect = document.getElementById("job-processing");
+      const processingJobTitle = document.getElementById("processing-job-title");
+      const processingMessage = document.getElementById("processing-message");
+      const saveProcessing = document.getElementById("save-processing");
+      const cancelProcessing = document.getElementById("cancel-processing");
+      const followUpPreference = document.getElementById("follow-up-preference");
+      const followUpDialog = document.getElementById("follow-up-dialog");
+      const followUpForm = document.getElementById("follow-up-form");
+      const followUpSelect = document.getElementById("follow-up-selection");
+      const followUpMessage = document.getElementById("follow-up-message");
+      const applyFollowUp = document.getElementById("apply-follow-up");
+      const cancelFollowUp = document.getElementById("cancel-follow-up");
+      const removeDialog = document.getElementById("remove-dialog");
+      const removeForm = document.getElementById("remove-form");
+      const removeMessage = document.getElementById("remove-message");
+      const confirmRemove = document.getElementById("confirm-remove");
+      const cancelRemove = document.getElementById("cancel-remove");
       const tokenKey = "nzbport.mobile.accessCode";
-      let token = "";
+      let token = readCode("sessionStorage") || readCode("localStorage");
       let timer = 0;
       let loading = false;
       let lastState = "";
-      try { token = sessionStorage.getItem(tokenKey) || ""; } catch (_) { token = ""; }
+      let availableCategories = [];
+      let editingJob = null;
+      let savingFollowUpPreference = false;
+
+      function readCode(storage) {
+        try { return window[storage].getItem(tokenKey) || ""; }
+        catch (_) { return ""; }
+      }
+
+      function writeCode(storage, value) {
+        try {
+          if (value) window[storage].setItem(tokenKey, value);
+          else window[storage].removeItem(tokenKey);
+        } catch (_) { /* Keep access if browser storage is unavailable. */ }
+      }
 
       const statusText = status => ({
         paused: text.paused, waiting: text.waiting, queued: text.waiting,
@@ -223,19 +366,30 @@
           clearTimeout(timer);
           token = "";
           lastState = "";
-          try { sessionStorage.removeItem(tokenKey); } catch (_) { /* Session storage may be unavailable. */ }
+          queueMessage.hidden = true;
+          if (categoryDialog.open) categoryDialog.close();
+          if (processingDialog.open) processingDialog.close();
+          if (followUpDialog.open) followUpDialog.close();
+          followUpPreference.disabled = true;
+          if (removeDialog.open) removeDialog.close();
+          writeCode("sessionStorage", "");
+          writeCode("localStorage", "");
           accessCode.value = "";
+          rememberCode.checked = false;
           accessCode.focus();
         }
       }
 
       async function request(path, options = {}) {
+        const requestToken = token;
         const headers = new Headers(options.headers || {});
-        headers.set("Authorization", `Bearer ${token}`);
+        headers.set("Authorization", `Bearer ${requestToken}`);
         const response = await fetch(path, { ...options, headers, cache: "no-store", credentials: "same-origin" });
         if (response.status === 401) {
-          setConnected(false);
-          showMessage(accessMessage, text.badCode, "error");
+          if (token === requestToken) {
+            setConnected(false);
+            showMessage(accessMessage, text.badCode, "error");
+          }
           throw new Error("unauthorized");
         }
         if (!response.ok) {
@@ -271,6 +425,42 @@
         }
       }
 
+      function openCategoryDialog(job) {
+        editingJob = job;
+        const options = [{ id: "default", title: text.categoryStandard }, ...availableCategories];
+        const current = job.categoryID ?? "default";
+        const selected = !job.hasCustomDestination && options.some(option => String(option.id) === current) ? current : "";
+        categorySelect.replaceChildren();
+        if (!selected) {
+          const placeholder = document.createElement("option");
+          placeholder.value = "";
+          placeholder.textContent = text.chooseCategory;
+          placeholder.disabled = true;
+          categorySelect.append(placeholder);
+        }
+        for (const option of options) {
+          const element = document.createElement("option");
+          element.value = String(option.id);
+          element.textContent = String(option.title);
+          categorySelect.append(element);
+        }
+        categorySelect.value = selected;
+        saveCategory.disabled = true;
+        categoryMessage.hidden = true;
+        document.getElementById("category-job-title").textContent = job.title;
+        categoryDialog.showModal();
+      }
+
+      function openFollowUpDialog(job) {
+        followUpForm.dataset.jobID = job.id;
+        document.getElementById("follow-up-job-title").textContent = job.title;
+        followUpSelect.replaceChildren(new Option(text.chooseFollowUp, "", true, true), new Option(text.allFollowUp, "all"));
+        followUpSelect.options[0].disabled = true;
+        for (const option of job.followUpNZBs) followUpSelect.append(new Option(option.name, option.id));
+        followUpMessage.hidden = true;
+        followUpDialog.showModal();
+      }
+
       function renderJobs(jobs, queuePaused) {
         const signature = JSON.stringify({ jobs, queuePaused });
         if (signature === lastState) return;
@@ -293,11 +483,24 @@
           const title = document.createElement("h3");
           title.className = "job-title";
           title.textContent = String(job.title || "");
+          const badges = document.createElement("div");
+          badges.className = "job-badges";
           const status = document.createElement("span");
           status.className = "status";
-          status.textContent = statusText(job.status);
-          top.append(title, status);
+          const needsFollowUp = Array.isArray(job.followUpNZBs) && job.followUpNZBs.length > 0;
+          status.textContent = needsFollowUp ? text.followUpPending : statusText(job.status);
+          const category = document.createElement("span");
+          category.className = "job-category";
+          category.textContent = job.categoryName || (job.categoryID ? text.unknownCategory : text.categoryStandard);
+          badges.append(status, category);
+          top.append(title, badges);
           article.append(top);
+          if (job.hasCustomDestination) {
+            const destination = document.createElement("p");
+            destination.className = "form-note";
+            destination.textContent = text.customDestination;
+            article.append(destination);
+          }
           const validProgress = typeof job.progress === "number" && Number.isFinite(job.progress);
           if (validProgress) {
             const value = Math.max(0, Math.min(1, job.progress));
@@ -320,12 +523,57 @@
           progress.className = "percent";
           progress.textContent = validProgress ? text.progress.replace("{value}", String(Math.round(Math.min(1, Math.max(0, job.progress)) * 100))) : "";
           bottom.append(progress);
+          if (job.canChangeCategory) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "secondary";
+            button.textContent = text.changeCategory;
+            button.setAttribute("aria-label", `${text.changeCategory}: ${job.title}`);
+            button.addEventListener("click", () => openCategoryDialog(job));
+            bottom.append(button);
+          }
+          if (job.canChangeProcessing) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "secondary";
+            button.textContent = text.processing;
+            button.setAttribute("aria-label", `${text.processing}: ${job.title}`);
+            button.addEventListener("click", () => {
+              processingForm.dataset.jobID = job.id;
+              processingJobTitle.textContent = job.title;
+              processingSelect.value = job.processingMode;
+              processingMessage.hidden = true;
+              processingDialog.showModal();
+            });
+            bottom.append(button);
+          }
+          if (needsFollowUp) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = text.chooseFollowUp;
+            button.addEventListener("click", () => openFollowUpDialog(job));
+            bottom.append(button);
+          }
           if (job.canPause || job.canResume) {
             const button = document.createElement("button");
             button.type = "button";
             button.className = "secondary";
             button.textContent = job.canPause ? text.pause : text.resume;
             button.addEventListener("click", () => changeJob(job.id, job.canPause ? "pause" : "resume", button));
+            bottom.append(button);
+          }
+          if (job.canRemove) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "secondary job-remove";
+            button.textContent = "🗑︎";
+            button.setAttribute("aria-label", `${text.removeLabel}: ${job.title}`);
+            button.addEventListener("click", () => {
+              removeForm.dataset.jobID = job.id;
+              document.getElementById("remove-job-title").textContent = job.title;
+              removeMessage.hidden = true;
+              removeDialog.showModal();
+            });
             bottom.append(button);
           }
           article.append(bottom);
@@ -346,8 +594,13 @@
         queueLoading.hidden = lastState !== "";
         try {
           const state = await (await request("/api/state")).json();
-          updateCategories(Array.isArray(state.categories) ? state.categories : []);
+          availableCategories = Array.isArray(state.categories) ? state.categories : [];
+          updateCategories(availableCategories);
           renderJobs(Array.isArray(state.jobs) ? state.jobs : [], state.queuePaused === true);
+          if (!savingFollowUpPreference) {
+            followUpPreference.checked = state.asksAboutMultipleFollowUpNZBs !== false;
+            followUpPreference.disabled = false;
+          }
           queueLoading.hidden = true;
           queueLoading.textContent = text.loading;
         } catch (error) {
@@ -393,18 +646,24 @@
         event.preventDefault();
         const candidate = accessCode.value.trim();
         if (!candidate) return;
+        const connectButton = accessForm.querySelector("button[type=submit]");
+        const keepCode = rememberCode.checked;
+        connectButton.disabled = true;
         token = candidate;
         showMessage(accessMessage, text.working);
         try {
           const response = await request("/api/state");
           await response.json();
-          try { sessionStorage.setItem(tokenKey, token); } catch (_) { /* Keep it in memory for this page only. */ }
+          writeCode("sessionStorage", token);
+          writeCode("localStorage", keepCode ? token : "");
           setConnected(true);
         } catch (error) {
           if (error.message !== "unauthorized") {
             token = "";
             showMessage(accessMessage, text.noConnection, "error");
           }
+        } finally {
+          connectButton.disabled = false;
         }
       });
 
@@ -459,6 +718,152 @@
 
       refreshButton.addEventListener("click", loadState);
       queueButton.addEventListener("click", () => changeQueue(queueButton.dataset.action));
+      categorySelect.addEventListener("change", () => {
+        const unchanged = !editingJob.hasCustomDestination &&
+          categorySelect.value === (editingJob.categoryID ?? "default");
+        saveCategory.disabled = !categorySelect.value || unchanged;
+      });
+      cancelCategory.addEventListener("click", () => categoryDialog.close());
+      categoryDialog.addEventListener("cancel", event => {
+        if (categorySelect.disabled) event.preventDefault();
+      });
+      categoryForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (!editingJob || saveCategory.disabled) return;
+        const id = encodeURIComponent(String(editingJob.id));
+        const category = categorySelect.value;
+        saveCategory.disabled = true;
+        categorySelect.disabled = true;
+        cancelCategory.disabled = true;
+        categoryMessage.hidden = true;
+        try {
+          await request(`/api/jobs/${id}/category`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ category })
+          });
+          categoryDialog.close();
+          queueMessage.hidden = false;
+          showMessage(queueMessage, text.categoryChanged, "success");
+          await loadState();
+        } catch (error) {
+          if (error.message !== "unauthorized" && categoryDialog.open) {
+            categoryMessage.hidden = false;
+            showMessage(categoryMessage, error.message || text.actionFailed, "error");
+            saveCategory.disabled = false;
+          }
+        } finally {
+          categorySelect.disabled = false;
+          cancelCategory.disabled = false;
+        }
+      });
+      cancelProcessing.addEventListener("click", () => processingDialog.close());
+      processingDialog.addEventListener("cancel", event => {
+        if (saveProcessing.disabled) event.preventDefault();
+      });
+      processingForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (saveProcessing.disabled) return;
+        const id = encodeURIComponent(processingForm.dataset.jobID);
+        const mode = processingSelect.value;
+        saveProcessing.disabled = processingSelect.disabled = cancelProcessing.disabled = true;
+        processingMessage.hidden = true;
+        try {
+          await request(`/api/jobs/${id}/processing`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode })
+          });
+          processingDialog.close();
+          queueMessage.hidden = false;
+          showMessage(queueMessage, text.processingChanged, "success");
+          await loadState();
+        } catch (error) {
+          if (error.message !== "unauthorized" && processingDialog.open) {
+            processingMessage.hidden = false;
+            showMessage(processingMessage, error.message || text.actionFailed, "error");
+          }
+        } finally {
+          saveProcessing.disabled = processingSelect.disabled = cancelProcessing.disabled = false;
+        }
+      });
+      followUpPreference.addEventListener("change", async () => {
+        const ask = followUpPreference.checked;
+        savingFollowUpPreference = true;
+        followUpPreference.disabled = true;
+        try {
+          await request("/api/queue/follow-up-preference", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ask })
+          });
+          queueMessage.hidden = false;
+          showMessage(queueMessage, text.settingSaved, "success");
+        } catch (error) {
+          if (error.message !== "unauthorized") {
+            followUpPreference.checked = !ask;
+            queueMessage.hidden = false;
+            showMessage(queueMessage, text.settingFailed, "error");
+          }
+        } finally {
+          savingFollowUpPreference = false;
+          followUpPreference.disabled = !token;
+          await loadState();
+        }
+      });
+      cancelFollowUp.addEventListener("click", () => followUpDialog.close());
+      followUpDialog.addEventListener("cancel", event => {
+        if (applyFollowUp.disabled) event.preventDefault();
+      });
+      followUpForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const selection = followUpSelect.value;
+        if (!selection || applyFollowUp.disabled) return;
+        const id = encodeURIComponent(followUpForm.dataset.jobID);
+        applyFollowUp.disabled = cancelFollowUp.disabled = followUpSelect.disabled = true;
+        followUpMessage.hidden = true;
+        try {
+          await request(`/api/jobs/${id}/follow-up`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ selection })
+          });
+          followUpDialog.close();
+          queueMessage.hidden = false;
+          showMessage(queueMessage, text.followUpAdded, "success");
+          await loadState();
+        } catch (error) {
+          if (error.message !== "unauthorized" && followUpDialog.open) {
+            followUpMessage.hidden = false;
+            showMessage(followUpMessage, error.message || text.actionFailed, "error");
+          }
+        } finally {
+          applyFollowUp.disabled = cancelFollowUp.disabled = followUpSelect.disabled = false;
+        }
+      });
+      cancelRemove.addEventListener("click", () => removeDialog.close());
+      removeDialog.addEventListener("cancel", event => {
+        if (confirmRemove.disabled) event.preventDefault();
+      });
+      removeForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (confirmRemove.disabled) return;
+        const id = encodeURIComponent(removeForm.dataset.jobID);
+        confirmRemove.disabled = true;
+        cancelRemove.disabled = true;
+        removeMessage.hidden = true;
+        try {
+          await request(`/api/jobs/${id}/remove`, { method: "POST" });
+          removeDialog.close();
+          queueMessage.hidden = false;
+          showMessage(queueMessage, text.removed, "success");
+          await loadState();
+        } catch (error) {
+          if (error.message !== "unauthorized" && removeDialog.open) {
+            removeMessage.hidden = false;
+            showMessage(removeMessage, error.message || text.actionFailed, "error");
+          }
+        } finally {
+          confirmRemove.disabled = false;
+          cancelRemove.disabled = false;
+        }
+      });
+      document.getElementById("sign-out-button").addEventListener("click", () => {
+        setConnected(false);
+        showMessage(accessMessage, "");
+      });
       document.addEventListener("visibilitychange", () => {
         if (document.hidden) clearTimeout(timer);
         else schedulePoll(0);

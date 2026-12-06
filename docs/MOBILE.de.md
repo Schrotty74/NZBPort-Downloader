@@ -7,7 +7,7 @@
 
 ## Downloads in Safari hinzufügen
 
-Füge in der Weboberfläche einen NZBlnk ein oder wähle eine `.nzb`-Datei zum Hochladen. Wähle bei Bedarf eine Kategorie. Dort siehst du auch den Fortschritt und kannst die Warteschlange pausieren oder fortsetzen.
+Füge in der Weboberfläche einen NZBlnk ein oder wähle eine `.nzb`-Datei zum Hochladen. Wähle die Kategorie und Verarbeitung für den Auftrag. Standard prüft und entpackt, die anderen Modi laden nur herunter oder laden herunter und reparieren mit vorhandenen PAR2-Dateien. In der Warteschlange siehst du die Kategorie, kannst Kategorie oder Verarbeitung ändern und inaktive Aufträge entfernen. Außerdem siehst du den Fortschritt und kannst die Warteschlange pausieren oder fortsetzen. Bei mehreren gefundenen Folge-NZBs legt eine Einstellung fest, ob die Weboberfläche nachfragt, welche übernommen werden sollen.
 
 ## Downloads über das Teilen-Menü senden (optional)
 

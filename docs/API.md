@@ -2,7 +2,7 @@
 
 [Deutsch](API.de.md) · [Mobile access setup](MOBILE.md) · [Project overview](README.md)
 
-NZBPort Downloader exposes an HTTP API for adding NZB files and NZBlnk links to the queue. This guide describes the endpoints available in the first public beta.
+NZBPort Downloader exposes an HTTP API for adding NZB files and NZBlnk links to the queue. This guide describes the currently available endpoints.
 
 ## Connection settings
 
@@ -56,9 +56,21 @@ Send `POST /api/jobs` with `Content-Type: application/json`. The JSON object con
 
 - Use `default` to send the job to the default download folder without assigning a category.
 - Use a category ID from `GET /api/state` to select that category.
-- Omit `category` to use automatic categorization. If categorization is disabled or no category is detected, the API returns `422`.
+- Omit `category` to use automatic categorization. If visible categories exist, automatic categorization must be enabled and find a matching category or the API returns `422`. When no categories are visible, the job uses the standard download folder.
 
 The app’s **Add new downloads paused** setting applies to API imports as well.
+
+## Change a queued job's processing mode
+
+Send `POST /api/jobs/{job-id}/processing` with `Content-Type: application/json`. The job must be inactive. Use the job ID returned by `GET /api/state`.
+
+```json
+{
+  "mode": "downloadAndRepair"
+}
+```
+
+`mode` accepts `standard` (verify and unpack), `downloadOnly`, or `downloadAndRepair`. Repair uses available PAR2 recovery files. The response is `200` when the mode is saved, `400` for an invalid body, `404` when the job is no longer in the queue, or `409` when the job cannot currently be changed.
 
 ## Responses
 
@@ -74,3 +86,5 @@ The app’s **Add new downloads paused** setting applies to API imports as well.
 | `503` | The download queue is unavailable. |
 
 Use the HTTP status code when handling responses. The `message` text can vary with the app language.
+
+The processing-mode endpoint can also return `200`, `400`, `404`, or `409` as described above.

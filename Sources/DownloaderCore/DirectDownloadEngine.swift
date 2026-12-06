@@ -2,6 +2,10 @@ import Foundation
 
 /// A download's inputs and output location are fixed when it joins the queue.
 public struct DirectDownloadJob: Codable, Identifiable, Sendable {
+    public enum ProcessingMode: String, Codable, CaseIterable, Sendable {
+        case standard, downloadOnly, downloadAndRepair
+    }
+
     public enum State: String, Codable, Sendable { case queued, paused, failed, finished }
     public enum Priority: Int, Codable, Sendable, CaseIterable { case low, normal, high, immediate }
 
@@ -24,6 +28,8 @@ public struct DirectDownloadJob: Codable, Identifiable, Sendable {
     public var usesDownloadWorkspace: Bool?
     public var usesDirectWrite: Bool?
     public var publishedOutput: URL?
+    public var processingMode: ProcessingMode?
+    public var effectiveProcessingMode: ProcessingMode { processingMode ?? .standard }
 
     public init(title: String, destination: URL) {
         id = UUID()
@@ -160,9 +166,16 @@ public struct DirectDownloadEngine: Sendable {
     public enum Completion: Sendable {
         case files(URL)
         case followNZB(NZBFile)
+        case chooseFollowNZB([FollowNZBOption])
     }
 
-    public enum ProcessingPhase: Sendable { case preparing, extracting, checkingDestination, copyingToDestination }
+    public struct FollowNZBOption: Sendable, Identifiable {
+        public let name: String
+        public let file: NZBFile
+        public var id: UUID { file.id }
+    }
+
+    public enum ProcessingPhase: Sendable { case preparing, extracting, repairing, checkingDestination, copyingToDestination }
     public typealias ProcessingProgress = @Sendable (ProcessingPhase) async -> Void
 
     private let store: DirectDownloadStore
@@ -186,10 +199,11 @@ public struct DirectDownloadEngine: Sendable {
 
     public func runForProcessing(_ job: DirectDownloadJob, servers: [ServerPool],
                                  budget: DownloadConnectionBudget?, isLookahead: Bool = false,
-                                 lookaheadGeneration: UInt64 = 0, unrar: URL? = nil,
+                                 lookaheadGeneration: UInt64 = 0, unrar: URL? = nil, par2: URL? = nil,
                                  mayStartDirectUnpack: @escaping @Sendable () async -> Bool = { true },
                                  onDirectUnpackActivity: (@Sendable (Bool) async -> Void)? = nil,
                                  onConnectionReleased: (@Sendable () async -> Void)? = nil,
+                                 onRepair: (@Sendable () async -> Void)? = nil,
                                  progress: Progress? = nil) async throws -> (directory: URL, preparedRAR: PreparedRARExtraction?) {
         guard job.destination.isFileURL,
               !job.destination.path.isEmpty, job.destination.path.hasPrefix("/") else {
@@ -209,7 +223,8 @@ public struct DirectDownloadEngine: Sendable {
         let manifest = try store.manifest(for: job.id)
         let cache = try segmentDirectory(for: job)
         let writer = job.usesDirectWrite == true ? DirectWriteStorage(directory: cache) : nil
-        let volumes = writer != nil && job.downloadWorkspace != nil && unrar != nil
+        let repairTool = job.effectiveProcessingMode == .downloadAndRepair ? par2 : nil
+        let volumes = job.effectiveProcessingMode == .standard && writer != nil && job.downloadWorkspace != nil && unrar != nil
             ? DirectRARExtraction.plan(for: manifest) : []
         let archiveFiles = volumes.map(\.fileIndex)
         let archiveFileSet = Set(archiveFiles)
@@ -227,11 +242,18 @@ public struct DirectDownloadEngine: Sendable {
         }()
         // A RAR can finish before the remaining NZB files succeed. Discard its provisional output on failure.
         do {
-            try await fetchMissing(work, prioritizedSegments: prioritizedSegments, servers: servers, budget: budget, isLookahead: isLookahead,
-                                   lookaheadGeneration: lookaheadGeneration,
-                                   onConnectionReleased: onConnectionReleased, progress: progress,
-                                   writer: writer, cache: cache)
+            let damaged = try await fetchMissing(work, prioritizedSegments: prioritizedSegments, servers: servers,
+                                                 budget: budget, isLookahead: isLookahead,
+                                                 lookaheadGeneration: lookaheadGeneration,
+                                                 onConnectionReleased: onConnectionReleased, progress: progress,
+                                                 writer: writer, cache: cache, allowsRepair: repairTool != nil)
             try Task.checkCancellation()
+            if let repairTool, !damaged.isEmpty {
+                await onRepair?()
+                try await assembleForRepair(manifest, cache: cache, job: job, writer: writer,
+                                            damaged: damaged, tool: repairTool)
+                return (job.downloadOutput, nil)
+            }
             if let writer {
                 let staging = try prepareAssembly(for: job)
                 defer { try? FileManager.default.removeItem(at: staging) }
@@ -271,7 +293,8 @@ public struct DirectDownloadEngine: Sendable {
     private func fetchMissing(_ work: [SegmentWork], prioritizedSegments: Int, servers: [ServerPool], budget: DownloadConnectionBudget?,
                               isLookahead: Bool, lookaheadGeneration: UInt64,
                               onConnectionReleased: (@Sendable () async -> Void)?,
-                              progress: Progress?, writer: DirectWriteStorage?, cache: URL) async throws {
+                              progress: Progress?, writer: DirectWriteStorage?, cache: URL,
+                              allowsRepair: Bool) async throws -> Set<Int> {
         let names = Set(try FileManager.default.contentsOfDirectory(atPath: cache.path))
         let suffix = writer == nil ? "part" : "receipt"
         let cached = Set(work.indices.filter { names.contains(work[$0].cacheKey + "." + suffix) })
@@ -285,7 +308,7 @@ public struct DirectDownloadEngine: Sendable {
                 }
                 await tracker.advance(restoring: index)
             }
-            return
+            return []
         }
         // Verify cached RAR segments in volume order too, so a resumed set can start unpacking early.
         // For ordinary files, begin missing requests before verifying cached payloads.
@@ -300,6 +323,8 @@ public struct DirectDownloadEngine: Sendable {
         }
         var previousAttempts: [Int: Set<Int>] = [:]
         var missingResponses: [Int: Int] = [:]
+        var repairableResponses: [Int: Int] = [:]
+        var damaged = Set<Int>()
         var nextSlot = 0
 
         while !waiting.isEmpty {
@@ -342,7 +367,12 @@ public struct DirectDownloadEngine: Sendable {
                    case .serverRejected(let status) = error, status == 423 || status == 430 {
                     missingResponses[failure.index, default: 0] += 1
                 }
+                if failure.isRepairable { repairableResponses[failure.index, default: 0] += 1 }
                 if previousAttempts[failure.index]?.count == servers.count {
+                    if allowsRepair, repairableResponses[failure.index] == servers.count {
+                        damaged.insert(work[failure.index].file)
+                        continue
+                    }
                     if missingResponses[failure.index] == servers.count {
                         throw RelayError.message("A required article is missing on all active Usenet servers.")
                     }
@@ -351,12 +381,14 @@ public struct DirectDownloadEngine: Sendable {
                 waiting.append(failure.index)
             }
         }
+        return damaged
     }
 
     private struct FetchFailure: Sendable {
         let index: Int
         let server: Int
         let error: any Error
+        var isRepairable = false
     }
 
     private static func restore(_ item: SegmentWork, writer: DirectWriteStorage?) async -> Bool {
@@ -411,7 +443,8 @@ public struct DirectDownloadEngine: Sendable {
                 do {
                     lines = try await currentConnection.body(messageID: item.segment.messageID)
                 } catch DirectNNTPError.serverRejected(let status) where status == 423 || status == 430 {
-                    failures.append(.init(index: index, server: serverIndex, error: DirectNNTPError.serverRejected(status)))
+                    failures.append(.init(index: index, server: serverIndex, error: DirectNNTPError.serverRejected(status),
+                                          isRepairable: true))
                     if isLookahead, let budget,
                        await budget.shouldYieldLookahead(serverIndex: serverIndex, generation: lookaheadGeneration) {
                         await releaseConnection()
@@ -428,7 +461,7 @@ public struct DirectDownloadEngine: Sendable {
                 let part: YEncPart
                 do { part = try YEncPart.decode(lines) }
                 catch {
-                    failures.append(.init(index: index, server: serverIndex, error: error))
+                    failures.append(.init(index: index, server: serverIndex, error: error, isRepairable: true))
                     if isLookahead, let budget,
                        await budget.shouldYieldLookahead(serverIndex: serverIndex, generation: lookaheadGeneration) {
                         await releaseConnection()
@@ -473,57 +506,133 @@ public struct DirectDownloadEngine: Sendable {
         defer { try? fm.removeItem(at: staging) }
         var names = Set<String>()
         for (index, file) in manifest.files.enumerated() {
-            try Task.checkCancellation()
-            guard let first = file.segments.first else { throw Self.incomplete }
-            let part = try SegmentWork(file: index, segment: first, cache: cache).read()
-            let safeName = file.outputFilename(from: part.filename)
-            guard !safeName.isEmpty, safeName != ".", safeName != "..", !safeName.contains("/"), !safeName.contains("\\"),
-                  names.insert(safeName.precomposedStringWithCanonicalMapping.lowercased()).inserted else {
-                throw RelayError.message("The download includes an invalid or duplicate filename.")
-            }
-            let url = staging.appendingPathComponent(safeName)
-            guard fm.createFile(atPath: url.path, contents: nil) else {
-                throw RelayError.message("Could not create the downloaded file.")
-            }
-            let output = try FileHandle(forWritingTo: url)
-            defer { try? output.close() }
-            var offset: Int64 = 0
-            var checksumState = UInt32.max
-            var expectedChecksum: UInt32?
-            for segment in file.segments {
-                try Task.checkCancellation()
-                let next = try SegmentWork(file: index, segment: segment, cache: cache).read()
-                guard next.totalSize == part.totalSize, next.offset == offset,
-                      Int64(next.bytes.count) <= next.totalSize - offset else { throw Self.incomplete }
-                if let crc = next.fullCRC32 {
-                    guard expectedChecksum == nil || expectedChecksum == crc else { throw Self.incomplete }
-                    expectedChecksum = crc
-                }
-                checksumState = YEncCRC32.update(next.bytes, state: checksumState)
-                try output.write(contentsOf: next.bytes)
-                offset += Int64(next.bytes.count)
-            }
-            guard offset == part.totalSize, expectedChecksum.map({ $0 == ~checksumState }) ?? true else {
-                throw Self.incomplete
-            }
-            try output.synchronize()
+            try stageCachedFile(file, index: index, cache: cache, staging: staging, names: &names)
         }
         try Task.checkCancellation()
         try fm.moveItem(at: staging, to: job.downloadOutput)
         return job.downloadOutput
     }
 
+    private func stageCachedFile(_ file: DirectNZB.File, index: Int, cache: URL, staging: URL,
+                                 names: inout Set<String>) throws {
+        let fm = FileManager.default
+        try Task.checkCancellation()
+        guard let first = file.segments.first else { throw Self.incomplete }
+        let part = try SegmentWork(file: index, segment: first, cache: cache).read()
+        let safeName = file.outputFilename(from: part.filename)
+        guard !safeName.isEmpty, safeName != ".", safeName != "..", !safeName.contains("/"), !safeName.contains("\\"),
+              names.insert(safeName.precomposedStringWithCanonicalMapping.lowercased()).inserted else {
+            throw RelayError.message("The download includes an invalid or duplicate filename.")
+        }
+        let url = staging.appendingPathComponent(safeName)
+        guard fm.createFile(atPath: url.path, contents: nil) else {
+            throw RelayError.message("Could not create the downloaded file.")
+        }
+        let output = try FileHandle(forWritingTo: url)
+        defer { try? output.close() }
+        var offset: Int64 = 0
+        var checksumState = UInt32.max
+        var expectedChecksum: UInt32?
+        for segment in file.segments {
+            try Task.checkCancellation()
+            let next = try SegmentWork(file: index, segment: segment, cache: cache).read()
+            guard next.totalSize == part.totalSize, next.offset == offset,
+                  Int64(next.bytes.count) <= next.totalSize - offset else { throw Self.incomplete }
+            if let crc = next.fullCRC32 {
+                guard expectedChecksum == nil || expectedChecksum == crc else { throw Self.incomplete }
+                expectedChecksum = crc
+            }
+            checksumState = YEncCRC32.update(next.bytes, state: checksumState)
+            try output.write(contentsOf: next.bytes)
+            offset += Int64(next.bytes.count)
+        }
+        guard offset == part.totalSize, expectedChecksum.map({ $0 == ~checksumState }) ?? true else {
+            throw Self.incomplete
+        }
+        try output.synchronize()
+    }
+
+    private func assembleForRepair(_ manifest: DirectNZB, cache: URL, job: DirectDownloadJob,
+                                   writer: DirectWriteStorage?, damaged: Set<Int>, tool: URL) async throws {
+        let fm = FileManager.default
+        let staging = try prepareAssembly(for: job)
+        defer { try? fm.removeItem(at: staging) }
+        let fragments = staging.appendingPathComponent(".repair-input", isDirectory: true)
+        try fm.createDirectory(at: fragments, withIntermediateDirectories: false)
+        var needed = Set<String>()
+        var damagedNames = Set<String>()
+        var names = Set<String>()
+        var partials: [URL] = []
+        for (index, file) in manifest.files.enumerated() {
+            try Task.checkCancellation()
+            if !damaged.contains(index) {
+                if let writer {
+                    try await writer.complete(file: index, manifest: file, in: staging, copy: true)
+                } else {
+                    try stageCachedFile(file, index: index, cache: cache, staging: staging, names: &names)
+                }
+                continue
+            }
+            let partial = fragments.appendingPathComponent(String(index))
+            let name: String?
+            if let writer {
+                name = try await writer.copyPartial(file: index, manifest: file, to: partial)
+            } else {
+                name = try copyCachedPartial(file, index: index, cache: cache, to: partial)
+            }
+            guard let name, DirectPAR2.safeFilename(name) else { throw Self.incomplete }
+            if URL(fileURLWithPath: name).pathExtension.lowercased() != "par2" {
+                guard damagedNames.insert(name.precomposedStringWithCanonicalMapping.lowercased()).inserted else {
+                    throw RelayError.message("The download includes an invalid or duplicate filename.")
+                }
+                needed.insert(name)
+                if fm.fileExists(atPath: partial.path) { partials.append(partial) }
+            }
+        }
+        try await DirectPAR2.repair(in: staging, tool: tool, required: needed, fragments: partials, requiresRecovery: true)
+        try fm.removeItem(at: fragments)
+        try Task.checkCancellation()
+        try fm.moveItem(at: staging, to: job.downloadOutput)
+    }
+
+    private func copyCachedPartial(_ file: DirectNZB.File, index: Int, cache: URL, to url: URL) throws -> String? {
+        var name: String?
+        var input: FileHandle?
+        defer { try? input?.close() }
+        for segment in file.segments {
+            try Task.checkCancellation()
+            guard let part = try? SegmentWork(file: index, segment: segment, cache: cache).read(),
+                  part.offset >= 0, part.offset <= part.totalSize,
+                  part.bytes.count <= part.totalSize - part.offset else { continue }
+            if input == nil {
+                guard FileManager.default.createFile(atPath: url.path, contents: nil) else { throw Self.incomplete }
+                input = try FileHandle(forWritingTo: url)
+                name = part.filename
+            }
+            try input?.seek(toOffset: UInt64(part.offset))
+            try input?.write(contentsOf: part.bytes)
+        }
+        return name.map { file.outputFilename(from: $0) } ?? file.suggestedFilename
+    }
+
     public func finish(_ job: DirectDownloadJob, using tool: URL, unrar: URL? = nil,
-                       preparedRAR: PreparedRARExtraction? = nil, keepNFO: Bool = false,
-                       onPhase: ProcessingProgress? = nil) async throws -> Completion {
+                       preparedRAR: PreparedRARExtraction? = nil, keepNFO: Bool = false, par2: URL? = nil,
+                       extensionFilter: DownloadExtensionFilter = .init(), replacesFolderDots: Bool = false,
+                       sorting: DownloadSorting = .init(), onPhase: ProcessingProgress? = nil) async throws -> Completion {
         let password = try store.manifest(for: job.id).archivePassword
-        if let nested = try DirectArchiveExtraction.containedNZB(in: job.downloadOutput, title: job.title, password: password) {
-            return .followNZB(nested)
+        if let nested = try DirectArchiveExtraction.followNZBs(in: job.downloadOutput, title: job.title, password: password) {
+            return nested
         }
         let archives = try DirectArchiveExtraction.entryArchives(in: job.downloadOutput)
+        if job.effectiveProcessingMode != .standard {
+            return try await DirectArchiveExtraction.finishWithoutUnpacking(job, archives: archives, tool: tool,
+                                                                          par2: par2, password: password,
+                                                                          replacesFolderDots: replacesFolderDots, onPhase: onPhase)
+        }
         return try await DirectArchiveExtraction.finish(job, archives: archives, tool: tool, unrar: unrar,
                                                         preparedRAR: preparedRAR, password: password,
-                                                        keepNFO: keepNFO, onPhase: onPhase)
+                                                        keepNFO: keepNFO, extensionFilter: extensionFilter,
+                                                        replacesFolderDots: replacesFolderDots, sorting: sorting, onPhase: onPhase)
     }
 
     private static let incomplete = RelayError.message("The downloaded segments are incomplete or inconsistent.")

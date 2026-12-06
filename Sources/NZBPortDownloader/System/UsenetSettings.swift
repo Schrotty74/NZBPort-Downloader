@@ -1,18 +1,14 @@
 import Foundation
 import DownloaderCore
 
-enum ArchiveExtractionMode: String, Codable, CaseIterable, Identifiable {
+enum ArchiveExtractionMode: String, Codable, CaseIterable {
     case sevenZip
+    case unrar
     case unrarDirect
 
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .sevenZip: L("7-Zip")
-        case .unrarDirect: L("UnRAR mit Direct Unpack")
-        }
-    }
+    var usesUnRAR: Bool { self != .sevenZip }
+    var usesDirectUnpack: Bool { self == .unrarDirect }
+    var extractor: Self { usesUnRAR ? .unrar : .sevenZip }
 }
 
 struct UsenetServerProfile: Codable, Identifiable {
@@ -54,6 +50,7 @@ struct UsenetSettings: Codable {
     static let storageKey = "directUsenetSettings"
     var servers: [UsenetServerProfile] = []
     var categoryFolders: [String: URL] = [:]
+    var standardCategories = DirectCategory.builtIn
     var customCategories: [DirectCategory] = []
     var hiddenCategories: Set<String> = []
     var categoryFavorites: [String] = []
@@ -63,12 +60,16 @@ struct UsenetSettings: Codable {
     var resumeAfterQueuePause: UUID?
     var automaticallyCategorizes = true
     var addsDownloadsPaused = false
+    var asksAboutMultipleFollowUpNZBs = true
     var keepsNFOFiles = false
     var trashesImportedNZBs = false
     var archiveExtractionMode: ArchiveExtractionMode = .sevenZip
+    var extensionFilter = DownloadExtensionFilter()
+    var replacesFolderDots = false
+    var sorting = DownloadSorting()
     var indexers = DirectIndexerSettings()
 
-    var categories: [DirectCategory] { DirectCategory.builtIn + customCategories }
+    var categories: [DirectCategory] { standardCategories + customCategories }
     var visibleCategories: [DirectCategory] {
         let visible = categories.filter { !hiddenCategories.contains($0.id) }
         return categoryFavorites.compactMap { id in visible.first { $0.id == id } }
@@ -80,7 +81,12 @@ struct UsenetSettings: Codable {
     }
 
     func folder(for category: CategoryRecognition.Kind) -> URL {
-        folder(for: DirectCategory(id: category.rawValue, name: category.folderName))
+        standardCategories.first(where: { $0.id == category.rawValue }).map { folder(for: $0) } ?? destination
+    }
+
+    func displayCategory(for job: DirectDownloadJob) -> String? {
+        categories.first(where: { $0.id == job.category })?.title
+            ?? job.categoryName ?? job.category.flatMap(CategoryRecognition.Kind.init(rawValue:))?.title
     }
 
     func suggestedCategory(for title: String) -> String? {
@@ -89,8 +95,13 @@ struct UsenetSettings: Codable {
         for kind in CategoryRecognition.Kind.allCases { recognition[kind] = categoryMappings[kind.rawValue] }
         return recognition.suggestion(for: title, availableCategories: visibleCategories.map(\.id))
     }
-    var destination = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+    static let defaultDestination = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("NZBPort Downloader", isDirectory: true)
+    var destination = UsenetSettings.defaultDestination
+
+    var customDestination: URL? {
+        destination.standardizedFileURL == Self.defaultDestination.standardizedFileURL ? nil : destination
+    }
 
     init() {}
 
@@ -98,6 +109,7 @@ struct UsenetSettings: Codable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         destination = try values.decodeIfPresent(URL.self, forKey: .destination) ?? destination
         categoryFolders = try values.decodeIfPresent([String: URL].self, forKey: .categoryFolders) ?? [:]
+        standardCategories = try values.decodeIfPresent([DirectCategory].self, forKey: .standardCategories) ?? standardCategories
         customCategories = try values.decodeIfPresent([DirectCategory].self, forKey: .customCategories) ?? []
         hiddenCategories = try values.decodeIfPresent(Set<String>.self, forKey: .hiddenCategories) ?? []
         categoryFavorites = try values.decodeIfPresent([String].self, forKey: .categoryFavorites) ?? []
@@ -107,9 +119,13 @@ struct UsenetSettings: Codable {
         resumeAfterQueuePause = try values.decodeIfPresent(UUID.self, forKey: .resumeAfterQueuePause)
         automaticallyCategorizes = try values.decodeIfPresent(Bool.self, forKey: .automaticallyCategorizes) ?? true
         addsDownloadsPaused = try values.decodeIfPresent(Bool.self, forKey: .addsDownloadsPaused) ?? false
+        asksAboutMultipleFollowUpNZBs = try values.decodeIfPresent(Bool.self, forKey: .asksAboutMultipleFollowUpNZBs) ?? true
         keepsNFOFiles = try values.decodeIfPresent(Bool.self, forKey: .keepsNFOFiles) ?? false
         trashesImportedNZBs = try values.decodeIfPresent(Bool.self, forKey: .trashesImportedNZBs) ?? false
         archiveExtractionMode = try values.decodeIfPresent(ArchiveExtractionMode.self, forKey: .archiveExtractionMode) ?? .sevenZip
+        extensionFilter = try values.decodeIfPresent(DownloadExtensionFilter.self, forKey: .extensionFilter) ?? .init()
+        replacesFolderDots = try values.decodeIfPresent(Bool.self, forKey: .replacesFolderDots) ?? false
+        sorting = try values.decodeIfPresent(DownloadSorting.self, forKey: .sorting) ?? .init()
         indexers = try values.decodeIfPresent(DirectIndexerSettings.self, forKey: .indexers) ?? .init()
         if let profiles = try values.decodeIfPresent([UsenetServerProfile].self, forKey: .servers) {
             servers = profiles
@@ -125,8 +141,8 @@ struct UsenetSettings: Codable {
         }
     }
 
-    private enum CodingKeys: String, CodingKey { case servers, destination, categoryFolders, automaticallyCategorizes, addsDownloadsPaused, keepsNFOFiles, trashesImportedNZBs, archiveExtractionMode, indexers
-        case customCategories, hiddenCategories, categoryFavorites, categoryRules, categoryMappings, queuePaused, resumeAfterQueuePause }
+    private enum CodingKeys: String, CodingKey { case servers, destination, categoryFolders, automaticallyCategorizes, addsDownloadsPaused, keepsNFOFiles, trashesImportedNZBs, archiveExtractionMode, extensionFilter, replacesFolderDots, sorting, indexers
+        case standardCategories, customCategories, hiddenCategories, categoryFavorites, categoryRules, categoryMappings, queuePaused, resumeAfterQueuePause, asksAboutMultipleFollowUpNZBs }
     private enum LegacyKeys: String, CodingKey { case host, port, username, password }
 }
 

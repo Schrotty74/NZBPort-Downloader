@@ -113,7 +113,7 @@ struct DirectDownloadsView: View {
             Button(L("Server hinzufügen …"), systemImage: "plus") { editing = UsenetServerProfile() }
             Divider()
             HStack {
-                Text(model.settings.destination.path(percentEncoded: false))
+                Text(model.settings.customDestination?.path(percentEncoded: false) ?? L("Standardordner"))
                     .truncationMode(.middle).lineLimit(1).foregroundStyle(.secondary)
                 Spacer()
                 Button(L("Zielordner wählen …")) { model.chooseDestination() }
@@ -122,8 +122,7 @@ struct DirectDownloadsView: View {
     }
 
     private func jobRow(_ job: DirectDownloadJob) -> some View {
-        let category = job.category.flatMap(CategoryRecognition.Kind.init(rawValue:))
-        let destination = category?.title ?? job.categoryName ?? L("Standardordner")
+        let destination = model.settings.displayCategory(for: job) ?? L("Standardordner")
         let transfer = model.transfers[job.id]
         return VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .top, spacing: 8) {
@@ -153,7 +152,7 @@ struct DirectDownloadsView: View {
                         }
                         .menuStyle(.borderlessButton)
                         .help(L("Ziel ändern") + " · " + job.destination.path)
-                        .disabled(transfer != nil || model.removingJob == job.id)
+                        .disabled(!model.canChangeDestination(of: job))
                         Text("·").accessibilityHidden(true)
                         DownloadJobStatus(text: model.status(for: job), isTransferring: transfer != nil)
                     }
@@ -161,12 +160,41 @@ struct DirectDownloadsView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 8) {
+                    Menu {
+                        Picker(L("Verarbeitung"), selection: Binding(
+                            get: { model.jobs.first { $0.id == job.id }?.effectiveProcessingMode ?? .standard },
+                            set: { model.setProcessingMode($0, for: job.id) }
+                        )) {
+                            ForEach(DirectDownloadJob.ProcessingMode.allCases, id: \.self) { mode in
+                                Text(mode.title).tag(mode)
+                            }
+                        }
+                    } label: {
+                        Label(L("Verarbeitung"), systemImage: "gearshape")
+                            .labelStyle(.iconOnly)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .help(L("Verarbeitung") + " · " + job.effectiveProcessingMode.title)
+                    .disabled(!model.canChangeDestination(of: job))
                     Button(L("Dateiliste öffnen"), systemImage: "list.bullet.rectangle") { openFileList(job) }
                         .labelStyle(.iconOnly)
                         .help(L("Dateiliste öffnen"))
                     if let transfer {
                         Button(L("Pausieren")) { model.pause(job.id) }
                             .disabled(transfer.isPausing || model.removingJob == job.id)
+                    } else if let options = model.followNZBOptions[job.id] {
+                        Menu(L("NZB auswählen")) {
+                            Button(L("Alle NZBs übernehmen")) {
+                                Task { await model.chooseFollowNZBs(for: job.id) }
+                            }
+                            Divider()
+                            ForEach(options) { option in
+                                Button(option.name) {
+                                    Task { await model.chooseFollowNZBs(for: job.id, optionID: option.id) }
+                                }
+                            }
+                        }
+                        .disabled(model.removingJob != nil)
                     } else if job.state == .queued && job.startsAutomatically == true {
                         Button(L("Pausieren")) { model.pauseScheduledDownload(job.id) }
                             .disabled(model.removingJob == job.id)
@@ -181,7 +209,7 @@ struct DirectDownloadsView: View {
                     }
                     .tint(.red)
                     .help(L("Download entfernen"))
-                    .disabled(model.removingJob != nil)
+                    .disabled(!model.canRemoveDownload(job))
                 }
                 .fixedSize()
             }
@@ -210,6 +238,16 @@ struct DirectDownloadsView: View {
     }
 }
 
+
+private extension DirectDownloadJob.ProcessingMode {
+    var title: String {
+        switch self {
+        case .standard: L("Standard (prüfen und entpacken)")
+        case .downloadOnly: L("Nur herunterladen")
+        case .downloadAndRepair: L("Herunterladen und reparieren")
+        }
+    }
+}
 
 struct DownloadQueueControls: View {
     let isPaused: Bool

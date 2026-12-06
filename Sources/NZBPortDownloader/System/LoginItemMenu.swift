@@ -6,9 +6,7 @@ final class LoginItemMenu: NSObject, NSMenuDelegate {
 
     init(settings: LoginItemSettings) { self.settings = settings }
 
-    func makeItem() -> NSMenuItem {
-        let item = NSMenuItem(title: L("Autostart"), action: nil, keyEquivalent: "")
-        let menu = NSMenu(title: L("Autostart"))
+    func addItems(to menu: NSMenu) {
         menu.delegate = self
         let toggle = NSMenuItem(title: L("Beim Anmelden starten"), action: #selector(toggleStartup), keyEquivalent: "")
         toggle.target = self
@@ -16,9 +14,7 @@ final class LoginItemMenu: NSObject, NSMenuDelegate {
         let approval = NSMenuItem(title: L("In macOS erlauben …"), action: #selector(openSettings), keyEquivalent: "")
         approval.target = self
         menu.addItem(approval)
-        item.submenu = menu
         menuNeedsUpdate(menu)
-        return item
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {

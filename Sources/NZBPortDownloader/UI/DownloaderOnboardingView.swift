@@ -1,8 +1,9 @@
+import AppKit
 import DownloaderCore
 import SwiftUI
 
 struct DownloaderOnboardingView: View {
-    private enum Step {
+    enum Step {
         case servers, indexers, appearance
 
         var title: String {
@@ -16,37 +17,54 @@ struct DownloaderOnboardingView: View {
 
     let model: DirectDownloadsModel
     @Bindable var appearance: AppearanceSettings
-    @State private var step = Step.servers
+    @State private var step: Step
     @State private var server = UsenetServerProfile()
     @State private var indexers: DirectIndexerSettings
     @State private var selectedIndexers: Set<IndexerPreferences.Indexer>
+    private let initiallySelectedIndexers: Set<IndexerPreferences.Indexer>
+    private let isRepeatSetup: Bool
     @State private var setupError: Notice?
+    @State private var formHeight: CGFloat = 290
 
-    init(model: DirectDownloadsModel, appearance: AppearanceSettings) {
+    init(model: DirectDownloadsModel, appearance: AppearanceSettings, initialStep: Step = .servers) {
+        _step = State(initialValue: initialStep)
         self.model = model
         self.appearance = appearance
         let saved = model.settings.indexers
-        _indexers = State(initialValue: saved)
-        _selectedIndexers = State(initialValue: Set(saved.preferences.order.filter {
+        let selected = Set(saved.preferences.order.filter {
             !saved.preferences.disabled.contains($0) && saved.hasCredentials(for: $0)
-        }))
+        })
+        _indexers = State(initialValue: saved)
+        _selectedIndexers = State(initialValue: selected)
+        initiallySelectedIndexers = selected
+        isRepeatSetup = model.hasCompletedOnboarding
     }
 
     var body: some View {
+        let inset: CGFloat = 22
+        let screenHeight = (NSApp.keyWindow?.screen ?? NSScreen.main)?.visibleFrame.height ?? 650
+        let maximumFormHeight = max(140, min(400, screenHeight - 210))
         VStack(alignment: .leading, spacing: 14) {
             Text(L("Willkommen bei NZBPort Downloader")).font(.title2.bold())
             Text(step.title).font(.headline)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    switch step {
-                    case .servers: serverStep
-                    case .indexers: indexerStep
-                    case .appearance: appearanceStep
+            if step == .appearance {
+                appearanceStep
+            } else {
+                ScrollView {
+                    Group {
+                        if step == .servers { serverStep } else { indexerStep }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { height in
+                        formHeight = height
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: min(formHeight, maximumFormHeight))
+                .scrollIndicators(formHeight > maximumFormHeight ? .automatic : .hidden, axes: .vertical)
+                .contentMargins(.horizontal, inset, for: .scrollContent)
+                .padding(.horizontal, -inset)
+                .id(step)
             }
-            .id(step)
             if let setupError { NoticeView(notice: setupError) }
             Divider()
             HStack {
@@ -63,11 +81,9 @@ struct DownloaderOnboardingView: View {
                     .disabled(step == .indexers && !selectedIndexers.allSatisfy(indexers.hasCredentials(for:)))
             }
         }
-        .padding(22)
-        .frame(width: 520, height: 440)
-        .interactiveDismissDisabled()
-        .tint(appearance.theme.accent)
-        .preferredColorScheme(appearance.mode.colorScheme)
+        .padding(inset)
+        .frame(maxWidth: 520, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var serverStep: some View {
@@ -106,18 +122,27 @@ struct DownloaderOnboardingView: View {
     }
 
     private var appearanceStep: some View {
-        Form {
-            Picker(L("Farbschema"), selection: $appearance.mode) {
-                ForEach(AppAppearance.allCases) { Text($0.title).tag($0) }
+        Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 8) {
+            GridRow {
+                Text(L("Farbschema")).gridColumnAlignment(.trailing)
+                Picker(L("Farbschema"), selection: $appearance.mode) {
+                    ForEach(AppAppearance.allCases) { Text($0.title).tag($0) }
+                }
             }
-            Picker(L("Farbthema"), selection: $appearance.theme) {
-                ForEach(ColorTheme.allCases) { Text($0.title).tag($0) }
+            GridRow {
+                Text(L("Farbthema"))
+                Picker(L("Farbthema"), selection: $appearance.theme) {
+                    ForEach(ColorTheme.allCases) { Text($0.title).tag($0) }
+                }
             }
-            Picker(L("Fensterhintergrund"), selection: $appearance.background) {
-                ForEach(BackgroundStyle.allCases) { Text($0.title).tag($0) }
+            GridRow {
+                Text(L("Fensterhintergrund"))
+                Picker(L("Fensterhintergrund"), selection: $appearance.background) {
+                    ForEach(BackgroundStyle.allCases) { Text($0.title).tag($0) }
+                }
             }
         }
-        .formStyle(.columns)
+        .labelsHidden()
     }
 
     private var hasServerHost: Bool {
@@ -142,7 +167,9 @@ struct DownloaderOnboardingView: View {
             step = .indexers
         case .indexers:
             var updated = indexers
-            updated.configureForOnboarding(selectedIndexers, keepingSavedCredentials: model.settings.indexers)
+            if !isRepeatSetup || selectedIndexers != initiallySelectedIndexers {
+                updated.configureForOnboarding(selectedIndexers, keepingSavedCredentials: model.settings.indexers)
+            }
             guard updated == model.settings.indexers || model.saveIndexers(updated) else {
                 setupError = model.notice
                 return

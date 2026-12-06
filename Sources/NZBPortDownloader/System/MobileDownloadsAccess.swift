@@ -179,6 +179,7 @@ enum MobileDownloadsAPI {
         let jobs: [Row]
         let categories: [Category]
         let queuePaused: Bool
+        let asksAboutMultipleFollowUpNZBs: Bool
     }
 
     private struct Row: Encodable {
@@ -186,8 +187,33 @@ enum MobileDownloadsAPI {
         let title: String
         let status: String
         let progress: Double?
+        let categoryID: String?
+        let categoryName: String?
+        let hasCustomDestination: Bool
+        let canChangeCategory: Bool
+        let processingMode: DirectDownloadJob.ProcessingMode
+        let canChangeProcessing: Bool
         let canPause: Bool
         let canResume: Bool
+        let canRemove: Bool
+        let followUpNZBs: [FollowUpNZB]?
+    }
+
+    private struct FollowUpNZB: Encodable {
+        let id: UUID
+        let name: String
+    }
+
+    private struct ProcessingChoice: Decodable {
+        let mode: DirectDownloadJob.ProcessingMode
+    }
+
+    private struct FollowUpChoice: Decodable {
+        let selection: String
+    }
+
+    private struct FollowUpPreference: Decodable {
+        let ask: Bool
     }
 
     private struct Category: Encodable {
@@ -198,6 +224,10 @@ enum MobileDownloadsAPI {
     private struct LinkInput: Decodable {
         let link: String
         let category: String?
+    }
+
+    private struct CategoryInput: Decodable {
+        let category: String
     }
 
     static func handle(_ request: LocalHTTPRequest, downloads: DirectDownloadsModel) async -> LocalHTTPResponse {
@@ -212,6 +242,10 @@ enum MobileDownloadsAPI {
                 return .message(.unavailable, L("Die Weboberfläche konnte nicht geladen werden."))
             }
             return LocalHTTPResponse(status: .ok, contentType: "text/html; charset=utf-8", body: page)
+        case ("GET", LocalHTTPServer.websiteIconPath), ("GET", LocalHTTPServer.appleTouchIconPath):
+            return iconResponse(MobileDownloadPage.icon, type: "image/png")
+        case ("GET", LocalHTTPServer.faviconPath):
+            return iconResponse(MobileDownloadPage.favicon, type: "image/x-icon")
         case ("GET", "/shortcut"):
             guard let shortcut = MobileDownloadPage.shortcut else {
                 return .message(.notFound, L("Die Kurzbefehldatei ist nicht verfügbar."))
@@ -221,7 +255,8 @@ enum MobileDownloadsAPI {
         case ("GET", "/api/state"):
             let rows = downloads.jobs.filter { $0.state != .finished }.map { row(for: $0, downloads: downloads) }
             let categories = downloads.settings.visibleCategories.map { Category(id: $0.id, title: $0.title) }
-            return .json(.ok, Queue(jobs: rows, categories: categories, queuePaused: downloads.settings.queuePaused))
+            return .json(.ok, Queue(jobs: rows, categories: categories, queuePaused: downloads.settings.queuePaused,
+                                    asksAboutMultipleFollowUpNZBs: downloads.settings.asksAboutMultipleFollowUpNZBs))
         case ("POST", "/api/jobs"):
             return await importJob(request, query: url.queryItems ?? [], downloads: downloads)
         case ("POST", "/api/queue/pause"), ("POST", "/api/queue/resume"):
@@ -231,11 +266,25 @@ enum MobileDownloadsAPI {
                 return .message(.internalError, L("Die Warteschlange konnte nicht geändert werden."))
             }
             return .message(.ok, paused ? L("Warteschlange pausiert") : L("Warteschlange fortgesetzt"))
+        case ("POST", "/api/queue/follow-up-preference"):
+            guard request.body.count <= 1024,
+                  let input = try? JSONDecoder().decode(FollowUpPreference.self, from: request.body) else {
+                return .message(.badRequest, L("Ungültige Anfrage."))
+            }
+            guard downloads.setAsksAboutMultipleFollowUpNZBs(input.ask) else {
+                return .message(.internalError, L("Die Einstellung konnte nicht gespeichert werden."))
+            }
+            return .message(.ok, L("Einstellung gespeichert."))
         case ("POST", let path) where path.hasPrefix("/api/jobs/"):
-            return changeJob(path, downloads: downloads)
+            return await changeJob(path, request: request, downloads: downloads)
         default:
             return .message(.notFound, L("Die angeforderte Seite existiert nicht."))
         }
+    }
+
+    private static func iconResponse(_ icon: Data?, type: String) -> LocalHTTPResponse {
+        guard let icon else { return .message(.notFound, L("Die angeforderte Seite existiert nicht.")) }
+        return LocalHTTPResponse(status: .ok, contentType: type, body: icon, cacheControl: "public, max-age=3600")
     }
 
     private static func row(for job: DirectDownloadJob, downloads: DirectDownloadsModel) -> Row {
@@ -245,12 +294,23 @@ enum MobileDownloadsAPI {
                 ? Double($0.presentSegments) / Double($0.totalSegments) : nil
         }
         let scheduled = job.state == .queued && job.startsAutomatically == true
+        let followUps = downloads.followNZBOptions[job.id]
+        let canEdit = downloads.canChangeDestination(of: job)
         return Row(id: job.id, title: job.title, status: downloads.status(for: job), progress: progress,
+                   categoryID: job.category,
+                   categoryName: downloads.settings.displayCategory(for: job),
+                   hasCustomDestination: job.usesExactDestination == true,
+                   canChangeCategory: canEdit,
+                   processingMode: job.effectiveProcessingMode,
+                   canChangeProcessing: canEdit,
                    canPause: downloads.removingJob != job.id && (transfer.map { !$0.isPausing } ?? scheduled),
-                   canResume: downloads.removingJob == nil && transfer == nil && !scheduled)
+                   canResume: downloads.removingJob == nil && transfer == nil && !scheduled && followUps == nil,
+                   canRemove: downloads.canRemoveDownload(job),
+                   followUpNZBs: downloads.removingJob == nil ? followUps?.map { .init(id: $0.id, name: $0.name) } : nil)
     }
 
-    private static func changeJob(_ path: String, downloads: DirectDownloadsModel) -> LocalHTTPResponse {
+    private static func changeJob(_ path: String, request: LocalHTTPRequest,
+                                  downloads: DirectDownloadsModel) async -> LocalHTTPResponse {
         let parts = path.split(separator: "/")
         guard parts.count == 4, let id = UUID(uuidString: String(parts[2])),
               let job = downloads.jobs.first(where: { $0.id == id && $0.state != .finished }) else {
@@ -273,10 +333,55 @@ enum MobileDownloadsAPI {
             guard downloads.transfers[id] != nil || (current?.state == .queued && current?.startsAutomatically == true) else {
                 return .message(.internalError, L("Der Auftrag konnte nicht geändert werden."))
             }
-        case "pause", "resume":
+        case "category" where row.canChangeCategory:
+            return changeCategory(of: id, body: request.body, downloads: downloads)
+        case "processing" where row.canChangeProcessing:
+            guard request.body.count <= 1024,
+                  let input = try? JSONDecoder().decode(ProcessingChoice.self, from: request.body) else {
+                return .message(.badRequest, L("Ungültige Anfrage."))
+            }
+            if input.mode != job.effectiveProcessingMode {
+                downloads.setProcessingMode(input.mode, for: id)
+                guard downloads.jobs.first(where: { $0.id == id })?.effectiveProcessingMode == input.mode else {
+                    return .message(.internalError, L("Der Auftrag konnte nicht geändert werden."))
+                }
+            }
+        case "follow-up" where row.followUpNZBs != nil:
+            guard request.body.count <= 1024,
+                  let input = try? JSONDecoder().decode(FollowUpChoice.self, from: request.body) else {
+                return .message(.badRequest, L("Ungültige Anfrage."))
+            }
+            let optionID = UUID(uuidString: input.selection)
+            guard input.selection == "all" || row.followUpNZBs?.contains(where: { $0.id == optionID }) == true else {
+                return .message(.unprocessable, L("Die gewählte Folge-NZB ist nicht verfügbar."))
+            }
+            guard await downloads.chooseFollowNZBs(for: id, optionID: optionID) else {
+                return .message(.conflict, L("Der Auftrag konnte nicht geändert werden."))
+            }
+            return .message(.ok, L("Auftrag geändert."))
+        case "remove" where row.canRemove:
+            guard await downloads.removeDownload(id) else {
+                return .message(.conflict, L("Der Auftrag konnte nicht entfernt werden."))
+            }
+            return .message(.ok, L("Auftrag entfernt."))
+        case "pause", "resume", "category", "processing", "follow-up", "remove":
             return .message(.conflict, L("Der Auftrag lässt sich momentan nicht ändern."))
         default:
             return .message(.notFound, L("Die angeforderte Seite existiert nicht."))
+        }
+        return .message(.ok, L("Auftrag geändert."))
+    }
+
+    private static func changeCategory(of id: UUID, body: Data, downloads: DirectDownloadsModel) -> LocalHTTPResponse {
+        guard body.count <= 1024, let input = try? JSONDecoder().decode(CategoryInput.self, from: body) else {
+            return .message(.badRequest, L("Wähle eine Kategorie auf der Weboberfläche."))
+        }
+        let category = downloads.settings.visibleCategories.first { $0.id == input.category }
+        guard input.category == "default" || category != nil else {
+            return .message(.unprocessable, L("Die gewählte Kategorie ist nicht verfügbar."))
+        }
+        guard downloads.changeDestination(of: id, to: category) else {
+            return .message(.internalError, L("Der Auftrag konnte nicht geändert werden."))
         }
         return .message(.ok, L("Auftrag geändert."))
     }

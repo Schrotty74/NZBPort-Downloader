@@ -17,6 +17,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var window: NSWindow?
     private var historyWindow: NSWindow?
     private var fileListWindow: NSWindow?
+    private var compactWindowLayout: CompactPageWindowLayout?
+    private var expandedSettingsFrame: (panel: DownloaderPanel, frame: NSRect)?
+    private var onboardingWindowLayout: (frame: NSRect, minimum: NSSize)?
     private var desiredContentHeight: CGFloat = 0
     private var fitTask: Task<Void, Never>?
     private var resizedByUser = false
@@ -30,14 +33,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let launchEvent = NSAppleEventManager.shared().currentAppleEvent
         let launchedAtLogin = launchEvent?.eventID == kAEOpenApplication &&
             launchEvent?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+        NSApp.appearance = appearance.mode.native
         buildMenu()
         buildStatusMenu()
         appearance.onModeChange = { [weak self] in
             guard let self else { return }
-            self.window?.appearance = self.appearance.mode.native
+            NSApp.appearance = self.appearance.mode.native
             self.window?.backgroundColor = self.appearance.theme.windowColor
-            self.historyWindow?.appearance = self.appearance.mode.native
-            self.fileListWindow?.appearance = self.appearance.mode.native
         }
         language.onChange = { [weak self] in
             self?.buildMenu()
@@ -49,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             self?.downloads.notice = Notice(text: "Autostart konnte nicht geändert werden: \(error.localizedDescription)", isError: true)
             self?.showWindow()
         }
-        downloads.onInteractionRequired = { [weak self] in self?.showWindow() }
+        downloads.onInteractionRequired = { [weak self] in self?.openDownloadOverview() }
         history.restoreExistingJobs(downloads.jobs)
         UNUserNotificationCenter.current().delegate = self
         downloads.onTerminalJob = { [weak self] job in self?.history.recordTerminal(job) }
@@ -120,26 +122,95 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             window.titlebarAppearsTransparent = false
             window.isOpaque = false
             window.backgroundColor = appearance.theme.windowColor
-            window.appearance = appearance.mode.native
             window.isReleasedWhenClosed = false
-            window.minSize = RelayTheme.minimumWindowSize
             let hostingView = NSHostingView(rootView: RelayRootView(
                 model: downloads, appearance: appearance, language: language, loginItem: loginItem,
-                watcher: watcher, history: history, mobileAccess: mobileAccess, applyBackup: { [weak self] in self?.applyBackup($0) },
+                watcher: watcher, history: history, mobileAccess: mobileAccess,
+                applyBackup: { [weak self] in self?.applyBackup($0) },
+                resetSettings: { [weak self] in self?.applyBackup(.standard(), startsOnboarding: true) },
+                openPanel: { [weak self] in self?.openPanel($0) },
+                goBack: { [weak self] in self?.openDownloadOverview() },
                 openHistory: { [weak self] in self?.openHistory() },
                 openFileList: { [weak self] job in self?.openFileList(job) },
-                fitContent: { [weak self] height in self?.scheduleWindowFit(height) }
+                fitContent: { [weak self] height in self?.scheduleWindowFit(height) },
+                fitOnboarding: { [weak self] height in self?.scheduleOnboardingFit(height) },
+                fitSettings: { [weak self] panel, overflow in self?.scheduleSettingsFit(panel, overflow: overflow) }
             ))
             hostingView.sizingOptions = []
             window.contentView = hostingView
+            window.minSize = RelayTheme.minimumWindowSize
             resizedByUser = window.setFrameUsingName(mainWindowFrameName)
             if !resizedByUser { window.center() }
             window.delegate = self
             self.window = window
         }
+        updateCompactWindowLayout()
+        window?.deminiaturize(nil)
         window?.makeKeyAndOrderFront(nil)
         fitWindowToContent()
         NSApplication.shared.activate(ignoringOtherApps: true)
+    }
+
+    private func updateCompactWindowLayout() {
+        guard let window, !window.styleMask.contains(.fullScreen) else { return }
+        let panel = downloads.showsOnboarding ? nil : downloads.settingsPage
+        if let expandedSettingsFrame, expandedSettingsFrame.panel != panel {
+            window.setFrame(expandedSettingsFrame.frame, display: true)
+            self.expandedSettingsFrame = nil
+        }
+        guard compactWindowLayout?.panel != panel else { return }
+        compactWindowLayout?.restore(window)
+        compactWindowLayout = panel.flatMap { CompactPageWindowLayout(compacting: window, for: $0) }
+    }
+
+    private func scheduleOnboardingFit(_ contentHeight: CGFloat?) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let window = self.window, self.downloads.showsOnboarding == (contentHeight != nil) else { return }
+            if let contentHeight {
+                guard !window.styleMask.contains(.fullScreen), let screen = window.screen ?? NSScreen.main else { return }
+                if self.onboardingWindowLayout == nil {
+                    self.updateCompactWindowLayout()
+                    self.onboardingWindowLayout = (window.frame, window.minSize)
+                }
+                var frame = window.frame
+                let content = NSRect(x: 0, y: 0, width: frame.width, height: ceil(contentHeight))
+                let visible = screen.visibleFrame
+                let height = min(window.frameRect(forContentRect: content).height, visible.height)
+                window.minSize.height = height
+                guard abs(frame.height - height) >= 1 else { return }
+                frame.origin.y = min(max(frame.maxY - height, visible.minY), visible.maxY - height)
+                frame.size.height = height
+                window.setFrame(frame, display: true)
+            } else if let layout = self.onboardingWindowLayout {
+                let minimum = NSSize(width: max(layout.minimum.width, RelayTheme.minimumWindowSize.width),
+                                     height: max(layout.minimum.height, RelayTheme.minimumWindowSize.height))
+                window.minSize = minimum
+                if !window.styleMask.contains(.fullScreen) {
+                    let visible = (window.screen ?? NSScreen.main)?.visibleFrame ?? layout.frame
+                    let frame = SettingsWindowFrame.adjusted(layout.frame,
+                        height: max(layout.frame.height, minimum.height), within: visible)
+                    window.setFrame(frame, display: true)
+                }
+                self.onboardingWindowLayout = nil
+                self.updateCompactWindowLayout()
+                self.fitWindowToContent()
+            }
+        }
+    }
+
+    private func scheduleSettingsFit(_ panel: DownloaderPanel, overflow: CGFloat) {
+        guard overflow.isFinite, let window else { return }
+        let desiredHeight = window.frame.height + overflow
+        DispatchQueue.main.async { [weak self, weak window] in
+            guard let self, let window, self.downloads.settingsPage == panel, !self.downloads.showsOnboarding,
+                  !window.styleMask.contains(.fullScreen), let visible = (window.screen ?? NSScreen.main)?.visibleFrame else { return }
+            let frame = SettingsWindowFrame.adjusted(window.frame, height: desiredHeight, within: visible)
+            guard frame.height > window.frame.height + 1 else { return }
+            if self.compactWindowLayout == nil && self.expandedSettingsFrame == nil {
+                self.expandedSettingsFrame = (panel, window.frame)
+            }
+            window.setFrame(frame, display: true)
+        }
     }
 
     private func scheduleWindowFit(_ height: CGFloat) {
@@ -157,7 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     private func fitWindowToContent() {
-        guard !resizedByUser, desiredContentHeight > 0,
+        guard !downloads.showsOnboarding, downloads.settingsPage == nil, !resizedByUser, desiredContentHeight > 0,
               let window, window.isVisible, !window.isMiniaturized, !window.styleMask.contains(.fullScreen),
               let visibleFrame = window.screen?.visibleFrame else { return }
         var frame = window.frame
@@ -171,14 +242,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.setFrame(frame, display: true)
     }
 
-    func windowWillStartLiveResize(_ notification: Notification) { resizedByUser = true }
+    func windowWillStartLiveResize(_ notification: Notification) {
+        if !downloads.showsOnboarding && downloads.settingsPage?.compactContentSize == nil &&
+            compactWindowLayout == nil && expandedSettingsFrame == nil {
+            resizedByUser = true
+        }
+    }
 
     func windowDidEndLiveResize(_ notification: Notification) { saveMainWindowFrame() }
 
     func windowDidMove(_ notification: Notification) { saveMainWindowFrame() }
 
+    func windowDidExitFullScreen(_ notification: Notification) { updateCompactWindowLayout() }
+
     private func saveMainWindowFrame() {
-        guard resizedByUser, let window, window.isVisible, !window.inLiveResize,
+        guard !downloads.showsOnboarding, onboardingWindowLayout == nil,
+              downloads.settingsPage?.compactContentSize == nil, compactWindowLayout == nil, expandedSettingsFrame == nil,
+              resizedByUser, let window, window.isVisible, !window.inLiveResize,
               !window.isMiniaturized, !window.styleMask.contains(.fullScreen) else { return }
         window.saveFrame(usingName: mainWindowFrameName)
     }
@@ -188,16 +268,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         fitTask = nil
     }
 
-    @objc private func openFiles() { showWindow(); downloads.chooseFiles() }
-    @objc private func openCategories() {
-        showWindow()
-        downloads.showsCategories = true
-    }
+    @objc private func openFiles() { openDownloadOverview(); downloads.chooseFiles() }
+    @objc private func openCategories() { openPanel(.categories) }
 
-    @objc private func openIndexers() {
-        showWindow()
-        downloads.showsIndexers = true
-    }
+    @objc private func openIndexers() { openPanel(.indexers) }
 
     @objc private func pasteLink() { downloads.pasteLink(background: true) }
 
@@ -220,11 +294,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     private func openPanel(_ panel: DownloaderPanel) {
+        downloads.settingsPage = panel
         showWindow()
-        downloads.panel = panel
     }
 
-    private func applyBackup(_ backup: DownloaderSettingsBackup) {
+    private func openDownloadOverview() {
+        downloads.settingsPage = nil
+        showWindow()
+    }
+
+    private func applyBackup(_ backup: DownloaderSettingsBackup, startsOnboarding: Bool = false) {
         guard downloads.applySettings(backup.usenet) else { return }
         backup.writePreferences()
         history.reloadPreference()
@@ -237,6 +316,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         loginItem.setEnabled(backup.launchAtLogin)
         if mustChooseFolder, downloads.notice == nil {
             downloads.notice = Notice(text: "Wähle den überwachten NZB-Ordner erneut aus.", isError: false)
+        }
+        if startsOnboarding {
+            downloads.restartOnboarding(resetCompletion: true)
+            updateCompactWindowLayout()
         }
     }
 
@@ -259,7 +342,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
     }
 
-    @objc private func openWindow() { showWindow() }
+    @objc private func openWindow() { openDownloadOverview() }
 
     private func buildStatusMenu() {
         let item = statusItem ?? NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -295,7 +378,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let settings = NSMenuItem(title: L("Einstellungen"), action: nil, keyEquivalent: "")
         settings.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
         settings.submenu = NSHostingMenu(rootView: DownloaderSettingsMenu(
-            model: downloads, watcher: watcher, appearance: appearance, language: language, loginItem: loginItem
+            model: downloads, watcher: watcher, history: history,
+            appearance: appearance, language: language, loginItem: loginItem
         ) { [weak self] in
             self?.openPanel($0)
         })
@@ -315,8 +399,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let appMenu = NSMenu()
         let settings = NSMenuItem(title: L("Einstellungen"), action: nil, keyEquivalent: "")
         let settingsMenu = NSMenu(title: settings.title)
+        loginItemMenu.addItems(to: settingsMenu)
         settingsMenu.addItem(languageMenu.makeItem())
-        settingsMenu.addItem(loginItemMenu.makeItem())
         settingsMenu.addItem(appearanceMenu.makeItem())
         settings.submenu = settingsMenu
         appMenu.addItem(settings)
@@ -334,6 +418,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         fileMenu.addItem(withTitle: L("Fenster schließen"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         fileItem.submenu = fileMenu
         NSApplication.shared.mainMenu = menu
+    }
+}
+
+enum SettingsWindowFrame {
+    static func adjusted(_ frame: NSRect, height: CGFloat, within visible: NSRect) -> NSRect {
+        let height = min(ceil(height), visible.height)
+        let origin = min(max(frame.maxY - height, visible.minY), visible.maxY - height)
+        return NSRect(x: frame.minX, y: origin, width: frame.width, height: height)
+    }
+}
+
+@MainActor
+struct CompactPageWindowLayout {
+    let panel: DownloaderPanel
+    private let previousFrame: NSRect
+    private let previousMinimumSize: NSSize
+
+    init?(compacting window: NSWindow, for panel: DownloaderPanel) {
+        guard let contentSize = panel.compactContentSize else { return nil }
+        self.panel = panel
+        previousFrame = window.frame
+        previousMinimumSize = window.minSize
+        window.contentMinSize = NSSize(width: 340, height: 135)
+        let content = NSRect(origin: .zero, size: contentSize)
+        let size = window.frameRect(forContentRect: content).size
+        let frame = NSRect(x: previousFrame.minX, y: previousFrame.maxY - size.height,
+                           width: size.width, height: size.height)
+        window.setFrame(frame, display: true)
+    }
+
+    func restore(_ window: NSWindow) {
+        window.setFrame(previousFrame, display: true)
+        window.minSize = previousMinimumSize
     }
 }
 

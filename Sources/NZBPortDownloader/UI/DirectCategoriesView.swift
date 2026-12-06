@@ -4,16 +4,17 @@ import SwiftUI
 
 struct DirectCategoriesView: View {
     let model: DirectDownloadsModel
-    @Environment(\.dismiss) private var dismiss
+    let reportOverflow: (CGFloat) -> Void
     @State private var confirmsDefault = false
     @State private var registrationMessage: String?
     @State private var editingRules = false
     @State private var newCategory = ""
+    @State private var categoryToRename: DirectCategory?
+    @State private var renamedCategory = ""
     @State private var categoryToRemove: DirectCategory?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(L("Kategorien")).font(.headline)
             Toggle(L("Kategorie aus dem Titel erkennen und Download starten"), isOn: Binding(
                 get: { model.settings.automaticallyCategorizes },
                 set: { model.setAutomaticCategories($0) }
@@ -34,6 +35,7 @@ struct DirectCategoriesView: View {
                 }
                 .padding(3)
             }
+            .reportSettingsScrollOverflow(reportOverflow)
             Divider()
             HStack {
                 Button(model.handlerRegistered ? L("Als Link-App eingerichtet") : L("Als App für NZBlnk-Links verwenden …")) {
@@ -41,13 +43,11 @@ struct DirectCategoriesView: View {
                 }
                 .disabled(model.handlerRegistered)
                 Spacer()
-                Button(L("Fertig")) { dismiss() }.keyboardShortcut(.defaultAction)
             }
             if let registrationMessage { Text(registrationMessage).font(.callout) }
             if let notice = model.notice, notice.isError { Text(notice.text).foregroundStyle(.secondary) }
         }
         .padding(22)
-        .frame(width: 560, height: 525)
         .onAppear { model.refreshHandlerRegistration() }
         .confirmationDialog(L("Standard-App für NZBlnk-Links ändern?"), isPresented: $confirmsDefault) {
             Button(L("NZBPort Downloader verwenden")) {
@@ -61,6 +61,13 @@ struct DirectCategoriesView: View {
                     } catch { registrationMessage = error.localizedDescription }
                 }
             }
+        }
+        .alert(L("Kategorie umbenennen"), isPresented: Binding(
+            get: { categoryToRename != nil }, set: { if !$0 { categoryToRename = nil } }
+        ), presenting: categoryToRename) { category in
+            TextField(L("Kategoriename"), text: $renamedCategory)
+            Button(L("Speichern")) { model.renameCategory(category, to: renamedCategory) }
+            Button(L("Abbrechen"), role: .cancel) {}
         }
         .alert(L("Kategorie entfernen?"), isPresented: Binding(
             get: { categoryToRemove != nil }, set: { if !$0 { categoryToRemove = nil } }
@@ -91,29 +98,39 @@ struct DirectCategoriesView: View {
                         set: { model.setCategoryHidden(!$0, for: id) }
                     )) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(category.title)
-                            Text(model.settings.folder(for: category).path)
+                            Text(category.title).lineLimit(1)
+                            Text(model.settings.categoryFolders[id]?.path ?? L("Kein eigener Ordner gewählt"))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
                     }
-                    Spacer()
-                    Button(L("Ordner wählen …")) { model.chooseCategoryFolder(category) }
-                    Button(L("Favorit"), systemImage: favorite ? "star.fill" : "star") { model.toggleFavorite(id) }
-                        .labelStyle(.iconOnly)
-                    if favorite {
-                        Button(L("Nach oben"), systemImage: "arrow.up") { model.moveFavorite(id, by: -1) }
+                    Spacer(minLength: 8)
+                    HStack {
+                        Button(L("Ordner wählen …")) { model.chooseCategoryFolder(category) }
+                        Button(L("Favorit"), systemImage: favorite ? "star.fill" : "star") { model.toggleFavorite(id) }
                             .labelStyle(.iconOnly)
-                            .disabled(model.settings.categoryFavorites.first == id)
-                        Button(L("Nach unten"), systemImage: "arrow.down") { model.moveFavorite(id, by: 1) }
-                            .labelStyle(.iconOnly)
-                            .disabled(model.settings.categoryFavorites.last == id)
+                        Menu {
+                            Button(L("Kategorie umbenennen"), systemImage: "pencil") {
+                                renamedCategory = category.title
+                                categoryToRename = category
+                            }
+                            if favorite {
+                                Button(L("Nach oben"), systemImage: "arrow.up") { model.moveFavorite(id, by: -1) }
+                                    .disabled(model.settings.categoryFavorites.first == id)
+                                Button(L("Nach unten"), systemImage: "arrow.down") { model.moveFavorite(id, by: 1) }
+                                    .disabled(model.settings.categoryFavorites.last == id)
+                            }
+                            Button(L("Kategorie entfernen"), systemImage: "minus.circle", role: .destructive) {
+                                categoryToRemove = category
+                            }
+                        } label: {
+                            Label(L("Kategorie bearbeiten"), systemImage: "ellipsis")
+                                .labelStyle(.iconOnly)
+                        }
+                        .menuIndicator(.hidden)
                     }
-                    if category.kind == nil {
-                        Button(L("Kategorie entfernen"), systemImage: "minus.circle") { categoryToRemove = category }
-                            .labelStyle(.iconOnly)
-                    }
+                    .fixedSize(horizontal: true, vertical: false)
                 }
             }
         }

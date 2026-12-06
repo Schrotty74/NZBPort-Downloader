@@ -4,27 +4,27 @@ import SwiftUI
 struct DirectIndexerSettingsView: View {
     let model: DirectDownloadsModel
     @State var draft: DirectIndexerSettings
-    @Environment(\.dismiss) private var dismiss
+    let close: () -> Void
+    let reportOverflow: (CGFloat) -> Void
     @State private var selectedIndexer: IndexerPreferences.Indexer?
     @State private var expandedIndexer: IndexerPreferences.Indexer?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(L("Suchdienste")).font(.headline)
             ScrollView { services }
+                .reportSettingsScrollOverflow(reportOverflow)
             HStack {
                 Spacer()
-                Button(L("Abbrechen")) { dismiss() }
+                Button(L("Abbrechen"), action: close)
                     .keyboardShortcut(.cancelAction)
                 Button(L("Speichern")) {
-                    if model.saveIndexers(draft) { dismiss() }
+                    if model.saveIndexers(draft) { close() }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(draft == model.settings.indexers)
             }
         }
         .padding(20)
-        .frame(width: 520, height: 490)
     }
 
     private var services: some View {

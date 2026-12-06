@@ -55,3 +55,8 @@
 "No active Usenet server could supply a required article." = "No active Usenet server could supply a required article.";
 "Enter a valid NNTP port." = "Enter a valid NNTP port.";
 "The search identifier returned multiple NZBs. The link is ambiguous." = "The search identifier returned multiple NZBs. The link is ambiguous.";
+"No PAR2 recovery files are available to repair this download." = "No PAR2 recovery files are available to repair this download.";
+"The PAR2 helper is missing from this build of NZBPort Downloader." = "The PAR2 helper is missing from this build of NZBPort Downloader.";
+"The available PAR2 files could not repair this download." = "The available PAR2 files could not repair this download.";
+"The file extension filter excluded every file. The downloaded files were kept." = "The file extension filter excluded every file. The downloaded files were kept.";
+"The sorting template would give multiple files the same name." = "The sorting template would give multiple files the same name.";

@@ -22,13 +22,15 @@ import Testing
     window.isReleasedWhenClosed = false
     window.minSize = RelayTheme.minimumWindowSize
     let model = DirectDownloadsModel(defaults: defaults, directory: root)
+    model.finishOnboarding()
     let host = NSHostingView(rootView: RelayRootView(
         model: model, appearance: AppearanceSettings(defaults: defaults),
         language: LanguageSettings(defaults: defaults), loginItem: LoginItemSettings(),
         watcher: WatchedNZBFolderMonitor(defaults: defaults),
         history: DownloadHistoryController(root: root, defaults: defaults),
-        mobileAccess: MobileDownloadsAccess(defaults: defaults),
-        applyBackup: { _ in }, openHistory: {}, openFileList: { _ in }, fitContent: { _ in }
+        mobileAccess: MobileDownloadsAccess(defaults: defaults), applyBackup: { _ in }, resetSettings: {}, openPanel: { _ in },
+        goBack: {}, openHistory: {},
+        openFileList: { _ in }, fitContent: { _ in }
     ))
     host.sizingOptions = []
     window.contentView = host
@@ -84,6 +86,86 @@ import Testing
     let large = try resize(width: 780, height: 540)
     #expect(large.width > small.width)
     #expect(large.height > small.height)
+}
+
+@MainActor @Test(arguments: DownloaderPanel.allCases)
+func settingsPagesUseTheMainWindowAndReserveRoomForNavigation(panel: DownloaderPanel) async throws {
+    let name = "NZBPortDownloader.SettingsWindowTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer {
+        defaults.removePersistentDomain(forName: name)
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    _ = NSApplication.shared.setActivationPolicy(.prohibited)
+    let style: NSWindow.StyleMask = [.titled, .closable, .resizable]
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 410),
+                          styleMask: style, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let model = DirectDownloadsModel(defaults: defaults, directory: root)
+    model.finishOnboarding()
+    model.settingsPage = panel
+    var reportedOverflow: CGFloat?
+    let host = NSHostingView(rootView: RelayRootView(
+        model: model, appearance: AppearanceSettings(defaults: defaults),
+        language: LanguageSettings(defaults: defaults), loginItem: LoginItemSettings(),
+        watcher: WatchedNZBFolderMonitor(defaults: defaults),
+        history: DownloadHistoryController(root: root, defaults: defaults),
+        mobileAccess: MobileDownloadsAccess(defaults: defaults),
+        applyBackup: { _ in }, resetSettings: {}, openPanel: { model.settingsPage = $0 },
+        goBack: { model.settingsPage = nil }, openHistory: {},
+        openFileList: { _ in }, fitContent: { _ in },
+        fitSettings: { page, overflow in if page == panel { reportedOverflow = overflow } }
+    ))
+    host.sizingOptions = []
+    window.contentView = host
+    defer { window.close() }
+    let originalFrame = window.frame
+    let originalMinimum = window.minSize
+    let compactLayout = CompactPageWindowLayout(compacting: window, for: panel)
+    host.layoutSubtreeIfNeeded()
+    let scroll = try #require(scrollView(in: host))
+    let viewport = host.convert(scroll.bounds, from: scroll)
+    let navigationSpace = host.isFlipped ? viewport.minY - host.bounds.minY : host.bounds.maxY - viewport.maxY
+    #expect(scroll.window === window)
+    #expect(window.attachedSheet == nil)
+    #expect(viewport.height > 100)
+    #expect(navigationSpace >= 35)
+    if panel == .categories || panel == .indexers {
+        window.setContentSize(NSSize(width: 500, height: 300))
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(50))
+        host.layoutSubtreeIfNeeded()
+
+        let overflow = try #require(reportedOverflow)
+        #expect(overflow > 10)
+        let visible = NSRect(x: 0, y: 0, width: 900, height: 800)
+        let shortFrame = window.frame
+        let fitted = SettingsWindowFrame.adjusted(shortFrame, height: shortFrame.height + overflow, within: visible)
+        #expect(fitted.height > shortFrame.height)
+        window.setFrame(fitted, display: false)
+        host.layoutSubtreeIfNeeded()
+        let content = try #require(scroll.documentView)
+        #expect(content.frame.height <= scroll.contentSize.height + 2)
+
+        let limited = SettingsWindowFrame.adjusted(shortFrame, height: 1000, within: visible)
+        #expect(limited.height == visible.height)
+        #expect(limited.minY == visible.minY)
+    }
+    if let compactLayout {
+        #expect(panel == .archiveExtraction || panel == .backup)
+        #expect(window.frame.width < originalFrame.width)
+        #expect(window.frame.height < (panel == .backup ? 265 : 200))
+        #expect(window.frame.maxY == originalFrame.maxY)
+        if panel == .backup {
+            let document = try #require(scroll.documentView)
+            #expect(document.frame.height <= scroll.contentSize.height + 1)
+        }
+        compactLayout.restore(window)
+        #expect(window.frame == originalFrame)
+        #expect(window.minSize == originalMinimum)
+    }
 }
 
 @MainActor @Test func changingDownloadTextKeepsCompactRowsTheSameHeight() {
@@ -146,4 +228,204 @@ import Testing
 private func scrollView(in view: NSView) -> NSScrollView? {
     if let scroll = view as? NSScrollView { return scroll }
     return view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+}
+
+@MainActor @Test(arguments: [true, false])
+func completionNotificationsFollowPermissionAndPersist(granted: Bool) async throws {
+    let suite = "NZBPortDownloader.NotificationTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    var requests = 0
+    let controller = DownloadHistoryController(root: root, defaults: defaults) {
+        requests += 1
+        return granted
+    }
+
+    #expect(!controller.notificationsEnabled)
+    #expect(requests == 0)
+    await controller.setNotificationsEnabled(true)
+    #expect(requests == 1)
+    #expect(controller.notificationsEnabled == granted)
+    #expect((controller.notificationMessage == nil) == granted)
+    #expect(DownloadHistoryController(root: root, defaults: defaults).notificationsEnabled == granted)
+
+    await controller.setNotificationsEnabled(false)
+    #expect(requests == 1)
+    #expect(!DownloadHistoryController(root: root, defaults: defaults).notificationsEnabled)
+}
+
+@MainActor @Test func launchAtLoginIsADirectSettingsMenuItem() throws {
+    let settings = LoginItemSettings()
+    let presenter = LoginItemMenu(settings: settings)
+    let menu = NSMenu(title: L("Einstellungen"))
+    presenter.addItems(to: menu)
+    try #require(menu.items.count == 2)
+
+    let toggle = menu.items[0]
+    #expect(toggle.title == L("Beim Anmelden starten"))
+    #expect(toggle.submenu == nil)
+    #expect(toggle.action != nil)
+    #expect(toggle.state == (settings.needsApproval ? .mixed : (settings.requested ? .on : .off)))
+    #expect(menu.items[1].isHidden == !settings.needsApproval)
+}
+
+@MainActor @Test func systemAppearanceClearsManualOverridesForAppWindows() {
+    let app = NSApplication.shared
+    _ = app.setActivationPolicy(.prohibited)
+    let previous = app.appearance
+    defer { app.appearance = previous }
+
+    let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+
+    let choices: [NSAppearance.Name] = [.aqua, .darkAqua]
+    app.appearance = nil
+    let system = app.effectiveAppearance.bestMatch(from: choices)
+    #expect(system != nil)
+    for (mode, expected) in [(AppAppearance.light, NSAppearance.Name.aqua), (.dark, .darkAqua)] {
+        app.appearance = mode.native
+        #expect(window.effectiveAppearance.bestMatch(from: choices) == expected)
+        app.appearance = AppAppearance.system.native
+        #expect(app.appearance == nil)
+        #expect(window.effectiveAppearance.bestMatch(from: choices) == system)
+    }
+}
+
+@MainActor @Test func onboardingFitsItsFormAndKeepsLongFormsScrollable() async throws {
+    let name = "NZBPortDownloader.WindowTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer {
+        defaults.removePersistentDomain(forName: name)
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    _ = NSApplication.shared.setActivationPolicy(.prohibited)
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 440),
+                          styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+
+    let model = DirectDownloadsModel(defaults: defaults, directory: root)
+    func addServers(_ indices: Range<Int>) throws {
+        for index in indices {
+            try #require(model.saveServer(UsenetServerProfile(host: "server\(index).invalid")))
+        }
+    }
+    try addServers(0..<2)
+    let host = NSHostingView(rootView: DownloaderOnboardingView(model: model, appearance: AppearanceSettings(defaults: defaults)))
+    host.sizingOptions = []
+    window.contentView = host
+
+    func layout() async throws -> NSScrollView {
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(50))
+        host.layoutSubtreeIfNeeded()
+        return try #require(scrollView(in: host))
+    }
+
+    let shortForm = try await layout()
+    let shortDocument = try #require(shortForm.documentView)
+    let shortHeight = shortForm.contentSize.height
+    #expect(abs(shortDocument.frame.height - shortHeight) < 2)
+
+    try addServers(2..<65)
+    let longForm = try await layout()
+    let longDocument = try #require(longForm.documentView)
+    #expect(longForm.contentSize.height > shortHeight)
+    #expect(longDocument.frame.height > longForm.contentSize.height)
+    let viewport = host.convert(longForm.bounds, from: longForm)
+    #expect(abs(host.bounds.maxX - viewport.maxX) < 2)
+
+    var indexers = DirectIndexerSettings()
+    for provider in IndexerPreferences.Indexer.allCases where DirectIndexerSettings.needsAPIKey(provider) {
+        indexers.apiKeys[provider.rawValue] = "fixture"
+    }
+    indexers.easynewsUsername = "fixture"
+    indexers.easynewsPassword = "fixture"
+    try #require(model.saveIndexers(indexers))
+
+    window.setContentSize(NSSize(width: 520, height: 560))
+    func show(_ step: DownloaderOnboardingView.Step) async throws -> NSHostingView<DownloaderOnboardingView> {
+        let page = NSHostingView(rootView: DownloaderOnboardingView(
+            model: model, appearance: AppearanceSettings(defaults: defaults), initialStep: step
+        ))
+        window.contentView = page
+        page.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(50))
+        page.layoutSubtreeIfNeeded()
+        return page
+    }
+
+    let indexerPage = try await show(.indexers)
+    let indexerScroll = try #require(scrollView(in: indexerPage))
+    let indexerDocument = try #require(indexerScroll.documentView)
+    let indexerViewport = indexerPage.convert(indexerScroll.bounds, from: indexerScroll)
+    #expect(indexerDocument.frame.height > indexerViewport.height)
+    #expect(indexerViewport.minY > 50)
+    #expect(indexerPage.bounds.maxY - indexerViewport.maxY > 50)
+
+    let appearancePage = try await show(.appearance)
+    #expect((150...280).contains(appearancePage.fittingSize.height))
+    #expect(scrollView(in: appearancePage) == nil)
+
+    var reportedHeights: [CGFloat?] = []
+    let mainWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 560),
+                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+    mainWindow.isReleasedWhenClosed = false
+    defer { mainWindow.close() }
+    let mainView = NSHostingView(rootView: RelayRootView(
+        model: model, appearance: AppearanceSettings(defaults: defaults), language: LanguageSettings(defaults: defaults),
+        loginItem: LoginItemSettings(), watcher: WatchedNZBFolderMonitor(defaults: defaults),
+        history: DownloadHistoryController(root: root, defaults: defaults),
+        mobileAccess: MobileDownloadsAccess(defaults: defaults), applyBackup: { _ in }, resetSettings: {},
+        openPanel: { _ in }, goBack: {}, openHistory: {}, openFileList: { _ in }, fitContent: { _ in },
+        fitOnboarding: { reportedHeights.append($0) }
+    ))
+    mainView.sizingOptions = []
+    mainWindow.contentView = mainView
+    try #require(model.showsOnboarding)
+    mainView.layoutSubtreeIfNeeded()
+    try await Task.sleep(for: .milliseconds(50))
+    mainView.layoutSubtreeIfNeeded()
+    #expect(mainWindow.attachedSheet == nil)
+    #expect(mainWindow.styleMask.contains(.closable))
+    #expect(reportedHeights.contains { $0 != nil })
+
+    model.finishOnboarding()
+    try await Task.sleep(for: .milliseconds(50))
+    mainView.layoutSubtreeIfNeeded()
+    #expect(reportedHeights.contains { $0 == nil })
+
+}
+
+@MainActor @Test func sortingHelpKeepsItsScrollerWithinTheRightEdge() throws {
+    _ = NSApplication.shared.setActivationPolicy(.prohibited)
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 470, height: 400),
+                          styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+
+    let host = NSHostingView(rootView: SortingPlaceholderHelp())
+    host.sizingOptions = []
+    window.contentView = host
+    host.layoutSubtreeIfNeeded()
+    let scroll = try #require(scrollView(in: host))
+    let scroller = try #require(scroll.verticalScroller)
+    let document = try #require(scroll.documentView)
+    #expect(scroll.scrollerStyle == .legacy)
+    #expect(!scroll.autohidesScrollers && !scroller.isHidden)
+    #expect(document.frame.height > scroll.contentSize.height)
+    let content = try #require(document.subviews.first)
+    #expect(document.isFlipped)
+    #expect(content.frame == document.bounds)
+    #expect(abs(content.frame.width - scroll.contentSize.width) < 1)
+    #expect(scroll.contentView.bounds.minX == 0)
+    let top = document.isFlipped ? 0 : document.frame.height - scroll.contentSize.height
+    #expect(abs(scroll.contentView.bounds.minY - top) < 1)
+    let scrollerFrame = host.convert(scroller.bounds, from: scroller)
+    #expect(scrollerFrame.width > 0)
+    #expect(abs(scrollerFrame.maxX - host.bounds.maxX) < 2)
 }

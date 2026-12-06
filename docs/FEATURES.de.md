@@ -11,14 +11,15 @@
 
 ## Kategorien und Zielordner
 
-- Verwende die mitgelieferten Kategorien oder lege eigene an. Du kannst Zielordner wählen, Favoriten markieren und umsortieren oder selten genutzte Kategorien ausblenden.
+- Verwende die mitgelieferten Kategorien oder lege eigene an. Vorgefertigte und eigene Kategorien lassen sich umbenennen oder entfernen. Du kannst Zielordner wählen, Favoriten markieren und umsortieren oder selten genutzte Kategorien ausblenden. Ein Ordnerpfad erscheint erst, wenn du für die Kategorie selbst einen Ordner auswählst; der Standard-Downloadordner wird ohne Pfadangabe angezeigt.
 - Weise erkannten Medientypen Kategorien zu und ergänze Regeln für bestimmte Titel. Bei aktivierter Automatik verwendet die App bei eindeutiger Zuordnung den passenden Zielordner. Sonst öffnet sie die Kategorieauswahl.
 - Solange ein Auftrag inaktiv ist, kannst du seine Kategorie ändern oder den Zielordner direkt auswählen.
 
 ## Warteschlange und fertige Dateien
 
 - Direct Write schreibt jedes Segment an seine Position in der Arbeitsdatei. Beim Fortsetzen prüft die App vorhandene Segmente im Cache und lädt fehlende oder beschädigte Teile erneut.
-- Unter **Einstellungen → Archiv entpacken** kannst du 7-Zip oder UnRAR wählen. 7-Zip bleibt die Voreinstellung und verarbeitet unter anderem ZIP und 7z. Mit UnRAR kann die App ein erkanntes mehrteiliges RAR-Archiv schon entpacken, während geprüfte Teile eintreffen. Die NZB-Dateiliste zeigt die enthaltenen Dateien, die angegebenen Größen und Segmentzahlen sowie, ob ein mehrteiliger RAR-Satz erkannt wurde. Sie zeigt auch an, wenn Direct Unpack läuft.
+- Unter **Einstellungen → Archiv entpacken** kannst du 7-Zip oder UnRAR wählen. 7-Zip bleibt die Voreinstellung und verarbeitet unter anderem ZIP und 7z. Wenn du UnRAR wählst, kannst du Direct Unpack zuschalten. Die App beginnt dann bei erkannten mehrteiligen RAR-Archiven mit dem Entpacken, sobald geprüfte Teile eintreffen. Das kann das System stärker belasten, weil Download und Entpacken gleichzeitig laufen. Die NZB-Dateiliste zeigt die enthaltenen Dateien, Größen und Segmentzahlen, ob ein mehrteiliger RAR-Satz erkannt wurde und ob Direct Unpack läuft.
+- Für jeden Auftrag kannst du die Verarbeitung wählen: Standard mit Prüfung und Entpacken, nur herunterladen oder herunterladen und mit PAR2 reparieren. Für die Reparatur verwendet die App verfügbare PAR2-Wiederherstellungsdateien. Erlaubnis- oder Sperrliste für Dateiendungen und Muster für unerwünschte Dateien steuern, welche entpackten Dateien bleiben. Im Modus „Nur herunterladen“ greifen diese Filter nicht. Eigene Sortiervorlagen für Filme und Serien können dokumentierte Platzhalter nutzen und auf ausgewählte Kategorien beschränkt werden.
 
 - Neue Aufträge lassen sich pausiert hinzufügen, damit du die Warteschlange vor dem Start prüfen kannst. Pausiere einzelne Aufträge oder die ganze Warteschlange und setze sie später fort. Unfertige Aufträge lassen sich nach Bestätigung entfernen.
 - Gleichzeitig laufende Downloads teilen sich das Verbindungslimit pro Server. Entpacken und Einsortieren laufen in Auftragsreihenfolge.
@@ -32,13 +33,13 @@
 [Anleitung für den Handy-Zugriff](MOBILE.de.md)
 
 - Aktiviere **Einstellungen → Handy-Zugriff** in der Mac-App. Das Fenster zeigt die lokale Adresse und den Zugangscode. Öffne die Adresse in Safari auf dem iPhone und gib den Code ein. Beide Geräte müssen im selben Heimnetz sein.
-- In der Weboberfläche kannst du einen NZBlnk einfügen, eine NZB-Datei hochladen, die Kategorie wählen und den Fortschritt sehen. Einzelne Downloads oder die ganze Warteschlange lassen sich pausieren und fortsetzen. Der Mac muss wach sein und der Downloader in der Menüleiste laufen.
+- In der Weboberfläche kannst du einen NZBlnk einfügen, eine NZB-Datei hochladen, Kategorie und Verarbeitung eines inaktiven Auftrags wählen und den Fortschritt sehen. Du kannst einzelne Aufträge pausieren, fortsetzen, ihre Kategorie oder Verarbeitung ändern und inaktive Aufträge entfernen. Eine Einstellung legt fest, ob die App bei mehreren Folge-NZBs nachfragt. Der Mac muss wach sein und der Downloader in der Menüleiste laufen.
 - Mit dem iPhone-Kurzbefehl kannst du eine NZB-Datei oder einen NZBlnk über **Teilen** senden. Bietet Safari nur die ganze Webseite zum Teilen an, kopiere den Link und starte den Kurzbefehl aus der App „Kurzbefehle“. Gib die Mac-Adresse und den Zugangscode einmal beim Hinzufügen ein. Die Datei wird auch bei jeder veröffentlichten [GitHub-Version](https://github.com/Schrotty74/NZBPort-Downloader/releases) einzeln zum Download angeboten.
 
 ## Erster Start, macOS-Einstellungen und Sicherungen
 
-- Bei der ersten Einrichtung kannst du mehrere Usenet-Server und Suchdienste auswählen und deren Zugangsdaten eingeben. Danach stellst du Farbschema, Farbthema und Fensterhintergrund ein. Du kannst die Einführung überspringen und die Auswahl später ändern.
+- Bei der ersten Einrichtung kannst du mehrere Usenet-Server und Suchdienste auswählen und Zugangsdaten eingeben. Danach wählst du Farbschema, Farbthema und Fensterhintergrund. Die Einführung läuft im Hauptfenster, lässt sich erneut öffnen und überspringen. Beim Zurücksetzen der Einstellungen startet sie neu; Warteschlange, Verlauf und heruntergeladene Dateien bleiben erhalten.
 - Das App-Icon passt sich der Systemdarstellung an. Im Hauptfenster und in der Menüleiste erscheint dasselbe Download-Motiv.
 - Mit Autostart erscheint die App bei der Anmeldung in der Menüleiste. Das Hauptfenster bleibt geschlossen.
 - Die Oberfläche ist auf Deutsch und Englisch verfügbar und kann der Systemsprache folgen. Du kannst ein Farbschema und eine helle oder dunkle Darstellung wählen oder die Systemdarstellung übernehmen.
-- Du kannst Einstellungen als JSON sichern, vor dem Wiederherstellen eine Vorschau ansehen oder die Einstellungen zurücksetzen. Die Sicherung enthält auch die Konfiguration des Handy-Zugriffs. Server- und Suchdienst-Zugangsdaten werden lokal gespeichert. Bewahre Sicherungen privat auf, denn sie können diese Zugangsdaten im Klartext enthalten.
+- Du kannst Einstellungen als JSON sichern, vor dem Wiederherstellen eine Vorschau ansehen oder die Einstellungen zurücksetzen. Die Sicherung enthält Kategorien, Sortiervorlagen, Dateifilter, die Konfiguration des Handy-Zugriffs und weitere Einstellungen. Server- und Suchdienst-Zugangsdaten werden lokal gespeichert. Bewahre Sicherungen privat auf, denn sie können diese Zugangsdaten im Klartext enthalten.

@@ -27,17 +27,38 @@ if [[ ! -f "$UNRAR_ARCHIVE" ]]; then
 fi
 printf '%s  %s\n' "$UNRAR_SHA256" "$UNRAR_ARCHIVE" | shasum -a 256 -c -
 tar -xzf "$UNRAR_ARCHIVE" -C "$ICON_BUILD_DIR" rar/unrar rar/license.txt
+PAR2_VERSION="1.5.0"
+PAR2_ARCHIVE="$PROJECT_DIR/Build/par2cmdline-turbo-$PAR2_VERSION-macos-arm64.zip"
+PAR2_LICENSE="$PROJECT_DIR/Build/par2cmdline-turbo-$PAR2_VERSION-COPYING"
+PAR2_SHA256="d016436356ef706c50ad5a4ee6316eef8138ab8d8177732ab97b9c2ad95b0990"
+PAR2_LICENSE_SHA256="edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6"
+if [[ ! -f "$PAR2_ARCHIVE" ]]; then
+    curl -fsSL "https://github.com/animetosho/par2cmdline-turbo/releases/download/v$PAR2_VERSION/par2cmdline-turbo-$PAR2_VERSION-macos-arm64.zip" -o "$ICON_BUILD_DIR/par2.zip"
+    printf '%s  %s\n' "$PAR2_SHA256" "$ICON_BUILD_DIR/par2.zip" | shasum -a 256 -c -
+    mv "$ICON_BUILD_DIR/par2.zip" "$PAR2_ARCHIVE"
+fi
+if [[ ! -f "$PAR2_LICENSE" ]]; then
+    curl -fsSL "https://raw.githubusercontent.com/animetosho/par2cmdline-turbo/v$PAR2_VERSION/COPYING" -o "$ICON_BUILD_DIR/par2-COPYING"
+    printf '%s  %s\n' "$PAR2_LICENSE_SHA256" "$ICON_BUILD_DIR/par2-COPYING" | shasum -a 256 -c -
+    mv "$ICON_BUILD_DIR/par2-COPYING" "$PAR2_LICENSE"
+fi
+printf '%s  %s\n' "$PAR2_SHA256" "$PAR2_ARCHIVE" | shasum -a 256 -c -
+printf '%s  %s\n' "$PAR2_LICENSE_SHA256" "$PAR2_LICENSE" | shasum -a 256 -c -
+unzip -oq "$PAR2_ARCHIVE" par2 -d "$ICON_BUILD_DIR"
 mkdir -p "$APP_DIR/Contents/Helpers"
 install -m 755 "$ICON_BUILD_DIR/7zz" "$APP_DIR/Contents/Helpers/7zz"
 codesign --force --sign - "$APP_DIR/Contents/Helpers/7zz"
 install -m 755 "$ICON_BUILD_DIR/rar/unrar" "$APP_DIR/Contents/Helpers/unrar"
 codesign --force --sign - "$APP_DIR/Contents/Helpers/unrar"
+install -m 755 "$ICON_BUILD_DIR/par2" "$APP_DIR/Contents/Helpers/par2"
+codesign --force --sign - "$APP_DIR/Contents/Helpers/par2"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 cp "$BIN_DIR/NZBPortDownloader" "$APP_DIR/Contents/MacOS/NZBPortDownloader"
 xcrun strip -S "$APP_DIR/Contents/MacOS/NZBPortDownloader"
 cp "$PROJECT_DIR/Resources/Info.plist" "$APP_DIR/Contents/Info.plist"
 install -m 644 "$ICON_BUILD_DIR/License.txt" "$APP_DIR/Contents/Resources/7-Zip-License.txt"
 install -m 644 "$ICON_BUILD_DIR/rar/license.txt" "$APP_DIR/Contents/Resources/UnRAR-License.txt"
+install -m 644 "$PAR2_LICENSE" "$APP_DIR/Contents/Resources/PAR2-License.txt"
 swift "$PROJECT_DIR/Scripts/RenderBrand.swift" "$PROJECT_DIR/Resources" "$APP_DIR/Contents/Resources/BrandMark.png"
 RESOURCE_BUNDLE="NZBPortDownloader_DownloaderCore.bundle"
 cp -R "$BIN_DIR/$RESOURCE_BUNDLE" "$APP_DIR/Contents/Resources/$RESOURCE_BUNDLE"

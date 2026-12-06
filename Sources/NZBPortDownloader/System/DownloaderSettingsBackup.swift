@@ -43,7 +43,8 @@ struct DownloaderSettingsBackup: Codable, Sendable {
 
     private init(usenet: UsenetSettings, language: AppLanguage, appearance: AppAppearance,
                  backgroundStyle: BackgroundStyle, colorTheme: ColorTheme, launchAtLogin: Bool,
-                 completionNotifications: Bool, includePrereleases: Bool, watchedFolderPath: String?) {
+                 completionNotifications: Bool, includePrereleases: Bool, watchedFolderPath: String?,
+                 mobileAccess: MobileDownloadsAccess.Configuration? = nil) {
         self.usenet = usenet
         self.language = language
         self.appearance = appearance
@@ -53,6 +54,7 @@ struct DownloaderSettingsBackup: Codable, Sendable {
         self.completionNotifications = completionNotifications
         self.includePrereleases = includePrereleases
         self.watchedFolderPath = watchedFolderPath
+        self.mobileAccess = mobileAccess
     }
 
     static func read(from url: URL) throws -> Self {
@@ -117,10 +119,11 @@ struct DownloaderSettingsBackup: Codable, Sendable {
         return lines.joined(separator: "\n")
     }
 
-    static func standard() -> Self {
+    @MainActor static func standard() -> Self {
         Self(usenet: UsenetSettings(), language: .system, appearance: .system, backgroundStyle: .system,
              colorTheme: .standard, launchAtLogin: false, completionNotifications: false,
-             includePrereleases: false, watchedFolderPath: nil)
+             includePrereleases: false, watchedFolderPath: nil,
+             mobileAccess: .init(enabled: false, port: MobileDownloadsAccess.defaultPort, accessCode: ""))
     }
 
     private static func validFolderPath(_ path: String) -> Bool {
@@ -130,7 +133,7 @@ struct DownloaderSettingsBackup: Codable, Sendable {
     private static let pendingWatchedFolderPathPreference = "pendingWatchedDownloadFolderPath"
 
     private static func valid(settings: UsenetSettings) -> Bool {
-        guard validLocalFileURL(settings.destination),
+        guard settings.extensionFilter.isValid, settings.sorting.isValid, validLocalFileURL(settings.destination),
               settings.categoryFolders.values.allSatisfy(validLocalFileURL),
               Set(settings.servers.map(\.id)).count == settings.servers.count,
               settings.servers.allSatisfy({ (1...15).contains($0.connections) && (try? $0.connection()) != nil }) else {
@@ -138,15 +141,14 @@ struct DownloaderSettingsBackup: Codable, Sendable {
         }
 
         let builtInIDs = Set(DirectCategory.builtIn.map(\.id))
+        let standard = settings.standardCategories
         let custom = settings.customCategories
-        let customIDs = custom.map(\.id)
-        guard Set(customIDs).count == customIDs.count,
-              custom.allSatisfy({ UUID(uuidString: $0.id) != nil && validCategoryName($0.name) }),
-              Set(customIDs).isDisjoint(with: builtInIDs) else { return false }
-        let categoryIDs = builtInIDs.union(customIDs)
+        let categoryIDs = Set(settings.categories.map(\.id))
+        guard categoryIDs.count == settings.categories.count,
+              standard.allSatisfy({ builtInIDs.contains($0.id) && DirectCategory.validName($0.name) }),
+              custom.allSatisfy({ UUID(uuidString: $0.id) != nil && DirectCategory.validName($0.name) }) else { return false }
         guard settings.categoryFolders.keys.allSatisfy(categoryIDs.contains),
               settings.hiddenCategories.allSatisfy(categoryIDs.contains),
-              !categoryIDs.isSubset(of: settings.hiddenCategories),
               Set(settings.categoryFavorites).count == settings.categoryFavorites.count,
               settings.categoryFavorites.allSatisfy(categoryIDs.contains),
               settings.categoryMappings.allSatisfy({
@@ -157,12 +159,6 @@ struct DownloaderSettingsBackup: Codable, Sendable {
                   rule.pattern.count <= 512 && (rule.category.map(categoryIDs.contains) ?? true)
               }) else { return false }
         return true
-    }
-
-    private static func validCategoryName(_ value: String) -> Bool {
-        let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !name.isEmpty && name != "." && name != ".."
-            && name.rangeOfCharacter(from: CharacterSet(charactersIn: "/\\:").union(.controlCharacters)) == nil
     }
 
     private static func validLocalFileURL(_ url: URL) -> Bool {
@@ -218,11 +214,12 @@ final class DownloaderSettingsBackupController {
     func confirmReset(onConfirm: () -> Void) {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Einstellungen zurücksetzen?"
-        alert.informativeText = "Server, Zugangsdaten, Suchdienste, Kategorien und Darstellung werden auf Standardwerte zurückgesetzt. Gespeicherte Downloadaufträge bleiben erhalten."
-        let reset = alert.addButton(withTitle: "Zurücksetzen")
+        alert.messageText = L("Einstellungen zurücksetzen?")
+        alert.informativeText = L("Gespeicherte Zugangsdaten und der Handy-Zugangscode werden gelöscht. Die App startet die Einrichtung mit Standardwerten. Warteschlange, Verlauf und Dateien bleiben erhalten.")
+        let reset = alert.addButton(withTitle: L("Zurücksetzen"))
         reset.hasDestructiveAction = true
-        alert.addButton(withTitle: "Abbrechen")
+        reset.keyEquivalent = ""
+        alert.addButton(withTitle: L("Abbrechen")).keyEquivalent = "\r"
         if alert.runModal() == .alertFirstButtonReturn { onConfirm() }
     }
 }
@@ -233,6 +230,7 @@ struct DownloaderSettingsBackupView: View {
     let watchedFolderPath: String?
     let mobileAccess: MobileDownloadsAccess
     let onApply: (DownloaderSettingsBackup) -> Void
+    let onReset: () -> Void
     @State private var controller = DownloaderSettingsBackupController()
 
     var body: some View {
@@ -245,8 +243,8 @@ struct DownloaderSettingsBackupView: View {
             Button("Einstellungen importieren …") {
                 controller.importSettings(onConfirm: onApply)
             }
-            Button("Einstellungen zurücksetzen …", role: .destructive) {
-                controller.confirmReset { onApply(.standard()) }
+            Button(L("Einstellungen zurücksetzen …"), role: .destructive) {
+                controller.confirmReset(onConfirm: onReset)
             }
             if let error = controller.errorMessage {
                 Text(error).foregroundStyle(.red)

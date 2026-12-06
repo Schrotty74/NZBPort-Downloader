@@ -1,6 +1,5 @@
 import DownloaderCore
 import AppKit
-import SwiftUI
 import Observation
 
 enum AppAppearance: String, CaseIterable, Identifiable, Codable, Sendable {
@@ -15,9 +14,6 @@ enum AppAppearance: String, CaseIterable, Identifiable, Codable, Sendable {
         case .light: NSAppearance(named: .aqua)
         case .dark: NSAppearance(named: .darkAqua)
         }
-    }
-    var colorScheme: ColorScheme? {
-        switch self { case .system: nil; case .light: .light; case .dark: .dark }
     }
 }
 

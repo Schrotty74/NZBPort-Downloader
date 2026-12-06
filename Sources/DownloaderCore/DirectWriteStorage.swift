@@ -69,7 +69,7 @@ actor DirectWriteStorage {
     func markDownloadFailed() { downloadFailed = true }
 
     @discardableResult
-    func complete(file: Int, manifest: DirectNZB.File, in staging: URL) throws -> URL {
+    func complete(file: Int, manifest: DirectNZB.File, in staging: URL, copy: Bool = false) throws -> URL {
         guard let saved = receipts[file], let first = saved[1] else { throw Self.incomplete }
         var offset: Int64 = 0
         var fullCRC: UInt32?
@@ -104,9 +104,21 @@ actor DirectWriteStorage {
         }
         let target = staging.appendingPathComponent(name)
         // Keep the original data so an interrupted finalization can safely retry.
-        do { try fm.linkItem(at: source, to: target) }
-        catch { try fm.copyItem(at: source, to: target) }
+        if copy {
+            try fm.copyItem(at: source, to: target)
+        } else {
+            do { try fm.linkItem(at: source, to: target) }
+            catch { try fm.copyItem(at: source, to: target) }
+        }
         return target
+    }
+
+    func copyPartial(file: Int, manifest: DirectNZB.File, to target: URL) throws -> String? {
+        guard let saved = receipts[file], let first = saved.min(by: { $0.key < $1.key })?.value else {
+            return manifest.suggestedFilename
+        }
+        try FileManager.default.copyItem(at: partialURL(file), to: target)
+        return manifest.outputFilename(from: first.filename, namesVary: saved.values.contains { $0.filename != first.filename })
     }
 
     private func partialURL(_ file: Int) -> URL {

@@ -20,7 +20,6 @@ struct DownloadFileListView: View {
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
         window.title = L("NZB-Dateiliste")
-        window.appearance = appearance.mode.native
         window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 440, height: 260)
         let host = NSHostingView(rootView: self)
@@ -51,7 +50,6 @@ struct DownloadFileListView: View {
         .environment(\.colorTheme, appearance.theme)
         .tint(appearance.theme.accent)
         .background { RelayBackground(style: appearance.background) }
-        .preferredColorScheme(appearance.mode.colorScheme)
         .id(language.effectiveLanguage)
         .task(id: job?.id) {
             guard let job else { return }

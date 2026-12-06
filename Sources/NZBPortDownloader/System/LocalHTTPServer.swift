@@ -27,6 +27,7 @@ struct LocalHTTPResponse: Sendable {
     let contentType: String
     let body: Data
     var attachmentName: String? = nil
+    var cacheControl = "no-store"
 
     static func json(_ status: Status = .ok, _ value: some Encodable) -> Self {
         guard let body = try? JSONEncoder().encode(value) else {
@@ -47,10 +48,10 @@ struct LocalHTTPResponse: Sendable {
             "Content-Type: \(contentType)",
             "Content-Length: \(body.count)",
             "Connection: close",
-            "Cache-Control: no-store",
+            "Cache-Control: \(cacheControl)",
             "Referrer-Policy: no-referrer",
             "X-Content-Type-Options: nosniff",
-            "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+            "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"
         ]
         if let attachmentName { lines.append("Content-Disposition: attachment; filename=\"\(attachmentName)\"") }
         return Data((lines.joined(separator: "\r\n") + "\r\n\r\n").utf8)
@@ -58,6 +59,12 @@ struct LocalHTTPResponse: Sendable {
 }
 
 actor LocalHTTPServer {
+    static let websiteIconPath = "/nzbport-downloader-icon.png"
+    static let appleTouchIconPath = "/apple-touch-icon.png"
+    static let faviconPath = "/favicon.ico"
+    private static let publicAssetPaths: Set<Substring> = [
+        "/", "/shortcut", Substring(websiteIconPath), Substring(appleTouchIconPath), Substring(faviconPath)
+    ]
     private static let maximumHeaderBytes = 16 * 1024
     private static let maximumBodyBytes = 16 * 1024 * 1024
     private static let separator = Data("\r\n\r\n".utf8)
@@ -183,7 +190,7 @@ actor LocalHTTPServer {
         guard !lengthText.isEmpty, lengthText.utf8.allSatisfy({ (48...57).contains($0) }),
               let length = Int(lengthText), start[0] != "GET" || length == 0 else { throw Failure.malformed }
         guard length <= Self.maximumBodyBytes else { throw Failure.tooLarge }
-        let isPublicAsset = start[0] == "GET" && (start[1] == "/" || start[1] == "/shortcut")
+        let isPublicAsset = start[0] == "GET" && Self.publicAssetPaths.contains(start[1])
         guard isPublicAsset || authenticated(headers["authorization"]) else { throw Failure.unauthorized }
         if let expectation = headers["expect"] {
             guard expectation.lowercased() == "100-continue", length > 0 else { throw Failure.malformed }

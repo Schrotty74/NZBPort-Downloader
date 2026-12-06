@@ -72,3 +72,8 @@
 "The download repeatedly returned another NZB file." = "Der Download hat wiederholt eine weitere NZB-Datei geliefert.";
 "The downloaded segments are incomplete or inconsistent." = "Die geladenen Segmente passen nicht vollständig zusammen.";
 "A required article is missing on all active Usenet servers." = "Ein benötigter Teil fehlt auf allen aktiven Usenet-Servern.";
+"No PAR2 recovery files are available to repair this download." = "Für die Reparatur dieses Downloads fehlen PAR2-Wiederherstellungsdateien.";
+"The PAR2 helper is missing from this build of NZBPort Downloader." = "Das PAR2-Hilfsprogramm fehlt in diesem Build von NZBPort Downloader.";
+"The available PAR2 files could not repair this download." = "Der Download konnte mit den verfügbaren PAR2-Dateien nicht repariert werden.";
+"The file extension filter excluded every file. The downloaded files were kept." = "Der Dateiendungsfilter hat alle Dateien ausgeschlossen. Die heruntergeladenen Dateien wurden behalten.";
+"The sorting template would give multiple files the same name." = "Die Sortiervorlage würde mehreren Dateien denselben Namen geben.";

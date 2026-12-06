@@ -2,7 +2,7 @@
 
 [English](API.md) · [Handy-Zugriff einrichten](MOBILE.de.md) · [Projektübersicht](README.de.md)
 
-Über die HTTP-API von NZBPort Downloader kannst du NZB-Dateien und NZBlnk-Links zur Warteschlange hinzufügen. Diese Anleitung beschreibt die Endpunkte der ersten öffentlichen Beta.
+Über die HTTP-API von NZBPort Downloader kannst du NZB-Dateien und NZBlnk-Links zur Warteschlange hinzufügen. Diese Anleitung beschreibt die aktuell verfügbaren Endpunkte.
 
 ## Verbindung einrichten
 
@@ -56,9 +56,21 @@ Sende `POST /api/jobs` mit `Content-Type: application/json`. Das JSON-Objekt ent
 
 - Mit `default` landet der Auftrag ohne Kategorie im Standard-Downloadordner.
 - Mit einer Kategorie-ID aus `GET /api/state` wählst du den zugehörigen Zielordner.
-- Ohne `category` greift die automatische Kategorieerkennung. Ist sie ausgeschaltet oder findet sie keine eindeutige Kategorie, antwortet der Server mit `422`.
+- Ohne `category` greift die automatische Kategorieerkennung. Sind sichtbare Kategorien vorhanden, muss die Erkennung eingeschaltet sein und eine passende Kategorie finden. Andernfalls antwortet der Server mit `422`. Wenn keine Kategorien sichtbar sind, landet der Auftrag im Standard-Downloadordner.
 
 Die App-Einstellung **Neue Downloads pausiert hinzufügen** gilt auch für API-Importe.
+
+## Verarbeitung eines Warteschlangenauftrags ändern
+
+Sende `POST /api/jobs/{job-id}/processing` mit `Content-Type: application/json`. Der Auftrag darf gerade nicht aktiv sein. Verwende die Auftrags-ID aus `GET /api/state`.
+
+```json
+{
+  "mode": "downloadAndRepair"
+}
+```
+
+`mode` akzeptiert `standard` (prüfen und entpacken), `downloadOnly` oder `downloadAndRepair`. Für die Reparatur verwendet die App verfügbare PAR2-Wiederherstellungsdateien. Bei Erfolg antwortet der Server mit `200`, bei ungültigem Inhalt mit `400`, wenn der Auftrag nicht mehr in der Warteschlange ist mit `404` und wenn er gerade nicht geändert werden kann mit `409`.
 
 ## Antworten
 
@@ -74,3 +86,5 @@ Die App-Einstellung **Neue Downloads pausiert hinzufügen** gilt auch für API-I
 | `503` | Die Warteschlange ist nicht verfügbar. |
 
 Werte den HTTP-Statuscode aus. Der Text in `message` kann sich je nach App-Sprache unterscheiden.
+
+Der Endpunkt für die Verarbeitungsart kann außerdem mit den oben beschriebenen Statuscodes `200`, `400`, `404` und `409` antworten.

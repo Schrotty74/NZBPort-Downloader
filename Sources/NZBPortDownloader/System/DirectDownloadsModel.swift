@@ -26,6 +26,7 @@ final class DirectDownloadsModel {
     }
 
     private(set) var transfers: [UUID: Transfer] = [:]
+    private(set) var followNZBOptions: [UUID: [DirectDownloadEngine.FollowNZBOption]] = [:]
     private var runningOrder: [UUID] = []
     var activeJob: UUID? { runningOrder.first }
     private(set) var removingJob: UUID?
@@ -35,12 +36,10 @@ final class DirectDownloadsModel {
     }
     private(set) var canUseQueue = true
     var notice: Notice?
-    var showsCategories = false
-    var showsIndexers = false
     var showsOnboarding = false
+    var settingsPage: DownloaderPanel?
     private static let onboardingKey = "hasFinishedInitialSetup"
     var inspectedJob: DirectDownloadJob?
-    var panel: DownloaderPanel?
     var categorySelection: DirectIntake?
     var duplicateIntake: DirectIntake?
     @ObservationIgnored private var recentIntakes: [SHA256.Digest: Date] = [:]
@@ -84,7 +83,15 @@ final class DirectDownloadsModel {
                 || defaults.object(forKey: "NSWindow Frame NZBPortDownloader.MainWindow") != nil
             defaults.set(existingInstallation, forKey: Self.onboardingKey)
         }
-        showsOnboarding = !defaults.bool(forKey: Self.onboardingKey)
+        showsOnboarding = !hasCompletedOnboarding
+    }
+
+    var hasCompletedOnboarding: Bool { defaults.bool(forKey: Self.onboardingKey) }
+
+    func restartOnboarding(resetCompletion: Bool = false) {
+        if resetCompletion { defaults.set(false, forKey: Self.onboardingKey) }
+        settingsPage = nil
+        showsOnboarding = true
     }
 
     func finishOnboarding() {
@@ -180,8 +187,10 @@ final class DirectDownloadsModel {
         }
     }
 
+    var canApplySettings: Bool { activeJob == nil && !resolvingLink && removingJob == nil }
+
     func applySettings(_ replacement: UsenetSettings) -> Bool {
-        guard activeJob == nil, !resolvingLink, removingJob == nil else {
+        guard canApplySettings else {
             notice = Notice(text: "Halte den aktiven Download vor dem Wiederherstellen an.", isError: true)
             return false
         }
@@ -263,7 +272,9 @@ final class DirectDownloadsModel {
 
     private func beginIntake(_ intake: DirectIntake) {
         chosenPriority = .normal
-        if settings.automaticallyCategorizes,
+        if settings.visibleCategories.isEmpty {
+            resolve(intake, category: nil)
+        } else if settings.automaticallyCategorizes,
            let suggestion = settings.suggestedCategory(for: intake.title),
            let category = settings.visibleCategories.first(where: { $0.id == suggestion }) {
             resolve(intake, category: category)
@@ -282,6 +293,12 @@ final class DirectDownloadsModel {
     func selectCategory(_ kind: CategoryRecognition.Kind, for intake: DirectIntake) {
         guard let category = settings.visibleCategories.first(where: { $0.id == kind.rawValue }) else { return }
         selectCategory(category, for: intake)
+    }
+
+    func selectStandardFolder(for intake: DirectIntake) {
+        guard categorySelection?.id == intake.id else { return }
+        categorySelection = nil
+        resolve(intake, category: nil)
     }
 
     func cancelCategorySelection() {
@@ -338,12 +355,31 @@ final class DirectDownloadsModel {
         changeSettings { $0.addsDownloadsPaused = paused }
     }
 
+    @discardableResult
+    func setAsksAboutMultipleFollowUpNZBs(_ value: Bool) -> Bool {
+        changeSettings { $0.asksAboutMultipleFollowUpNZBs = value }
+    }
+
     func setTrashesImportedNZBs(_ value: Bool) {
         changeSettings { $0.trashesImportedNZBs = value }
     }
 
     func setKeepsNFOFiles(_ value: Bool) {
         changeSettings { $0.keepsNFOFiles = value }
+    }
+
+    func setSorting(_ sorting: DownloadSorting) -> Bool {
+        guard sorting.isValid else { return false }
+        return changeSettings { $0.sorting = sorting }
+    }
+
+    func setReplacesFolderDots(_ value: Bool) {
+        changeSettings { $0.replacesFolderDots = value }
+    }
+
+    func setExtensionFilter(_ filter: DownloadExtensionFilter) -> Bool {
+        guard filter.isValid else { return false }
+        return changeSettings { $0.extensionFilter = filter }
     }
 
     func setArchiveExtractionMode(_ mode: ArchiveExtractionMode) {
@@ -386,18 +422,38 @@ final class DirectDownloadsModel {
 
     func addCategory(_ name: String) -> Bool {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, name != ".", name != "..",
-              name.rangeOfCharacter(from: CharacterSet(charactersIn: "/\\:").union(.controlCharacters)) == nil,
-              !settings.categories.contains(where: { $0.name.compare(name, options: .caseInsensitive) == .orderedSame }) else {
-            notice = Notice(text: "Wähle einen eindeutigen Kategorienamen ohne Pfadzeichen.", isError: true)
-            return false
-        }
+        guard validateCategoryName(name) else { return false }
         return changeSettings { $0.customCategories.append(DirectCategory(id: UUID().uuidString, name: name)) }
     }
 
+    @discardableResult
+    func renameCategory(_ category: DirectCategory, to name: String) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard validateCategoryName(name, excluding: category.id) else { return false }
+        return changeSettings {
+            let renamed = DirectCategory(id: category.id, name: name)
+            if let index = $0.standardCategories.firstIndex(where: { $0.id == category.id }) {
+                $0.standardCategories[index] = renamed
+            } else if let index = $0.customCategories.firstIndex(where: { $0.id == category.id }) {
+                $0.customCategories[index] = renamed
+            }
+        }
+    }
+
+    private func validateCategoryName(_ name: String, excluding id: String? = nil) -> Bool {
+        guard DirectCategory.validName(name), !settings.categories.contains(where: {
+            $0.id != id && ($0.name.localizedCaseInsensitiveCompare(name) == .orderedSame
+                || $0.title.localizedCaseInsensitiveCompare(name) == .orderedSame)
+        }) else {
+            notice = Notice(text: "Wähle einen eindeutigen Kategorienamen ohne Pfadzeichen.", isError: true)
+            return false
+        }
+        return true
+    }
+
     func removeCategory(_ category: DirectCategory) {
-        guard category.kind == nil else { return }
         changeSettings {
+            $0.standardCategories.removeAll { $0.id == category.id }
             $0.customCategories.removeAll { $0.id == category.id }
             $0.categoryFolders[category.id] = nil
             $0.categoryFavorites.removeAll { $0 == category.id }
@@ -406,6 +462,10 @@ final class DirectDownloadsModel {
             for index in $0.categoryRules.indices where $0.categoryRules[index].category == category.id {
                 $0.categoryRules[index].category = nil
             }
+            $0.sorting.series.categories.remove(category.id)
+            $0.sorting.movies.categories.remove(category.id)
+            if $0.sorting.series.categories.isEmpty { $0.sorting.series.enabled = false }
+            if $0.sorting.movies.categories.isEmpty { $0.sorting.movies.enabled = false }
         }
     }
 
@@ -414,7 +474,7 @@ final class DirectDownloadsModel {
     }
 
     func setFolder(_ url: URL, for category: DirectCategory) {
-        guard url.isFileURL else { return }
+        guard url.isFileURL, settings.categories.contains(where: { $0.id == category.id }) else { return }
         changeSettings { $0.categoryFolders[category.id] = url }
     }
 
@@ -437,8 +497,8 @@ final class DirectDownloadsModel {
         }
     }
 
-    private func resolve(_ intake: DirectIntake, category: DirectCategory) {
-        let destination = settings.folder(for: category)
+    private func resolve(_ intake: DirectIntake, category: DirectCategory?) {
+        let destination = category.map { settings.folder(for: $0) } ?? settings.destination
         let paused = settings.addsDownloadsPaused
         let priority = chosenPriority
         currentIntake = intake
@@ -481,6 +541,8 @@ final class DirectDownloadsModel {
                 throw MobileImportProblem.invalidCategory
             }
             category = selected
+        } else if settings.visibleCategories.isEmpty {
+            category = nil
         } else {
             guard settings.automaticallyCategorizes,
                   let suggestion = settings.suggestedCategory(for: intake.title),
@@ -513,7 +575,7 @@ final class DirectDownloadsModel {
         var job = DirectDownloadJob(title: file.title, destination: destination)
         if let category {
             job.category = category.id
-            job.categoryName = category.kind == nil ? category.name : nil
+            job.categoryName = category.customTitle
             if category.kind == nil { job.mediaKind = CategoryRecognition.Kind.detect(in: file.title).rawValue }
         }
         job.priority = priority
@@ -538,6 +600,7 @@ final class DirectDownloadsModel {
             if transfer.isWaitingForProcessing { return L("Wartet auf Nachbearbeitung") }
             switch transfer.processingPhase {
             case .preparing: return L("Dateien werden vorbereitet …")
+            case .repairing: return L("PAR2-Dateien werden geprüft und zur Reparatur verwendet …")
             case .extracting: return L("Dateien werden entpackt …")
             case .checkingDestination: return L("Zielordner wird geprüft …")
             case .copyingToDestination: return L("Dateien werden in den Zielordner kopiert …")
@@ -560,6 +623,7 @@ final class DirectDownloadsModel {
             if transfer.isDirectUnpacking { progress += " · " + L("Direct Unpack") }
             return progress
         }
+        if followNZBOptions[job.id] != nil { return L("Folge-NZB am Mac auswählen") }
         switch job.state {
         case .queued: return L("Wartet")
         case .paused: return L("Pausiert")
@@ -612,12 +676,18 @@ final class DirectDownloadsModel {
         do { try save(job) } catch { notice = Notice(error: error) }
     }
 
+    func setProcessingMode(_ mode: DirectDownloadJob.ProcessingMode, for id: UUID) {
+        guard var job = jobs.first(where: { $0.id == id }), canChangeDestination(of: job) else { return }
+        job.processingMode = mode
+        do { try save(job) } catch { notice = Notice(error: error) }
+    }
+
     var hasPausedDownloads: Bool {
-        jobs.contains { transfers[$0.id] == nil && $0.state == .paused }
+        jobs.contains { transfers[$0.id] == nil && $0.state == .paused && followNZBOptions[$0.id] == nil }
     }
 
     func requestStart(_ id: UUID) {
-        guard transfers[id] == nil, removingJob == nil else { return }
+        guard transfers[id] == nil, removingJob == nil, followNZBOptions[id] == nil else { return }
         if hasServer, !settings.queuePaused, activeJob == nil,
            settings.resumeAfterQueuePause == nil,
            !jobs.contains(where: { $0.id != id && $0.state == .queued && $0.startsAutomatically == true }) {
@@ -629,7 +699,9 @@ final class DirectDownloadsModel {
 
     func resumeAllDownloads() {
         guard removingJob == nil else { return }
-        let ids = Set(jobs.filter { transfers[$0.id] == nil && $0.state == .paused }.map(\.id))
+        let ids = Set(jobs.filter {
+            transfers[$0.id] == nil && $0.state == .paused && followNZBOptions[$0.id] == nil
+        }.map(\.id))
         guard scheduleDownloads(ids) else { return }
         if settings.queuePaused { setQueuePaused(false) }
         else { startNextAutomaticJob() }
@@ -657,19 +729,26 @@ final class DirectDownloadsModel {
         do { try save(job) } catch { notice = Notice(error: error) }
     }
 
-    func changeDestination(of id: UUID, to category: DirectCategory) {
+    func canChangeDestination(of job: DirectDownloadJob) -> Bool {
+        canUseQueue && transfers[job.id] == nil && removingJob != job.id && job.state != .finished
+    }
+
+    @discardableResult
+    func changeDestination(of id: UUID, to category: DirectCategory?) -> Bool {
         changeDestination(of: id) { job in
-            job.destination = settings.folder(for: category)
+            job.destination = category.map { settings.folder(for: $0) } ?? settings.destination
             job.usesExactDestination = nil
-            job.category = category.id
-            job.categoryName = category.kind == nil ? category.name : nil
-            job.mediaKind = category.kind == nil ? CategoryRecognition.Kind.detect(in: job.title).rawValue : nil
+            job.category = category?.id
+            job.categoryName = category?.customTitle
+            job.mediaKind = category.flatMap {
+                $0.kind == nil ? CategoryRecognition.Kind.detect(in: job.title).rawValue : nil
+            }
         }
     }
 
     func changeDestination(of id: UUID, to folder: URL) {
         guard folder.isFileURL else { return }
-        changeDestination(of: id) { job in
+        _ = changeDestination(of: id) { job in
             job.destination = folder
             job.usesExactDestination = true
         }
@@ -685,22 +764,27 @@ final class DirectDownloadsModel {
         }
     }
 
-    private func changeDestination(of id: UUID, _ change: (inout DirectDownloadJob) -> Void) {
-        guard canUseQueue, transfers[id] == nil, removingJob != id,
-              var job = jobs.first(where: { $0.id == id && $0.state != .finished }) else {
+    private func changeDestination(of id: UUID, _ change: (inout DirectDownloadJob) -> Void) -> Bool {
+        guard var job = jobs.first(where: { $0.id == id }), canChangeDestination(of: job) else {
             notice = Notice(text: "Halte den Download an, bevor du das Ziel änderst.", isError: true)
-            return
+            return false
         }
         if job.downloadDestination == nil, job.legacyDownloadDestination == nil,
            FileManager.default.fileExists(atPath: job.downloadOutput.path) {
             job.legacyDownloadDestination = job.destination
         }
         change(&job)
-        do { try save(job) } catch { notice = Notice(error: error) }
+        do {
+            try save(job)
+            return true
+        } catch {
+            notice = Notice(error: error)
+            return false
+        }
     }
 
     private func start(_ id: UUID) {
-        guard canUseQueue, !settings.queuePaused, transfers[id] == nil, removingJob == nil,
+        guard canUseQueue, !settings.queuePaused, transfers[id] == nil, removingJob == nil, followNZBOptions[id] == nil,
               var job = jobs.first(where: { $0.id == id }), job.state != .finished else { return }
         let isLookahead = activeJob != nil
         do {
@@ -731,7 +815,10 @@ final class DirectDownloadsModel {
             notice = nil
             let engine = DirectDownloadEngine(store: store)
             let helpers = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers", isDirectory: true)
-            let unrar = settings.archiveExtractionMode == .unrarDirect ? helpers.appendingPathComponent("unrar") : nil
+            let extractionMode = settings.archiveExtractionMode
+            let unrar = extractionMode.usesUnRAR ? helpers.appendingPathComponent("unrar") : nil
+            let directUnrar = extractionMode.usesDirectUnpack ? unrar : nil
+            let par2 = helpers.appendingPathComponent("par2")
             let report: DirectDownloadEngine.Progress = { [weak self] completed, total, bytes, restored, pendingCache in
                 await self?.updateProgress(id: id, completed: completed, total: total, bytes: bytes,
                                            restored: restored, pendingCache: pendingCache)
@@ -750,11 +837,13 @@ final class DirectDownloadsModel {
                         }
                         preparedRAR = try await engine.runForProcessing(
                             job, servers: batch.servers, budget: batch.budget, isLookahead: isLookahead,
-                            lookaheadGeneration: generation, unrar: unrar,
+                            lookaheadGeneration: generation, unrar: directUnrar, par2: par2,
                             mayStartDirectUnpack: { await self.activeJob == id },
                             onDirectUnpackActivity: { active in await self.updateDirectUnpack(active, for: id) },
                             onConnectionReleased: {
                                 await self.allowLookahead(after: id, generation: generation, budget: batch.budget)
+                            }, onRepair: {
+                                await self.updateProcessingPhase(.repairing, for: id)
                             }, progress: report
                         ).preparedRAR
                     }
@@ -770,7 +859,9 @@ final class DirectDownloadsModel {
                     await allowLookahead(after: id, generation: generation, budget: batch.budget)
                     try Task.checkCancellation()
                     let result = try await engine.finish(job, using: helpers.appendingPathComponent("7zz"),
-                                                         unrar: unrar, preparedRAR: preparedRAR, keepNFO: settings.keepsNFOFiles) { phase in
+                                                         unrar: unrar, preparedRAR: preparedRAR, keepNFO: settings.keepsNFOFiles,
+                                                         par2: par2, extensionFilter: settings.extensionFilter,
+                                                         replacesFolderDots: settings.replacesFolderDots, sorting: settings.sorting) { phase in
                         await self.updateProcessingPhase(phase, for: id)
                     }
                     let output: URL
@@ -779,6 +870,13 @@ final class DirectDownloadsModel {
                         output = folder
                     case .followNZB(let file):
                         try await continueDownload(job, with: file)
+                        return
+                    case .chooseFollowNZB(let options):
+                        if settings.asksAboutMultipleFollowUpNZBs {
+                            followNZBOptions[id] = options
+                        } else {
+                            try await continueDownload(job, with: options)
+                        }
                         return
                     }
                     job.publishedOutput = output
@@ -816,39 +914,85 @@ final class DirectDownloadsModel {
         } catch { notice = Notice(error: error) }
     }
 
+    @discardableResult
+    func chooseFollowNZBs(for id: UUID, optionID: UUID? = nil) async -> Bool {
+        guard removingJob == nil, transfers[id] == nil,
+              let job = jobs.first(where: { $0.id == id }),
+              let options = followNZBOptions[id] else { return false }
+        let selected = options.filter { optionID == nil || $0.id == optionID }
+        guard !selected.isEmpty else { return false }
+        do {
+            try await continueDownload(job, with: selected)
+            startNextAutomaticJob()
+            return true
+        } catch {
+            notice = Notice(error: error)
+            return false
+        }
+    }
+
+    private func continueDownload(_ job: DirectDownloadJob, with options: [DirectDownloadEngine.FollowNZBOption]) async throws {
+        let entries = options.map { option in
+            let title = options.count == 1 ? job.title
+                : String(option.name.dropLast(4)).replacingOccurrences(of: "/", with: " - ")
+            return (file: option.file, title: title)
+        }
+        try await continueDownload(job, with: entries)
+    }
+
     func continueDownload(_ job: DirectDownloadJob, with file: NZBFile) async throws {
+        try await continueDownload(job, with: [(file: file, title: job.title)])
+    }
+
+    private func continueDownload(_ job: DirectDownloadJob, with entries: [(file: NZBFile, title: String)]) async throws {
         try Task.checkCancellation()
-        guard jobs.contains(where: { $0.id == job.id }) else { return }
+        guard let index = jobs.firstIndex(where: { $0.id == job.id }) else { return }
         let depth = job.followedNZBs ?? 0
-        guard depth < 3, file.data != (try store.manifestData(for: job.id)) else {
+        let wrapper = try store.manifestData(for: job.id)
+        guard depth < 3, entries.allSatisfy({ $0.file.data != wrapper }) else {
             throw RelayError.message("The download repeatedly returned another NZB file.")
         }
-        var next = DirectDownloadJob(title: job.title, destination: job.destination)
-        next.category = job.category
-        next.usesExactDestination = job.usesExactDestination
-        next.categoryName = job.categoryName
-        next.mediaKind = job.mediaKind
-        next.priority = job.priority
-        next.downloadDestination = job.downloadDestination ?? settings.destination
-        next.usesDownloadWorkspace = true
-        next.usesDirectWrite = true
-        next.startsAutomatically = true
-        next.followedNZBs = depth + 1
-        try store.saveManifest(file.data, for: next)
+        let nextJobs = entries.map { entry in
+            var next = DirectDownloadJob(title: entry.title, destination: job.destination)
+            next.category = job.category
+            next.usesExactDestination = job.usesExactDestination
+            next.categoryName = job.categoryName
+            next.mediaKind = job.mediaKind
+            next.priority = job.priority
+            next.processingMode = job.processingMode
+            next.downloadDestination = job.downloadDestination ?? settings.destination
+            next.usesDownloadWorkspace = true
+            next.usesDirectWrite = true
+            next.startsAutomatically = true
+            next.followedNZBs = depth + 1
+            return next
+        }
         do {
-            try persist(jobs.map { $0.id == job.id ? next : $0 })
+            for (entry, next) in zip(entries, nextJobs) {
+                try store.saveManifest(entry.file.data, for: next)
+            }
+            var queue = jobs
+            queue.replaceSubrange(index...index, with: nextJobs)
+            try persist(queue)
         } catch {
-            try? store.clearCache(for: next.id)
+            for next in nextJobs { try? store.clearCache(for: next.id) }
             throw error
         }
-        if inspectedJob?.id == job.id { inspectedJob = next }
+        followNZBOptions[job.id] = nil
+        if inspectedJob?.id == job.id { inspectedJob = nextJobs.first }
         do { try await store.discardUnfinishedFiles(for: job) }
         catch { notice = Notice(error: error) }
     }
 
-    func removeDownload(_ id: UUID) async {
-        guard canUseQueue, removingJob == nil,
-              jobs.contains(where: { $0.id == id && $0.state != .finished }) else { return }
+    func canRemoveDownload(_ job: DirectDownloadJob) -> Bool {
+        canUseQueue && removingJob == nil && job.state != .finished
+    }
+
+    @discardableResult
+    func removeDownload(_ id: UUID) async -> Bool {
+        guard let requested = jobs.first(where: { $0.id == id }), canRemoveDownload(requested) else {
+            return false
+        }
         removingJob = id
         notice = nil
         let running = tasks[id]
@@ -858,12 +1002,15 @@ final class DirectDownloadsModel {
             startNextAutomaticJob()
         }
         await running?.value
-        guard let job = jobs.first(where: { $0.id == id }), job.state != .finished else { return }
+        guard let job = jobs.first(where: { $0.id == id }), job.state != .finished else { return false }
         do {
             try await store.discardUnfinishedFiles(for: job)
             try persist(jobs.filter { $0.id != id })
+            followNZBOptions[id] = nil
+            return true
         } catch {
             notice = Notice(error: error)
+            return false
         }
     }
 
