@@ -11,6 +11,6 @@ Paste an NZBlnk into the web interface or select a `.nzb` file to upload. Select
 
 ## Send downloads from the share sheet (optional)
 
-Install **NZBPort-Downloader.shortcut** from the web interface or [GitHub Releases](https://github.com/Schrotty74/NZBPort-Downloader/releases). Enter the same Mac address without a trailing slash and the access code when you add the shortcut. Then use **Share → NZBPort Downloader** and choose the link or file option. If Safari only offers to share the webpage, copy the NZBlnk and run the shortcut from Shortcuts.
+Open the [iCloud shortcut link](https://www.icloud.com/shortcuts/b9a0f8de0e0c4390b7e15ce0349e2af4) on your iPhone and tap **Add Shortcut**. You can also get **NZBPort-Downloader.shortcut** from the web interface or [GitHub Releases](https://github.com/Schrotty74/NZBPort-Downloader/releases). Enter the same Mac address without a trailing slash and the access code when you add the shortcut. Then use **Share → NZBPort Downloader** and choose the link or file option. If Safari only offers to share the webpage, copy the NZBlnk and run the shortcut from Shortcuts.
 
 Keep the Mac awake and NZBPort Downloader running. Its window can stay closed.

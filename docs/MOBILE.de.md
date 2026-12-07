@@ -11,6 +11,6 @@ Füge in der Weboberfläche einen NZBlnk ein oder wähle eine `.nzb`-Datei zum H
 
 ## Downloads über das Teilen-Menü senden (optional)
 
-Installiere **NZBPort-Downloader.shortcut** aus der Weboberfläche oder von [GitHub Releases](https://github.com/Schrotty74/NZBPort-Downloader/releases). Gib beim Hinzufügen dieselbe Mac-Adresse ohne abschließenden Schrägstrich und denselben Zugangscode ein. Wähle danach beim Teilen den Kurzbefehl und darin **NZBlnk** oder **NZB-Datei**. Falls Safari nur die ganze Webseite zum Teilen anbietet, kopiere den NZBlnk und starte den Kurzbefehl in der App „Kurzbefehle“.
+Öffne auf dem iPhone den [iCloud-Link zum Kurzbefehl](https://www.icloud.com/shortcuts/b9a0f8de0e0c4390b7e15ce0349e2af4) und tippe auf **Kurzbefehl hinzufügen**. Die Datei **NZBPort-Downloader.shortcut** bekommst du auch über die Weboberfläche oder auf [GitHub Releases](https://github.com/Schrotty74/NZBPort-Downloader/releases). Gib beim Hinzufügen dieselbe Mac-Adresse ohne abschließenden Schrägstrich und denselben Zugangscode ein. Wähle danach beim Teilen den Kurzbefehl und darin **NZBlnk** oder **NZB-Datei**. Falls Safari nur die ganze Webseite zum Teilen anbietet, kopiere den NZBlnk und starte den Kurzbefehl in der App „Kurzbefehle“.
 
 Der Mac muss wach sein und NZBPort Downloader muss laufen. Das Fenster kann geschlossen bleiben.
