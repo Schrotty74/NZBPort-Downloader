@@ -32,7 +32,7 @@
 
 [Mobile access setup guide](MOBILE.md)
 
-- Open **Settings → Mobile Access** in the Mac app and enable access. The window shows the local address and access code. In Safari on your iPhone, open that address while connected to the same network and enter the code.
+- Open **Settings → Mobile Access** in the Mac app and enable access. The window shows the local address and access code. On a phone connected to the same network, open the address in your mobile browser and enter the code. The web interface works on iPhone and Android without a shortcut.
 - Use the web interface to paste an NZBlnk, upload an NZB file, choose a category and processing mode for an inactive job, or check progress. You can pause, resume, change the category or processing mode, and remove an inactive job. A preference controls whether the app asks you to choose when a job produces multiple follow-up NZBs. Keep the Mac awake and the downloader running in the menu bar.
 - The iPhone shortcut accepts a shared NZB file or NZBlnk. If Safari only offers to share the webpage, copy the link and run the shortcut from the Shortcuts app. Enter your Mac address and access code once when you add the shortcut. The shortcut is also listed as a separate download with each published [GitHub release](https://github.com/Schrotty74/NZBPort-Downloader/releases).
 

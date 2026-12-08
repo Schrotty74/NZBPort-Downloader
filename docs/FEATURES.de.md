@@ -32,7 +32,7 @@
 
 [Anleitung für den Handy-Zugriff](MOBILE.de.md)
 
-- Aktiviere **Einstellungen → Handy-Zugriff** in der Mac-App. Das Fenster zeigt die lokale Adresse und den Zugangscode. Öffne die Adresse in Safari auf dem iPhone und gib den Code ein. Beide Geräte müssen im selben Heimnetz sein.
+- Aktiviere **Einstellungen → Handy-Zugriff** in der Mac-App. Das Fenster zeigt die lokale Adresse und den Zugangscode. Öffne die Adresse im Browser deines Handys und gib den Code ein. Beide Geräte müssen im selben Heimnetz sein. Die Weboberfläche funktioniert auf iPhone und Android ohne Kurzbefehl.
 - In der Weboberfläche kannst du einen NZBlnk einfügen, eine NZB-Datei hochladen, Kategorie und Verarbeitung eines inaktiven Auftrags wählen und den Fortschritt sehen. Du kannst einzelne Aufträge pausieren, fortsetzen, ihre Kategorie oder Verarbeitung ändern und inaktive Aufträge entfernen. Eine Einstellung legt fest, ob die App bei mehreren Folge-NZBs nachfragt. Der Mac muss wach sein und der Downloader in der Menüleiste laufen.
 - Mit dem iPhone-Kurzbefehl kannst du eine NZB-Datei oder einen NZBlnk über **Teilen** senden. Bietet Safari nur die ganze Webseite zum Teilen an, kopiere den Link und starte den Kurzbefehl aus der App „Kurzbefehle“. Gib die Mac-Adresse und den Zugangscode einmal beim Hinzufügen ein. Die Datei wird auch bei jeder veröffentlichten [GitHub-Version](https://github.com/Schrotty74/NZBPort-Downloader/releases) einzeln zum Download angeboten.
 
