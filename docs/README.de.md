@@ -4,7 +4,7 @@
 
 [English](README.md) · [Beta 3 herunterladen](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.3) · [Handy-Zugriff einrichten](MOBILE.de.md) · [Import-API](API.de.md)
 
-NZBPort Downloader ist ein eigenständiger Usenet-Downloader für Macs mit Apple Silicon. Du kannst NZB-Dateien und NZBlnk-Links öffnen und Inhalte direkt über NNTP mit TLS laden. Unterbrochene Downloads lassen sich fortsetzen. Für Archive stehen 7-Zip und optional UnRAR zur Wahl. Über ein Handy im selben Heimnetz kannst du Downloads hinzufügen und die Warteschlange steuern. Beim ersten Start kannst du mehrere Server und Suchdienste einrichten und das Erscheinungsbild wählen.
+NZBPort Downloader ist ein eigenständiger Usenet-Downloader für Macs mit Apple Silicon. Du kannst NZB-Dateien und NZBlnk-Links öffnen und Inhalte direkt über NNTP mit TLS laden. Unterbrochene Downloads lassen sich fortsetzen. Für Archive stehen 7-Zip und optional UnRAR zur Wahl. Über den Browser auf dem Handy kannst du im selben Heimnetz Downloads hinzufügen und die Warteschlange steuern. Beim ersten Start kannst du mehrere Server und Suchdienste einrichten und das Erscheinungsbild wählen.
 
 In der Einführung kannst du mehrere Usenet-Server, mehrere Suchdienste und ihre Zugangsdaten einrichten. Danach wählst du Farbschema, Farbthema und Fensterhintergrund. Du kannst die Einführung überspringen und alles später in den Einstellungen ändern.
 
@@ -14,7 +14,7 @@ In der Einführung kannst du mehrere Usenet-Server, mehrere Suchdienste und ihre
 2. Mehrere Usenet-Server mit bis zu 15 Verbindungen pro aktivem Server. Fehlt ein Artikel, fragt die App bei den anderen aktiven Servern nach.
 3. Überlappende Downloads und Nachbearbeitung. Der nächste Auftrag kann freie Verbindungen nutzen, während der aktuelle noch lädt, entpackt oder einsortiert wird.
 4. Fortsetzen mit Direct Write. Die App schreibt Teile direkt an ihre Position, prüft sie beim Fortsetzen und lädt fehlende oder beschädigte Teile erneut.
-5. Downloads vom Handy hinzufügen. Füge in der Weboberfläche einen NZBlnk ein, lade eine NZB-Datei hoch oder steuere die Warteschlange. Der optionale iPhone-Kurzbefehl übernimmt Links und Dateien aus dem Teilen-Menü.
+5. Öffne die Weboberfläche im Browser auf dem iPhone oder auf Android, während die Mac-App im selben Netzwerk läuft. Füge einen NZBlnk ein, lade eine NZB-Datei hoch oder steuere die Warteschlange. Auf dem iPhone kannst du Links und Dateien zusätzlich über einen optionalen Kurzbefehl aus dem Teilen-Menü senden. Für die Weboberfläche brauchst du keinen Kurzbefehl.
 6. NZB- und NZBlnk-Import je nach Eingabe über Dateiauswahl, Drag-and-drop, Zwischenablage oder einen optional überwachten Ordner.
 7. Zehn Suchdienste, darunter Easynews. Die Reihenfolge ist einstellbar und jeder Dienst lässt sich einzeln testen.
 8. Automatische Kategoriezuordnung für Serien, Filme und Spiele mit eigenen Regeln und Ordnern. Du kannst vorgefertigte und eigene Kategorien umbenennen oder entfernen und bei unklaren Titeln eine Kategorie wählen.

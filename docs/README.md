@@ -2,9 +2,9 @@
 
 # NZBPort Downloader for macOS
 
-[Deutsch](README.de.md) · [Download Beta 3](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.3) · [iPhone setup](MOBILE.md) · [Import API](API.md)
+[Deutsch](README.de.md) · [Download Beta 3](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.3) · [Mobile setup](MOBILE.md) · [Import API](API.md)
 
-NZBPort Downloader is a standalone Usenet and NZB downloader for Macs with Apple Silicon. Open an NZB file or an NZBlnk link to download over NNTP with TLS. Resume interrupted downloads, choose 7-Zip or UnRAR for archive handling, and add downloads from a phone on the same home network. On first launch, a setup guide helps configure servers, search providers and the app’s appearance.
+NZBPort Downloader is a standalone Usenet and NZB downloader for Macs with Apple Silicon. Open an NZB file or an NZBlnk link to download over NNTP with TLS. Resume interrupted downloads, choose 7-Zip or UnRAR for archive handling, and add downloads from a mobile browser on the same home network. On first launch, a setup guide helps configure servers, search providers and the app’s appearance.
 
 The setup guide lets you add more than one Usenet server, select several search providers and enter their credentials, then choose the color scheme, color theme and window background. You can skip the guide and change these settings later.
 
@@ -14,7 +14,7 @@ The setup guide lets you add more than one Usenet server, select several search 
 2. Multiple Usenet servers with up to 15 connections per active server and fallback when an article is missing.
 3. Overlapping downloads and post-processing. The next queued job can use spare connections while the current job is still downloading, being unpacked or being sorted.
 4. Resume with Direct Write. Parts are written at their offsets and checked when a download resumes. Missing or damaged parts are fetched again.
-5. Add downloads from a phone. Use the web interface to paste an NZBlnk, upload an NZB file, or manage the queue. The optional iPhone shortcut accepts links and files from the share sheet.
+5. Use the web interface in your mobile browser on iPhone or Android while the Mac app is running on the same network. Paste an NZBlnk, upload an NZB file, or manage the queue. On iPhone, an optional shortcut sends links and files from the share sheet. No shortcut is required for browser access.
 6. NZB and NZBlnk import through the file picker, drag and drop, the clipboard or an optional watched folder, depending on the input.
 7. Ten search providers, including Easynews, with configurable search order and a search test for each provider.
 8. Automatic categorization for TV, movies and games, with custom rules and folders. Rename or remove built-in and custom categories, and choose a category when a title is ambiguous.
