@@ -58,3 +58,7 @@ The script downloads and verifies the pinned 7-Zip, UnRAR and PAR2 helpers and w
 ## License
 
 [GNU General Public License v3.0](../LICENSE)
+
+## Repo activity
+
+![Alt](https://repobeats.axiom.co/api/embed/81ef4060e545776fd02b26948f9b26c1052c0c8a.svg "Repobeats analytics image")
