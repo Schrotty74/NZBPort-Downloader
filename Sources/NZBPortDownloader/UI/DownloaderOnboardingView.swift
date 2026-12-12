@@ -32,7 +32,7 @@ struct DownloaderOnboardingView: View {
         self.appearance = appearance
         let saved = model.settings.indexers
         let selected = Set(saved.preferences.order.filter {
-            !saved.preferences.disabled.contains($0) && saved.hasCredentials(for: $0)
+            $0 != .directSearch && !saved.preferences.disabled.contains($0) && saved.hasCredentials(for: $0)
         })
         _indexers = State(initialValue: saved)
         _selectedIndexers = State(initialValue: selected)
@@ -69,14 +69,17 @@ struct DownloaderOnboardingView: View {
             Divider()
             HStack {
                 Button(L("Einrichtung überspringen")) { model.finishOnboarding() }
+                    .appTooltip(L("Einrichtung überspringen"))
                 Spacer()
                 if step != .servers {
                     Button(L("Zurück")) {
                         setupError = nil
                         step = step == .appearance ? .indexers : .servers
                     }
+                    .appTooltip(L("Zurück"))
                 }
                 Button(step == .appearance ? L("Einrichtung abschließen") : L("Weiter"), action: advance)
+                    .appTooltip(step == .appearance ? L("Einrichtung abschließen") : L("Weiter"))
                     .keyboardShortcut(.defaultAction)
                     .disabled(step == .indexers && !selectedIndexers.allSatisfy(indexers.hasCredentials(for:)))
             }
@@ -97,6 +100,7 @@ struct DownloaderOnboardingView: View {
             Button(L("Server hinzufügen"), systemImage: "plus") {
                 _ = saveServer()
             }
+            .appTooltip(L("Server hinzufügen"))
             .disabled(!hasServerHost)
         }
     }
@@ -105,7 +109,7 @@ struct DownloaderOnboardingView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("Wähle die Suchdienste aus, die du verwenden möchtest. Du kannst mehrere auswählen."))
                 .foregroundStyle(.secondary)
-            ForEach(indexers.preferences.order) { indexer in
+            ForEach(indexers.preferences.order.filter { $0 != .directSearch }) { indexer in
                 Toggle(indexer.rawValue, isOn: Binding(
                     get: { selectedIndexers.contains(indexer) },
                     set: { enabled in
@@ -113,6 +117,7 @@ struct DownloaderOnboardingView: View {
                         else { selectedIndexers.remove(indexer) }
                     }
                 ))
+                .appTooltip(L("\(indexer.rawValue)"))
                 if selectedIndexers.contains(indexer) {
                     IndexerCredentialsFields(indexer: indexer, draft: $indexers)
                         .padding(.leading, 22)
@@ -128,18 +133,21 @@ struct DownloaderOnboardingView: View {
                 Picker(L("Farbschema"), selection: $appearance.mode) {
                     ForEach(AppAppearance.allCases) { Text($0.title).tag($0) }
                 }
+                .appTooltip(L("Farbschema"))
             }
             GridRow {
                 Text(L("Farbthema"))
                 Picker(L("Farbthema"), selection: $appearance.theme) {
                     ForEach(ColorTheme.allCases) { Text($0.title).tag($0) }
                 }
+                .appTooltip(L("Farbthema"))
             }
             GridRow {
                 Text(L("Fensterhintergrund"))
                 Picker(L("Fensterhintergrund"), selection: $appearance.background) {
                     ForEach(BackgroundStyle.allCases) { Text($0.title).tag($0) }
                 }
+                .appTooltip(L("Fensterhintergrund"))
             }
         }
         .labelsHidden()

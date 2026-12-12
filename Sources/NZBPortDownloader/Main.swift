@@ -16,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var statusSummary: NSMenuItem?
     private var window: NSWindow?
     private var historyWindow: NSWindow?
-    private var fileListWindow: NSWindow?
+    private var fileListWindow: DownloadFileListWindow?
     private var compactWindowLayout: CompactPageWindowLayout?
     private var expandedSettingsFrame: (panel: DownloaderPanel, frame: NSRect)?
     private var onboardingWindowLayout: (frame: NSRect, minimum: NSSize)?
@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var resizedByUser = false
     private let mainWindowFrameName = "NZBPortDownloader.MainWindow"
     private var statusItem: NSStatusItem?
+    private var showsAppTooltips = AppTooltips.isEnabled()
     private lazy var appearanceMenu = AppearanceMenu(settings: appearance)
     private lazy var languageMenu = LanguageMenu(settings: language)
     private lazy var loginItemMenu = LoginItemMenu(settings: loginItem)
@@ -36,6 +37,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         NSApp.appearance = appearance.mode.native
         buildMenu()
         buildStatusMenu()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(scheduleTooltipMenuRefresh), name: UserDefaults.didChangeNotification, object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(windowMenuWillTrack(_:)), name: NSMenu.didBeginTrackingNotification, object: nil
+        )
         appearance.onModeChange = { [weak self] in
             guard let self else { return }
             NSApp.appearance = self.appearance.mode.native
@@ -53,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
         downloads.onInteractionRequired = { [weak self] in self?.openDownloadOverview() }
         history.restoreExistingJobs(downloads.jobs)
+        downloads.completedReleaseTitles = { [weak history] in history?.completedReleaseTitles ?? [] }
         UNUserNotificationCenter.current().delegate = self
         downloads.onTerminalJob = { [weak self] job in self?.history.recordTerminal(job) }
         watcher.onFiles = { [weak self] files in self?.downloads.addWatched(files) }
@@ -85,6 +93,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     private func aboutItem() -> NSMenuItem {
         let item = NSMenuItem(title: L("Über NZBPort Downloader"), action: #selector(showAbout), keyEquivalent: "")
+        item.setAppMenuSymbol(WindowOptionsEntry.about.symbol)
+        item.toolTip = AppTooltips.text(L("Zeigt Versionsinformationen und Updates."))
         item.target = self
         return item
     }
@@ -128,6 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 watcher: watcher, history: history, mobileAccess: mobileAccess,
                 applyBackup: { [weak self] in self?.applyBackup($0) },
                 resetSettings: { [weak self] in self?.applyBackup(.standard(), startsOnboarding: true) },
+                resetApp: { [weak self] in self?.resetApp() },
                 openPanel: { [weak self] in self?.openPanel($0) },
                 goBack: { [weak self] in self?.openDownloadOverview() },
                 openHistory: { [weak self] in self?.openHistory() },
@@ -285,11 +296,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     private func openFileList(_ job: DirectDownloadJob) {
+        let reopensSameJob = downloads.inspectedJob?.id == job.id
         downloads.inspectedJob = job
         if fileListWindow == nil {
             fileListWindow = DownloadFileListView(model: downloads, appearance: appearance, language: language).makeWindow()
         }
         fileListWindow?.deminiaturize(nil)
+        if reopensSameJob { fileListWindow?.fitToLoadedColumns() }
         fileListWindow?.makeKeyAndOrderFront(nil)
     }
 
@@ -301,6 +314,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private func openDownloadOverview() {
         downloads.settingsPage = nil
         showWindow()
+    }
+
+    private func resetApp() {
+        Task { [weak self] in
+            guard let self, await self.downloads.resetDownloadData() else { return }
+            do { try self.history.clearHistory() }
+            catch {
+                self.downloads.notice = Notice(error: error)
+                return
+            }
+            if let identifier = Bundle.main.bundleIdentifier {
+                UserDefaults.standard.removePersistentDomain(forName: identifier)
+            }
+            NSWindow.removeFrame(usingName: self.mainWindowFrameName)
+            self.resizedByUser = false
+            self.applyBackup(.standard(), startsOnboarding: true)
+            if let window = self.window, !window.styleMask.contains(.fullScreen) {
+                window.setContentSize(RelayTheme.windowSize)
+                window.center()
+            }
+        }
     }
 
     private func applyBackup(_ backup: DownloaderSettingsBackup, startsOnboarding: Bool = false) {
@@ -320,6 +354,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if startsOnboarding {
             downloads.restartOnboarding(resetCompletion: true)
             updateCompactWindowLayout()
+        }
+    }
+
+    @objc private func windowMenuWillTrack(_ notification: Notification) {
+        guard let menu = notification.object as? NSMenu else { return }
+        WindowOptionsEntry.applyPresentation(to: menu, enabled: AppTooltips.isEnabled())
+        DownloaderSettingsMenu.applySymbols(to: menu)
+        if let settings = menu.items.first(where: { $0.title == WindowOptionsEntry.settings.title })?.submenu {
+            DownloaderSettingsMenu.applySymbols(to: settings)
         }
     }
 
@@ -351,7 +394,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             image?.size = NSSize(width: 18, height: 18)
             image?.isTemplate = true
             button.image = image
-            button.toolTip = "NZBPort Downloader"
+            button.toolTip = AppTooltips.text("NZBPort Downloader")
             button.setAccessibilityLabel("NZBPort Downloader")
         }
         let menu = NSMenu()
@@ -361,35 +404,61 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         menu.addItem(summary)
         menu.addItem(.separator())
         statusSummary = summary
-        for (title, icon, action) in [
-            (L("NZBPort Downloader öffnen"), "macwindow", #selector(openWindow)),
-            (L("NZB-Dateien öffnen …"), "doc.badge.plus", #selector(openFiles)),
-            (L("NZBlnk aus Zwischenablage"), "doc.on.clipboard", #selector(pasteLink)),
-            (L("Kategorien …"), "folder", #selector(openCategories)),
-            (L("Suchdienste"), "magnifyingglass", #selector(openIndexers)),
-            (L("Downloadverlauf"), "clock", #selector(openHistory))
+        for (title, icon, action, help) in [
+            (L("NZBPort Downloader öffnen"), "macwindow", #selector(openWindow),
+             L("Öffnet die Downloadübersicht.")),
+            (L("NZB-Dateien öffnen …"), "doc.badge.plus", #selector(openFiles),
+             L("Wählt NZB-Dateien für den Import.")),
+            (L("Aus Zwischenablage hinzufügen"), "doc.on.clipboard", #selector(pasteLink),
+             L("Importiert einen NZBlnk oder kopierte Usenet-Angaben.")),
+            (L("Kategorien …"), "folder", #selector(openCategories),
+             L("Verwaltet Kategorien, Zielordner und Titelregeln.")),
+            (L("Suchdienste"), "magnifyingglass", #selector(openIndexers),
+             L("Legt fest, welche Dienste in welcher Reihenfolge suchen.")),
+            (L("Downloadverlauf"), "clock", #selector(openHistory),
+             L("Öffnet den Verlauf der Downloads."))
         ] {
             let entry = NSMenuItem(title: title, action: action, keyEquivalent: "")
             entry.target = self
-            entry.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
+            entry.toolTip = AppTooltips.text(help)
+            entry.setAppMenuSymbol(icon)
             menu.addItem(entry)
         }
         menu.addItem(.separator())
         let settings = NSMenuItem(title: L("Einstellungen"), action: nil, keyEquivalent: "")
-        settings.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
-        settings.submenu = NSHostingMenu(rootView: DownloaderSettingsMenu(
+        settings.toolTip = AppTooltips.text(L("Öffnet die Einstellungen der App."))
+        settings.setAppMenuSymbol(WindowOptionsEntry.settings.symbol)
+        let settingsMenu = NSHostingMenu(rootView: DownloaderSettingsMenu(
             model: downloads, watcher: watcher, history: history,
             appearance: appearance, language: language, loginItem: loginItem
         ) { [weak self] in
             self?.openPanel($0)
         })
+        DownloaderSettingsMenu.applySymbols(to: settingsMenu)
+        settings.submenu = settingsMenu
         menu.addItem(settings)
         menu.addItem(aboutItem())
         menu.addItem(.separator())
-        menu.addItem(withTitle: L("NZBPort Downloader beenden"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: L("NZBPort Downloader beenden"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").toolTip = AppTooltips.text(L("Beendet NZBPort Downloader."))
         item.menu = menu
         statusItem = item
         menuNeedsUpdate(menu)
+    }
+
+    @objc private func toggleAppTooltips() {
+        UserDefaults.standard.set(!AppTooltips.isEnabled(), forKey: AppTooltips.preferenceKey)
+    }
+
+    @objc nonisolated private func scheduleTooltipMenuRefresh() {
+        Task { @MainActor [weak self] in self?.refreshTooltipMenus() }
+    }
+
+    private func refreshTooltipMenus() {
+        let enabled = AppTooltips.isEnabled()
+        guard enabled != showsAppTooltips else { return }
+        showsAppTooltips = enabled
+        buildMenu()
+        buildStatusMenu()
     }
 
     private func buildMenu() {
@@ -398,15 +467,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         menu.addItem(appItem)
         let appMenu = NSMenu()
         let settings = NSMenuItem(title: L("Einstellungen"), action: nil, keyEquivalent: "")
+        settings.toolTip = AppTooltips.text(L("Öffnet die Einstellungen der App."))
         let settingsMenu = NSMenu(title: settings.title)
-        loginItemMenu.addItems(to: settingsMenu)
+        settings.setAppMenuSymbol(WindowOptionsEntry.settings.symbol)
+        let switches = NSMenuItem(title: L("Schalter"), action: nil, keyEquivalent: "")
+        switches.toolTip = AppTooltips.text(L("Schaltet einzelne App-Funktionen ein oder aus."))
+        let switchMenu = NSMenu(title: switches.title)
+        loginItemMenu.addItems(to: switchMenu)
+        let tooltips = NSMenuItem(title: L("Tooltips anzeigen"), action: #selector(toggleAppTooltips), keyEquivalent: "")
+        tooltips.target = self
+        tooltips.state = AppTooltips.isEnabled() ? .on : .off
+        tooltips.toolTip = AppTooltips.text(L("Zeigt Kurzhinweise, wenn der Mauszeiger über einer Schaltfläche steht."))
+        switchMenu.addItem(tooltips)
+        switches.submenu = switchMenu
+        settingsMenu.addItem(switches)
         settingsMenu.addItem(languageMenu.makeItem())
         settingsMenu.addItem(appearanceMenu.makeItem())
+        DownloaderSettingsMenu.applySymbols(to: settingsMenu)
         settings.submenu = settingsMenu
         appMenu.addItem(settings)
         appMenu.addItem(aboutItem())
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: L("NZBPort Downloader beenden"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: L("NZBPort Downloader beenden"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").toolTip = AppTooltips.text(L("Beendet NZBPort Downloader."))
         appItem.submenu = appMenu
 
         let fileItem = NSMenuItem()
@@ -414,8 +496,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let fileMenu = NSMenu(title: L("Ablage"))
         let open = NSMenuItem(title: L("NZB-Dateien öffnen …"), action: #selector(openFiles), keyEquivalent: "o")
         open.target = self
+        open.toolTip = AppTooltips.text(L("Wählt NZB-Dateien für den Import."))
         fileMenu.addItem(open)
         fileMenu.addItem(withTitle: L("Fenster schließen"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+            .toolTip = AppTooltips.text(L("Schließt das aktive Fenster."))
         fileItem.submenu = fileMenu
         NSApplication.shared.mainMenu = menu
     }

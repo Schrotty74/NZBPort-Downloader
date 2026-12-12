@@ -4,13 +4,43 @@ public struct DownloadExtensionFilter: Codable, Equatable, Sendable {
     public enum Mode: String, Codable, CaseIterable, Sendable { case off, blockList, allowList }
 
     public var mode: Mode
-    public var extensions: [String]
+    public var blockedExtensions: [String]
+    public var allowedExtensions: [String]
     public var unwanted: [String]?
 
     public init(mode: Mode = .off, extensions: [String] = [], unwanted: [String] = []) {
+        self.init(mode: mode, blockedExtensions: mode == .allowList ? [] : extensions,
+                  allowedExtensions: mode == .allowList ? extensions : [], unwanted: unwanted)
+    }
+
+    public init(mode: Mode, blockedExtensions: [String], allowedExtensions: [String], unwanted: [String] = []) {
         self.mode = mode
-        self.extensions = extensions
+        self.blockedExtensions = blockedExtensions
+        self.allowedExtensions = allowedExtensions
         self.unwanted = unwanted.isEmpty ? nil : unwanted
+    }
+
+    private enum CodingKeys: String, CodingKey { case mode, extensions, blockedExtensions, allowedExtensions, unwanted }
+
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let mode = try values.decode(Mode.self, forKey: .mode)
+        let legacy = try values.decodeIfPresent([String].self, forKey: .extensions) ?? []
+        self.init(mode: mode,
+                  blockedExtensions: try values.decodeIfPresent([String].self, forKey: .blockedExtensions)
+                      ?? (mode == .allowList ? [] : legacy),
+                  allowedExtensions: try values.decodeIfPresent([String].self, forKey: .allowedExtensions)
+                      ?? (mode == .allowList ? legacy : []),
+                  unwanted: try values.decodeIfPresent([String].self, forKey: .unwanted) ?? [])
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(mode, forKey: .mode)
+        try values.encode(blockedExtensions, forKey: .blockedExtensions)
+        try values.encode(allowedExtensions, forKey: .allowedExtensions)
+        try values.encode(mode == .allowList ? allowedExtensions : blockedExtensions, forKey: .extensions)
+        try values.encodeIfPresent(unwanted, forKey: .unwanted)
     }
 
     public static func parse(_ text: String) -> [String] {
@@ -39,8 +69,12 @@ public struct DownloadExtensionFilter: Codable, Equatable, Sendable {
 
     public var isValid: Bool {
         let patterns = unwanted ?? []
-        return extensions.count <= 128 && extensions == Self.parse(extensions.joined(separator: ","))
-            && (mode == .off || !extensions.isEmpty)
+        let listsAreValid = [blockedExtensions, allowedExtensions].allSatisfy {
+            $0.count <= 128 && $0 == Self.parse($0.joined(separator: ","))
+        }
+        return listsAreValid
+            && (mode != .blockList || !blockedExtensions.isEmpty)
+            && (mode != .allowList || !allowedExtensions.isEmpty)
             && patterns.count <= 128 && patterns == Self.parseUnwanted(patterns.joined(separator: ","))
     }
 
@@ -48,8 +82,8 @@ public struct DownloadExtensionFilter: Codable, Equatable, Sendable {
 
     fileprivate func keeps(_ file: URL, relativePath: String) -> Bool {
         let ext = file.pathExtension.lowercased()
-        let listed = extensions.contains(ext)
-        if (mode == .blockList && listed) || (mode == .allowList && !listed) { return false }
+        if (mode == .blockList && blockedExtensions.contains(ext))
+            || (mode == .allowList && !allowedExtensions.contains(ext)) { return false }
         let name = file.lastPathComponent.lowercased()
         let path = relativePath.lowercased()
         return !(unwanted ?? []).contains { pattern in
@@ -119,7 +153,40 @@ enum DirectArchiveExtraction {
             }
             if let existing = matches.first { return existing }
         }
+        if (job.mediaKind ?? job.category) == CategoryRecognition.Kind.series.rawValue,
+           let existing = try matchingExpandedSeriesFolder(for: title, among: directories) {
+            return existing
+        }
         return category.appendingPathComponent(title, isDirectory: true)
+    }
+
+    /// Reuse a folder when equivalent episode titles include or omit an extra
+    /// leading credit/name. Require an exact suffix, the same year, at least two
+    /// title words, and at least two extra leading words to avoid short/common
+    /// suffixes collapsing unrelated series into one folder.
+    private static func matchingExpandedSeriesFolder(for title: String, among directories: [URL]) throws -> URL? {
+        let titleWords = folderKey(title).split(separator: " ")
+        guard titleWords.count >= 3,
+              let year = titleWords.last,
+              year.count == 4,
+              year.allSatisfy(\.isNumber),
+              Int(year).map({ (1900...Calendar(identifier: .gregorian).component(.year, from: .now) + 1).contains($0) }) == true
+        else { return nil }
+
+        let matches = try directories.filter { url in
+            let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard values.isDirectory == true, values.isSymbolicLink != true else { return false }
+            let folderWords = folderKey(url.lastPathComponent).split(separator: " ")
+            guard folderWords.count >= 3, folderWords.last == year else { return false }
+            let shorter = titleWords.count < folderWords.count ? titleWords : folderWords
+            let longer = titleWords.count < folderWords.count ? folderWords : titleWords
+            guard longer.count - shorter.count >= 2 else { return false }
+            return longer.suffix(shorter.count).elementsEqual(shorter)
+        }
+        guard matches.count <= 1 else {
+            throw RelayError.message("Several existing folders match this title.")
+        }
+        return matches.first
     }
 
     private static func seriesTitleWithoutReleaseYear(_ title: String) -> String? {

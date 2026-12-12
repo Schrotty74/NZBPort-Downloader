@@ -19,16 +19,19 @@ struct DirectCategoriesView: View {
                 get: { model.settings.automaticallyCategorizes },
                 set: { model.setAutomaticCategories($0) }
             ))
+            .appTooltip(L("Kategorie aus dem Titel erkennen und Download starten"))
             Toggle(L("NFO-Dateien am Ziel ablegen"), isOn: Binding(
                 get: { model.settings.keepsNFOFiles },
                 set: { model.setKeepsNFOFiles($0) }
             ))
+            .appTooltip(L("NFO-Dateien am Ziel ablegen"))
             Picker(L("Kategorien"), selection: $editingRules) {
                 Text(L("Ordner und Favoriten")).tag(false)
                 Text(L("Titelregeln")).tag(true)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .appTooltip(L("Kategorien"))
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if editingRules { rules } else { categories }
@@ -42,6 +45,7 @@ struct DirectCategoriesView: View {
                     confirmsDefault = true
                 }
                 .disabled(model.handlerRegistered)
+                .appTooltip(model.handlerRegistered ? L("Als Link-App eingerichtet") : L("Als App für NZBlnk-Links verwenden …"))
                 Spacer()
             }
             if let registrationMessage { Text(registrationMessage).font(.callout) }
@@ -61,19 +65,24 @@ struct DirectCategoriesView: View {
                     } catch { registrationMessage = error.localizedDescription }
                 }
             }
+            .appTooltip(L("NZBPort Downloader verwenden"))
         }
         .alert(L("Kategorie umbenennen"), isPresented: Binding(
             get: { categoryToRename != nil }, set: { if !$0 { categoryToRename = nil } }
         ), presenting: categoryToRename) { category in
             TextField(L("Kategoriename"), text: $renamedCategory)
             Button(L("Speichern")) { model.renameCategory(category, to: renamedCategory) }
+                .appTooltip(L("Speichern"))
             Button(L("Abbrechen"), role: .cancel) {}
+                .appTooltip(L("Abbrechen"))
         }
         .alert(L("Kategorie entfernen?"), isPresented: Binding(
             get: { categoryToRemove != nil }, set: { if !$0 { categoryToRemove = nil } }
         ), presenting: categoryToRemove) { category in
             Button(L("Entfernen"), role: .destructive) { model.removeCategory(category) }
+                .appTooltip(L("Kategorie entfernen"))
             Button(L("Abbrechen"), role: .cancel) {}
+                .appTooltip(L("Abbrechen"))
         } message: { category in Text(category.title) }
     }
 
@@ -85,6 +94,7 @@ struct DirectCategoriesView: View {
                     if model.addCategory(newCategory) { newCategory = "" }
                 }
                 .disabled(newCategory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .appTooltip(L("Hinzufügen"))
             }
             let order = model.settings.visibleCategories + model.settings.categories.filter {
                 model.settings.hiddenCategories.contains($0.id)
@@ -105,30 +115,40 @@ struct DirectCategoriesView: View {
                                 .truncationMode(.middle)
                         }
                     }
+                    .appTooltip(L("Kategorie aktivieren oder deaktivieren"))
                     Spacer(minLength: 8)
                     HStack {
                         Button(L("Ordner wählen …")) { model.chooseCategoryFolder(category) }
+                            .appTooltip(L("Ordner wählen …"))
                         Button(L("Favorit"), systemImage: favorite ? "star.fill" : "star") { model.toggleFavorite(id) }
                             .labelStyle(.iconOnly)
+                            .appTooltip(L("Favorit"))
                         Menu {
                             Button(L("Kategorie umbenennen"), systemImage: "pencil") {
                                 renamedCategory = category.title
                                 categoryToRename = category
                             }
+                            .appTooltip(L("Kategorie umbenennen"))
                             if favorite {
                                 Button(L("Nach oben"), systemImage: "arrow.up") { model.moveFavorite(id, by: -1) }
                                     .disabled(model.settings.categoryFavorites.first == id)
+                                    .appTooltip(L("Nach oben"))
                                 Button(L("Nach unten"), systemImage: "arrow.down") { model.moveFavorite(id, by: 1) }
                                     .disabled(model.settings.categoryFavorites.last == id)
+                                    .appTooltip(L("Nach unten"))
                             }
-                            Button(L("Kategorie entfernen"), systemImage: "minus.circle", role: .destructive) {
+                            relayDestructiveButton {
                                 categoryToRemove = category
+                            } label: {
+                                Label(L("Kategorie entfernen"), systemImage: "minus.circle")
                             }
+                            .appTooltip(L("Kategorie entfernen"))
                         } label: {
                             Label(L("Kategorie bearbeiten"), systemImage: "ellipsis")
                                 .labelStyle(.iconOnly)
                         }
                         .menuIndicator(.hidden)
+                        .appTooltip(L("Kategorie bearbeiten"))
                     }
                     .fixedSize(horizontal: true, vertical: false)
                 }
@@ -146,6 +166,7 @@ struct DirectCategoriesView: View {
                     Text(L("Kategorie auswählen")).tag("")
                     ForEach(model.settings.categories) { category in Text(category.title).tag(category.id) }
                 }
+                .appTooltip(kind.title)
             }
             Divider()
             Text(L("Die erste passende Titelregel gilt.")).font(.caption).foregroundStyle(.secondary)
@@ -163,21 +184,28 @@ struct DirectCategoriesView: View {
                         ForEach(model.settings.categories) { category in Text(category.title).tag(category.id) }
                     }
                     .labelsHidden()
+                    .appTooltip(L("Kategorie"))
                     Button(L("Nach oben"), systemImage: "arrow.up") { moveRule(rule.id, by: -1) }
                         .labelStyle(.iconOnly)
                         .disabled(model.settings.categoryRules.first?.id == rule.id)
+                        .appTooltip(L("Nach oben"))
                     Button(L("Nach unten"), systemImage: "arrow.down") { moveRule(rule.id, by: 1) }
                         .labelStyle(.iconOnly)
                         .disabled(model.settings.categoryRules.last?.id == rule.id)
-                    Button(L("Titelregel entfernen"), systemImage: "minus.circle") {
+                        .appTooltip(L("Nach unten"))
+                    relayDestructiveButton {
                         model.setCategoryRules(model.settings.categoryRules.filter { $0.id != rule.id })
+                    } label: {
+                        Label(L("Titelregel entfernen"), systemImage: "minus.circle")
+                            .labelStyle(.iconOnly)
                     }
-                    .labelStyle(.iconOnly)
+                    .appTooltip(L("Titelregel entfernen"))
                 }
             }
             Button(L("Titelregel hinzufügen"), systemImage: "plus") {
                 model.setCategoryRules(model.settings.categoryRules + [.init()])
             }
+            .appTooltip(L("Titelregel hinzufügen"))
         }
     }
 

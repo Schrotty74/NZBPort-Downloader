@@ -17,6 +17,7 @@ final class AppearanceMenu: NSObject, NSMenuDelegate {
             let entry = NSMenuItem(title: appearance.title, action: #selector(selectAppearance(_:)), keyEquivalent: "")
             entry.target = self
             entry.representedObject = appearance.rawValue
+            entry.toolTip = AppTooltips.text(L("Wählt dieses Farbschema."))
             menu.addItem(entry)
         }
         menu.addItem(.separator())
@@ -25,6 +26,7 @@ final class AppearanceMenu: NSObject, NSMenuDelegate {
             let entry = NSMenuItem(title: theme.title, action: #selector(selectTheme(_:)), keyEquivalent: "")
             entry.target = self
             entry.representedObject = theme.rawValue
+            entry.toolTip = AppTooltips.text(L("Wählt dieses Farbthema."))
             menu.addItem(entry)
         }
         menu.addItem(.separator())
@@ -33,8 +35,10 @@ final class AppearanceMenu: NSObject, NSMenuDelegate {
             let entry = NSMenuItem(title: background.title, action: #selector(selectBackground(_:)), keyEquivalent: "")
             entry.target = self
             entry.representedObject = background.rawValue
+            entry.toolTip = AppTooltips.text(L("Wählt diesen Fensterhintergrund."))
             menu.addItem(entry)
         }
+        item.toolTip = AppTooltips.text(L("Ändert Farben und Hintergrund der App."))
         item.submenu = menu
         return item
     }

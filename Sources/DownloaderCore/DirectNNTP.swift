@@ -32,7 +32,14 @@ public struct NNTPServer: Sendable {
 
 public protocol NNTPArticleSource: Sendable {
     func body(messageID: String) async throws -> [Data]
+    func checkArticle(messageID: String) async throws
     func close() async
+}
+
+extension NNTPArticleSource {
+    public func checkArticle(messageID: String) async throws {
+        throw DirectNNTPError.serverRejected(500)
+    }
 }
 
 /// One actor serializes commands over a single implicit-TLS NNTP connection.
@@ -43,6 +50,7 @@ public actor DirectNNTP: NNTPArticleSource {
     private var input = Data()
     private var connected = false
     private var requesting = false
+    private var usesHeadForAvailability = false
     private var closed = false
 
     public init(server: NNTPServer) { self.server = server }
@@ -52,13 +60,7 @@ public actor DirectNNTP: NNTPArticleSource {
         guard !requesting else { throw DirectNNTPError.connectionBusy }
         requesting = true
         defer { requesting = false }
-        let identifier = messageID.trimmingCharacters(in: .whitespacesAndNewlines)
-        let bareID = identifier.hasPrefix("<") && identifier.hasSuffix(">")
-            ? String(identifier.dropFirst().dropLast()) : identifier
-        guard (1...497).contains(bareID.utf8.count),
-              bareID.utf8.allSatisfy({ (33...126).contains($0) && $0 != 60 && $0 != 62 }) else {
-            throw DirectNNTPError.invalidMessageID
-        }
+        let bareID = try Self.bareMessageID(messageID)
         try await ensureConnected()
         try await writeLine("BODY <\(bareID)>")
         let status = try await readResponse()
@@ -80,6 +82,48 @@ public actor DirectNNTP: NNTPArticleSource {
             lines.append(line)
         }
         return lines
+    }
+
+    public func checkArticle(messageID: String) async throws {
+        try Task.checkCancellation()
+        guard !requesting else { throw DirectNNTPError.connectionBusy }
+        requesting = true
+        defer { requesting = false }
+        let bareID = try Self.bareMessageID(messageID)
+        try await ensureConnected()
+        if !usesHeadForAvailability {
+            try await writeLine("STAT <\(bareID)>")
+            let status = try await readResponse()
+            if status == 223 { return }
+            guard status == 500 || status == 501 else { throw DirectNNTPError.serverRejected(status) }
+            usesHeadForAvailability = true
+        }
+
+        try await writeLine("HEAD <\(bareID)>")
+        let status = try await readResponse()
+        guard status == 221 else { throw DirectNNTPError.serverRejected(status) }
+        var bytes = 0
+        while true {
+            try Task.checkCancellation()
+            let line = try await readLine()
+            if line == Data(".".utf8) { return }
+            bytes += line.count + 2
+            guard bytes <= Self.maximumLineBytes else {
+                await close()
+                throw DirectNNTPError.articleTooLarge
+            }
+        }
+    }
+
+    private static func bareMessageID(_ messageID: String) throws -> String {
+        let identifier = messageID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bareID = identifier.hasPrefix("<") && identifier.hasSuffix(">")
+            ? String(identifier.dropFirst().dropLast()) : identifier
+        guard (1...497).contains(bareID.utf8.count),
+              bareID.utf8.allSatisfy({ (33...126).contains($0) && $0 != 60 && $0 != 62 }) else {
+            throw DirectNNTPError.invalidMessageID
+        }
+        return bareID
     }
 
     public func close() async {

@@ -12,14 +12,18 @@ public actor NZBResolver {
         case file(NZBFile)
     }
 
+    public typealias DirectSearch = @Sendable (NZBLink) async throws -> NZBFile
+
     private enum Provider: Sendable {
         case url(any NZBSearchProvider)
         case easynews(EasynewsClient)
+        case directSearch(DirectSearch)
 
         var name: String {
             switch self {
             case .url(let provider): provider.name
             case .easynews: IndexerPreferences.Indexer.easynews.rawValue
+            case .directSearch: IndexerPreferences.Indexer.directSearch.rawValue
             }
         }
 
@@ -32,6 +36,7 @@ public actor NZBResolver {
             switch self {
             case .url(let provider): .url(try await provider.resolve(link))
             case .easynews(let client): .file(try await client.fetch(link))
+            case .directSearch(let search): .file(try await search(link))
             }
         }
     }
@@ -41,7 +46,8 @@ public actor NZBResolver {
     private let transport: any HTTPTransport
 
     public init(transport: any HTTPTransport = SessionTransport(), newznabClients: [NewznabClient] = [],
-                preferences: IndexerPreferences? = nil, easynews: EasynewsClient? = nil) {
+                preferences: IndexerPreferences? = nil, easynews: EasynewsClient? = nil,
+                directSearch: DirectSearch? = nil) {
         let urlProviders: [any NZBSearchProvider] = [
             NZBIndexClient(transport: transport),
             WebNZBSearch(provider: .king, transport: transport),
@@ -49,6 +55,7 @@ public actor NZBResolver {
         ] + newznabClients
         var available = urlProviders.map(Provider.url)
         if let easynews { available.append(.easynews(easynews)) }
+        if let directSearch { available.append(.directSearch(directSearch)) }
         let selected: [Provider]
         if let preferences {
             selected = preferences.order.filter { !preferences.disabled.contains($0) }.compactMap { indexer in
@@ -81,10 +88,15 @@ public actor NZBResolver {
     }
 
     /// Continues searching if a provider's NZB cannot be used for a direct download.
-    public func fileForDirectDownload(_ link: NZBLink) async throws -> NZBFile {
-        try await find(link, onAttempt: nil) { result in
-            let file = try await exportFile(loadProviderFile(result), for: link)
+    public func fileForDirectDownload(
+        _ link: NZBLink, excluding provider: String? = nil,
+        accepting: (@Sendable (NZBFile) async throws -> Void)? = nil
+    ) async throws -> NZBFile {
+        try await find(link, onAttempt: nil, excluding: provider) { result, provider in
+            var file = try await exportFile(loadProviderFile(result), for: link)
             _ = try DirectNZB(data: file.data)
+            file.searchProvider = provider
+            try await accepting?(file)
             return file
         }
     }
@@ -128,7 +140,7 @@ public actor NZBResolver {
     }
 
     public func resolve(_ link: NZBLink, onAttempt: (@Sendable (String) async -> Void)? = nil) async throws -> Result {
-        let result = try await find(link, onAttempt: onAttempt) { $0 }
+        let result = try await find(link, onAttempt: onAttempt) { result, _ in result }
         return try await loadProviderFile(result)
     }
 
@@ -139,8 +151,10 @@ public actor NZBResolver {
 
     private func find<Value: Sendable>(
         _ link: NZBLink, onAttempt: (@Sendable (String) async -> Void)?,
-        accepting: (Result) async throws -> Value
+        excluding excludedProvider: String? = nil,
+        accepting: (Result, String) async throws -> Value
     ) async throws -> Value {
+        let providers = self.providers.filter { $0.name != excludedProvider }
         guard !providers.isEmpty else { throw RelayError.message("No search services are enabled and configured.") }
         var failures: [String] = []
         for provider in providers {
@@ -149,12 +163,15 @@ public actor NZBResolver {
             do {
                 let result = try await provider.resolve(link)
                 try Task.checkCancellation()
-                let value = try await accepting(result)
+                let value = try await accepting(result, provider.name)
                 try Task.checkCancellation()
                 return value
             } catch is CancellationError { throw CancellationError() }
             catch let error as URLError where error.code == .cancelled { throw CancellationError() }
-            catch { failures.append(provider.name + ": " + error.localizedDescription) }
+            catch {
+                if providers.count == 1, case .directSearch = provider { throw error }
+                failures.append(provider.name + ": " + error.localizedDescription)
+            }
         }
         throw RelayError.message("No NZB was found by any search service.\n\(failures.joined(separator: "\n"))")
     }

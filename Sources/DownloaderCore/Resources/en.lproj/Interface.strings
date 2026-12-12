@@ -428,3 +428,176 @@
 "Kategorie umbenennen" = "Rename Category";
 "Kategorie bearbeiten" = "Edit Category";
 "Kategoriename" = "Category Name";
+"Nur Konfiguration zurücksetzen …" = "Reset Configuration Only…";
+"Nur Konfiguration zurücksetzen?" = "Reset Configuration Only?";
+"App vollständig zurücksetzen …" = "Reset App Completely…";
+"App vollständig zurücksetzen?" = "Reset App Completely?";
+"Ja, vollständig zurücksetzen" = "Yes, Reset App Completely";
+"Alle App-Einstellungen, gespeicherten Zugangsdaten, die Warteschlange, der Verlauf und der Cache werden gelöscht. Fertige Downloads bleiben erhalten. Exportiere vorher bei Bedarf eine Einstellungssicherung. Die Sicherung enthält die Konfiguration. Warteschlange, Verlauf und Cache lassen sich daraus nicht wiederherstellen." = "All app settings, saved credentials, the queue, download history, and cache will be deleted. Completed downloads will be kept. Export a settings backup first if you need one. It saves your configuration. Queue entries, history, and cache are outside the backup.";
+"Status" = "Status";
+"Lädt (%lld)" = "Downloading (%lld)";
+"Aktive Verbindungen: %lld" = "Active connections: %lld";
+"Aktive Dateien: %lld · Aktive Verbindungen: %lld" = "Active files: %lld · Active connections: %lld";
+"Fortschritt" = "Progress";
+"Gesperrte Endungen" = "Blocked extensions";
+"Erlaubte Endungen" = "Allowed extensions";
+"Diese Ausschlüsse gelten im Standardmodus unabhängig vom Filter oben. Trenne Endungen, Dateinamen und Muster mit Kommas." = "These exclusions apply in Standard mode regardless of the filter above. Separate extensions, filenames and patterns with commas.";
+"Aus Zwischenablage hinzufügen" = "Add from Clipboard";
+"Umbenennen …" = "Rename…";
+"Auftrag umbenennen" = "Rename Job";
+"In der Zwischenablage liegt kein Text." = "There is no text on the clipboard.";
+"Gib einen gültigen Auftragsnamen ein." = "Enter a valid job name.";
+"Füge einen NZBlnk oder Usenet-Angaben mit Header und Gruppe ein." = "Paste an NZBlnk or Usenet post details with a header and group.";
+"Auftrag pausiert hinzugefügt." = "Job added in paused state.";
+"Dieser Download wurde vor Kurzem hinzugefügt." = "This download was added recently.";
+
+"Direktsuche am Usenet-Server" = "Direct search on the Usenet server";
+
+"Die Direktsuche braucht eine Gruppe und einen Header. Ein Upload-Datum ist optional." = "Direct search requires a newsgroup and a header. An upload date is optional.";
+
+"PAR2-Dateien immer laden" = "Always download PAR2 files";
+
+"Andere Suchdienste werden nach einer vollständigen NZB durchsucht …" = "Looking for a complete NZB through other search services…";
+
+"Vor dem Download prüfen" = "Check before download";
+
+"Artikelverfügbarkeit wird geprüft …" = "Checking article availability…";
+
+"Importiert einen NZBlnk oder kopierte Usenet-Angaben." = "Imports an NZBlnk or copied Usenet post details.";
+
+"Verwaltet Kategorien, Zielordner und Titelregeln." = "Manages categories, destination folders, and title rules.";
+
+"Legt fest, welche Dienste in welcher Reihenfolge suchen." = "Sets which search services to use and in what order.";
+
+"Öffnet den Verlauf der Downloads." = "Opens the download history.";
+
+"Zeigt Versionsinformationen und Updates." = "Shows version information and updates.";
+
+"Fügt den bereits importierten Auftrag erneut hinzu." = "Adds the previously imported job again.";
+
+"Schließt die Nachfrage und verwirft den doppelten Import." = "Dismisses the prompt and discards the duplicate import.";
+
+"Bricht die laufende Direktsuche ab." = "Cancels the current direct search.";
+
+"Speichert die NZB-Datei an einem gewählten Ort." = "Saves the NZB file to a location you choose.";
+
+"Kehrt zur Downloadübersicht zurück." = "Returns to the download overview.";
+
+"Fügt den Auftrag mit dem Standard-Zielordner hinzu." = "Adds the job using the default destination folder.";
+
+"Verwirft den aktuellen Import." = "Discards the current import.";
+
+"Öffnet die macOS-Einstellungen für Anmeldeobjekte." = "Opens macOS Login Items settings.";
+
+"Beendet den automatischen Import aus diesem Ordner." = "Stops automatic imports from this folder.";
+
+"Wählt den Ordner für den automatischen NZB-Import." = "Chooses the folder for automatic NZB imports.";
+
+"Öffnet die Einstellungen für Entpacken, PAR2 und Vorabprüfung." = "Opens settings for extraction, PAR2, and availability checks.";
+
+"Legt fest, welche Dateiendungen am Ziel abgelegt werden." = "Sets which file extensions are kept in the destination.";
+
+"Bearbeitet die Sortiervorlagen für Filme und Serien." = "Edits the sorting templates for movies and series.";
+
+"Öffnet die Einstellungen für die Weboberfläche im Heimnetz." = "Opens settings for the web interface on your local network.";
+
+"Öffnet die Optionen für Einrichtung und Zurücksetzen." = "Opens setup and reset options.";
+
+"Öffnet Import und Export der Einstellungen." = "Opens settings import and export.";
+
+"Öffnet den Einrichtungsassistenten erneut." = "Reopens the setup assistant.";
+
+"Speichert die Sortiervorlagen." = "Saves the sorting templates.";
+
+"Wendet die Vorlage auf die ausgewählten Kategorien an." = "Applies the template to the selected categories.";
+
+"Entfernt diesen wartenden Import." = "Removes this pending import.";
+
+"Legt die Reihenfolge dieses Auftrags in der Warteschlange fest." = "Sets this job’s priority in the queue.";
+
+"Fügt den Auftrag in dieser Kategorie hinzu." = "Adds the job to this category.";
+
+"Neue Aufträge warten auf einen manuellen Start." = "New jobs wait for you to start them.";
+
+"Benachrichtigt bei abgeschlossenen und fehlgeschlagenen Downloads." = "Notifies you when a download completes or fails.";
+
+"Startet NZBPort Downloader bei der Anmeldung." = "Opens NZBPort Downloader when you log in.";
+
+"Legt erfolgreich importierte NZB-Dateien in den Papierkorb." = "Moves successfully imported NZB files to the Trash.";
+
+"Ändert die Sprache der App." = "Changes the app language.";
+
+"Wählt helles, dunkles oder systemabhängiges Aussehen." = "Selects light, dark, or system appearance.";
+
+"Ändert das Farbthema der App." = "Changes the app’s color theme.";
+
+"Wählt den Fensterhintergrund." = "Selects the window background.";
+
+"Wählt, wie Dateiendungen gefiltert werden." = "Selects how file extensions are filtered.";
+
+"Speichert die Regeln für Dateiendungen und Ausschlüsse." = "Saves file extension and exclusion rules.";
+
+"Lädt Wiederherstellungsdateien auch bei vollständigen Downloads." = "Downloads recovery files even for complete jobs.";
+
+"Fragt vor dem Laden ab, welche Artikel auf den Servern verfügbar sind." = "Checks which articles are available on the servers before downloading.";
+
+"Verwendet dieses Werkzeug zum Entpacken." = "Uses this tool to extract archives.";
+
+"Entpackt geeignete RAR-Dateien bereits während des Downloads." = "Starts extracting supported RAR archives during the download.";
+
+"Wendet diese Vorlage auf die Kategorie an." = "Uses this template for the category.";
+
+"Öffnet die Einstellungen der App." = "Opens the app settings.";
+
+"Verwaltet den Ordner für den automatischen NZB-Import." = "Manages the folder used for automatic NZB imports.";
+
+"Ändert Farben und Hintergrund der App." = "Changes the app’s colors and background.";
+
+"Öffnet die Downloadübersicht." = "Opens the download overview.";
+
+"Wählt NZB-Dateien für den Import." = "Chooses NZB files to import.";
+
+"Beendet NZBPort Downloader." = "Quits NZBPort Downloader.";
+
+"Schließt das aktive Fenster." = "Closes the active window.";
+
+"Verwendet diese Sprache für die App." = "Uses this language in the app.";
+
+"Wählt dieses Farbschema." = "Selects this appearance mode.";
+
+"Wählt dieses Farbthema." = "Selects this color theme.";
+
+"Wählt diesen Fensterhintergrund." = "Selects this window background.";
+
+"Tooltips anzeigen" = "Show tooltips";
+
+"Zeigt Kurzhinweise, wenn der Mauszeiger über einer Schaltfläche steht." = "Shows a short explanation when you hover over a button.";
+
+"Server aktivieren oder deaktivieren" = "Enable or disable server";
+
+"Kategorie aktivieren oder deaktivieren" = "Enable or disable category";
+
+"Anzahl gleichzeitiger Serververbindungen" = "Number of simultaneous server connections";
+
+"Projekt auf GitHub" = "Project on GitHub";
+
+"Portfolio / Homepage" = "Portfolio / Homepage";
+
+"Vorabversionen einbeziehen" = "Include prereleases";
+
+"Version %@ auf GitHub öffnen" = "Open version %@ on GitHub";
+
+"Blendet die eingerichteten Usenet-Server ein oder aus." = "Shows or hides the configured Usenet servers.";
+
+"Mögliches Duplikat" = "Possible Duplicate";
+
+"Derselbe Film oder dieselbe Folge ist bereits als „%@“ vorhanden." = "The same movie or episode is already present as “%@”.";
+
+"Korrigierte Releases zulassen" = "Allow corrected releases";
+
+"Lässt die erste mit PROPER, REAL oder REPACK gekennzeichnete Korrektur ohne Variantenwarnung zu." = "Allows the first release marked PROPER, REAL, or REPACK without a duplicate variant warning.";
+"Nur überprüfte Aufträge nachbearbeiten" = "Post-process only verified jobs";
+"Prüft nach dem Download mit PAR2, sofern vorhanden. Entpackt erst nach erfolgreicher Prüfung oder Reparatur." = "Checks downloaded files with PAR2 when available. Unpacks only after verification or repair succeeds.";
+
+"Schalter" = "Toggles";
+"Schaltet einzelne App-Funktionen ein oder aus." = "Turns individual app features on or off.";

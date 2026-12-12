@@ -119,7 +119,7 @@ workflow = {
     "WFWorkflowClientVersion": "5037.0.17",
     "WFWorkflowMinimumClientVersion": 900,
     "WFWorkflowMinimumClientVersionString": "900",
-    "WFWorkflowIcon": {"WFWorkflowIconStartColor": 463140863, "WFWorkflowIconGlyphNumber": 59511},
+    "WFWorkflowIcon": {"WFWorkflowIconStartColor": 431817727, "WFWorkflowIconGlyphNumber": 59693},
     "WFWorkflowTypes": ["ActionExtension"],
     "WFQuickActionSurfaces": [],
     "WFWorkflowInputContentItemClasses": ["WFURLContentItem", "WFStringContentItem", "WFFileContentItem", "WFGenericFileContentItem"],

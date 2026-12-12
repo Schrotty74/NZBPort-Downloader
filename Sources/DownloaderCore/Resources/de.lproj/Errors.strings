@@ -77,3 +77,22 @@
 "The available PAR2 files could not repair this download." = "Der Download konnte mit den verfügbaren PAR2-Dateien nicht repariert werden.";
 "The file extension filter excluded every file. The downloaded files were kept." = "Der Dateiendungsfilter hat alle Dateien ausgeschlossen. Die heruntergeladenen Dateien wurden behalten.";
 "The sorting template would give multiple files the same name." = "Die Sortiervorlage würde mehreren Dateien denselben Namen geben.";
+"Paste a Usenet post with a header and at least one group." = "Füge Usenet-Angaben mit Header und mindestens einer Gruppe ein.";
+
+"Direct search found no complete upload." = "Die Direktsuche hat keinen vollständigen Upload gefunden.";
+
+"Direct search found more than one matching upload." = "Die Direktsuche hat mehrere passende Uploads gefunden.";
+
+"The direct search did not finish within 90 seconds for a Usenet server." = "Die Direktsuche auf einem Usenet-Server wurde nach 90 Sekunden beendet.";
+"The direct search reached the limit of article numbers it can check." = "Die Direktsuche hat die Höchstzahl prüfbarer Artikelnummern erreicht.";
+
+"Direct search requires a valid newsgroup." = "Für die Direktsuche fehlt eine gültige Usenet-Gruppe.";
+
+"The upload date is invalid. Use DD.MM.YYYY or a 10-digit Unix timestamp." = "Das Upload-Datum ist ungültig. Verwende TT.MM.JJJJ oder einen zehnstelligen Unix-Zeitstempel.";
+
+"Direct search found no complete upload among the newest articles. An upload date can help find older uploads." = "Die Direktsuche hat unter den neuesten Artikeln keinen vollständigen Upload gefunden. Mit einem Upload-Datum kannst du nach älteren Uploads suchen.";
+
+"No complete alternative NZB could be obtained from the other search services." = "Auch über die anderen Suchdienste war keine vollständige NZB verfügbar.";
+
+"Direct search could not read article overviews from the Usenet server." = "Die Direktsuche konnte die Artikelübersichten vom Usenet-Server nicht abrufen.";
+"The direct search helper is missing from this build of NZBPort Downloader." = "Das Hilfsprogramm für die Direktsuche fehlt in diesem Build von NZBPort Downloader.";

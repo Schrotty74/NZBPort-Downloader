@@ -8,11 +8,22 @@ public struct DirectNZB: Sendable {
         public struct Segment: Sendable {
             public let number: Int
             public let messageID: String
+            let declaredBytes: Int64?
+
+            init(number: Int, messageID: String, declaredBytes: Int64? = nil) {
+                self.number = number
+                self.messageID = messageID
+                self.declaredBytes = declaredBytes
+            }
         }
 
         public let segments: [Segment]
         public let suggestedFilename: String?
         public let declaredBytes: Int64?
+        var isPAR2: Bool { suggestedFilename?.lowercased().hasSuffix(".par2") == true }
+        var isPAR2Volume: Bool {
+            suggestedFilename?.range(of: #"(?i)\.vol[0-9]+\+[0-9]+\.par2$"#, options: .regularExpression) != nil
+        }
 
         init(segments: [Segment], suggestedFilename: String?, declaredBytes: Int64? = nil) {
             self.segments = segments
@@ -31,6 +42,17 @@ public struct DirectNZB: Sendable {
     public let files: [File]
     let archivePassword: String?
     public var directUnpackVolumeCount: Int { DirectRARExtraction.plan(for: self).count }
+
+    var payloadFilenames: [String]? {
+        let payload = files.filter { !$0.isPAR2 }
+        let names = payload.compactMap { $0.suggestedFilename?.precomposedStringWithCanonicalMapping.lowercased() }
+        return !names.isEmpty && names.count == payload.count ? names.sorted() : nil
+    }
+
+    func hasSameArticles(as manifest: DirectNZB) -> Bool {
+        Set(files.flatMap { $0.segments.map(\.messageID) })
+            == Set(manifest.files.flatMap { $0.segments.map(\.messageID) })
+    }
 
     public init(data: Data) throws {
         guard data.count <= 16 * 1024 * 1024, let xml = Self.xmlText(data),
@@ -78,6 +100,7 @@ private final class DirectNZBReader: NSObject, XMLParserDelegate {
     private var declaredBytes: Int64 = 0
     private var hasValidDeclaredBytes = true
     private var segmentNumber: Int?
+    private var segmentBytes: Int64?
     private var segmentText = ""
     private var passwordText: String?
     private(set) var archivePassword: String?
@@ -127,6 +150,7 @@ private final class DirectNZBReader: NSObject, XMLParserDelegate {
             } else {
                 hasValidDeclaredBytes = false
             }
+            segmentBytes = attributeDict["bytes"].flatMap(Self.nonnegativeByteCount)
             segmentNumber = number
             segmentText = ""
         }
@@ -171,8 +195,9 @@ private final class DirectNZBReader: NSObject, XMLParserDelegate {
                 reject(parser)
                 return
             }
-            segments.append(.init(number: number, messageID: messageID))
+            segments.append(.init(number: number, messageID: messageID, declaredBytes: segmentBytes))
             segmentNumber = nil
+            segmentBytes = nil
         } else if path == ["nzb", "head", "meta"], let passwordText {
             archivePassword = passwordText.isEmpty ? nil : passwordText
             self.passwordText = nil

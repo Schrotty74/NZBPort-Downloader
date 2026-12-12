@@ -53,11 +53,13 @@ import Testing
 
     var legacy = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(UsenetSettings())) as? [String: Any])
     legacy.removeValue(forKey: "archiveExtractionMode")
+    legacy.removeValue(forKey: "onlyPostProcessesVerifiedJobs")
     legacy.removeValue(forKey: "extensionFilter")
     legacy.removeValue(forKey: "replacesFolderDots")
     let legacyData = try JSONSerialization.data(withJSONObject: legacy)
     let legacySettings = try JSONDecoder().decode(UsenetSettings.self, from: legacyData)
     #expect(legacySettings.archiveExtractionMode == .sevenZip)
+    #expect(legacySettings.onlyPostProcessesVerifiedJobs)
     #expect(legacySettings.extensionFilter == DownloadExtensionFilter())
     #expect(!legacySettings.replacesFolderDots)
     legacy["archiveExtractionMode"] = "unrarDirect"
@@ -65,8 +67,14 @@ import Testing
     #expect(try JSONDecoder().decode(UsenetSettings.self, from: legacyDirectData).archiveExtractionMode.usesDirectUnpack)
 
     let model = DirectDownloadsModel(defaults: defaults, directory: root)
-    let filter = DownloadExtensionFilter(mode: .blockList, extensions: ["sfv"], unwanted: ["images/*", "thumbs.db"])
+    var filter = DownloadExtensionFilter(mode: .blockList, blockedExtensions: ["sfv"],
+                                         allowedExtensions: ["mkv", "srt"], unwanted: ["images/*", "thumbs.db"])
     #expect(model.setExtensionFilter(filter))
+    filter.mode = .allowList
+    #expect(model.setExtensionFilter(filter))
+    #expect(DirectDownloadsModel(defaults: defaults, directory: root).settings.extensionFilter == filter)
+    model.setOnlyPostProcessesVerifiedJobs(false)
+    #expect(!DirectDownloadsModel(defaults: defaults, directory: root).settings.onlyPostProcessesVerifiedJobs)
     model.setReplacesFolderDots(true)
     var sorting = DownloadSorting()
     sorting.series.enabled = true
@@ -80,6 +88,7 @@ import Testing
                                               launchAtLogin: false, watchedFolderPath: nil)
         let restored = try DownloaderSettingsBackup.decode(backup.encoded()).usenet
         #expect(restored.archiveExtractionMode == mode)
+        #expect(!restored.onlyPostProcessesVerifiedJobs)
         #expect(restored.archiveExtractionMode.usesUnRAR == (mode == .unrar || mode == .unrarDirect))
         #expect(restored.archiveExtractionMode.usesDirectUnpack == (mode == .unrarDirect))
         #expect(restored.extensionFilter == filter)
@@ -478,6 +487,54 @@ import Testing
     #expect(saved.first?.destination == custom)
 }
 
+@MainActor @Test func fullResetClearsQueueHistoryAndCacheAndKeepsCompletedFiles() async throws {
+    let suite = "NZBPortDownloader.FullResetTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: root)
+    }
+    let storeRoot = root.appendingPathComponent("AppData")
+    let store = DirectDownloadStore(root: storeRoot)
+    let target = root.appendingPathComponent("Downloads")
+    var finished = DirectDownloadJob(title: "Completed", destination: target)
+    finished.downloadDestination = target
+    finished.usesDownloadWorkspace = true
+    finished.publishedOutput = finished.downloadOutput
+    finished.state = .finished
+    var pending = DirectDownloadJob(title: "Unfinished", destination: target)
+    pending.downloadDestination = target
+    pending.usesDownloadWorkspace = true
+    pending.state = .paused
+    let completed = finished.downloadOutput.appendingPathComponent("Keep.mkv")
+    let segments = finished.downloadOutput.deletingLastPathComponent().appendingPathComponent("Segmente")
+    let unfinished = pending.downloadOutput.appendingPathComponent("Temp.part")
+    let orphan = storeRoot.appendingPathComponent("SegmentCache/Orphan")
+    for file in [completed, segments.appendingPathComponent("Segment"), unfinished, orphan] {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data([1]).write(to: file)
+    }
+    try store.saveQueue([finished, pending])
+    let model = DirectDownloadsModel(defaults: defaults, directory: storeRoot)
+    let history = DownloadHistoryController(root: storeRoot, defaults: defaults)
+    history.recordTerminal(finished)
+    #expect(history.entries.count == 1)
+
+    #expect(await model.resetDownloadData())
+    try history.clearHistory()
+    #expect(model.jobs.isEmpty)
+    #expect(model.canUseQueue && !model.isResetting)
+    #expect(try store.loadQueue().isEmpty)
+    #expect(history.entries.isEmpty)
+    #expect(DownloadHistoryController(root: storeRoot, defaults: defaults).entries.isEmpty)
+    #expect(FileManager.default.fileExists(atPath: completed.path))
+    #expect(!FileManager.default.fileExists(atPath: segments.path))
+    #expect(!FileManager.default.fileExists(atPath: unfinished.path))
+    #expect(!FileManager.default.fileExists(atPath: orphan.path))
+    #expect(await model.resetDownloadData())
+}
+
 @MainActor @Test(arguments: [false, true])
 func onboardingOnlyStartsForNewInstallationsWithUnfinishedSetup(existingInstallation: Bool) throws {
     let name = "NZBPortDownloader.OnboardingTests.\(UUID().uuidString)"
@@ -562,4 +619,226 @@ func onboardingOnlyStartsForNewInstallationsWithUnfinishedSetup(existingInstalla
     let reopened = DirectDownloadsModel(defaults: defaults, directory: root)
     #expect(reopened.showsOnboarding && reopened.settings.servers.isEmpty)
     #expect(MobileDownloadsAccess(defaults: defaults).code.isEmpty)
+}
+
+@MainActor @Test func pastedPostIsQueuedPausedAndCanBeRenamedBeforePublishing() async throws {
+    let suite = "NZBPortDownloader.PastedPost.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer {
+        defaults.removePersistentDomain(forName: suite)
+        try? fm.removeItem(at: root)
+    }
+    var settings = UsenetSettings()
+    settings.destination = root.appendingPathComponent("Downloads")
+    settings.addsDownloadsPaused = false
+    defaults.set(try JSONEncoder().encode(settings), forKey: UsenetSettings.storageKey)
+    let store = DirectDownloadStore(root: root)
+    let data = Data(#"<nzb><file><segments><segment number="1">post@example.invalid</segment></segments></file></nzb>"#.utf8)
+    let model = DirectDownloadsModel(defaults: defaults, directory: root) { link in
+        #expect(link.groups == ["alt.binaries.first", "alt.binaries.second"])
+        #expect(link.header == "hidden+identifier")
+        #expect(link.password == "test+pass&word:2024")
+        return try NZBExport.file(data: data, title: link.title, password: link.password)
+    }
+    model.addClipboardText("""
+        **Group**: alt.binaries.first, alt.binaries.second
+        **Header**: hidden+identifier
+
+        **Passwort**: test+pass&word:2024
+        """)
+    await model.linkTask?.value
+    let job = try #require(model.jobs.first)
+    #expect(model.categorySelection == nil)
+    #expect(job.state == .paused && job.title == "hidden+identifier")
+    #expect(job.category == nil)
+
+    try fm.createDirectory(at: job.downloadOutput, withIntermediateDirectories: true)
+    let originalFile = job.downloadOutput.appendingPathComponent("hidden.mkv")
+    try Data("fixture".utf8).write(to: originalFile)
+    #expect(model.renameDownload(job.id, to: " Example Movie.2024.1080p "))
+    #expect(model.changeDestination(of: job.id, to: model.settings.visibleCategories.first { $0.id == "movies" }))
+    let renamed = try #require(DirectDownloadsModel(defaults: defaults, directory: root).jobs.first)
+    #expect(renamed.title == "Example Movie.2024.1080p")
+    #expect(renamed.downloadOutput == job.downloadOutput)
+    #expect(fm.fileExists(atPath: originalFile.path))
+
+    let output = try await DirectDownloadEngine(store: store).finish(renamed, using: root.appendingPathComponent("unused"))
+    guard case .files(let target) = output else { Issue.record("Expected finished files"); return }
+    #expect(target.lastPathComponent == "Example Movie")
+    #expect(fm.fileExists(atPath: target.appendingPathComponent("Example Movie.mkv").path))
+}
+
+@Test func postDetailsAcceptAnOptionalReleaseNameAndRejectMissingFields() throws {
+    let link = try NZBLink(postDetails: """
+        HIDE: OFF
+        Gruppe: alt.binaries.test
+        Betreff: example
+        Release: Example.S01E02.WEB+DL
+        """)
+    #expect(link.title == "Example.S01E02.WEB+DL")
+    #expect(link.password == nil)
+    #expect(throws: RelayError.self) { try NZBLink(postDetails: "Group: alt.binaries.test") }
+    #expect(throws: RelayError.self) { try NZBLink(postDetails: "Group: alt.binaries.test\nHeader: a\nHeader: b") }
+}
+
+
+@Test(arguments: [false, true])
+func postDetailsRecognizeASeparateFilenameField(_ explicitPassword: Bool) throws {
+    let passwordField = explicitPassword ? "Password\nexplicit-value" : ""
+    let link = try NZBLink(postDetails: """
+        Group(s)
+        a.b.fixture | a.b.test
+        Header
+        search-for-this
+        » Fill search form
+        \(passwordField)
+        Dateiname für SABnzbd und Newsleecher
+        Example / Longer Title.2024.1080p{{name-value}}.nzb
+        """)
+    #expect(link.groups == ["a.b.fixture", "a.b.test"])
+    #expect(link.header == "search-for-this")
+    #expect(link.title == "Example / Longer Title.2024.1080p")
+    #expect(link.password == (explicitPassword ? "explicit-value" : "name-value"))
+}
+
+@Test(arguments: [nil, false, true] as [Bool?])
+func directSearchMigratesBuild94SettingsAndPersistsItsPosition(_ legacyEnabled: Bool?) throws {
+    var legacy: [String: Any] = ["preferences": ["order": ["NZBKing", "NZBIndex"], "disabled": ["NZBIndex"]]]
+    legacy["directSearchEnabled"] = legacyEnabled
+    var indexers = try JSONDecoder().decode(DirectIndexerSettings.self,
+                                            from: JSONSerialization.data(withJSONObject: legacy))
+    #expect(Array(indexers.preferences.order.prefix(2)) == [.nzbKing, .nzbIndex])
+    #expect(indexers.preferences.order.last == .directSearch)
+    #expect(indexers.preferences.disabled.contains(.directSearch) == (legacyEnabled != true))
+    #expect(indexers.preferences.disabled.contains(.nzbIndex))
+    indexers.preferences.move(.directSearch, by: -1)
+    indexers.preferences.setEnabled(true, for: .directSearch)
+    indexers.configureForOnboarding([.nzbKing], keepingSavedCredentials: indexers)
+    #expect(!indexers.preferences.disabled.contains(.directSearch))
+    let saved = try JSONEncoder().encode(indexers)
+    #expect(try JSONDecoder().decode(DirectIndexerSettings.self, from: saved) == indexers)
+}
+
+@MainActor @Test func enabledDirectSearchExplainsMissingInputOrServer() async throws {
+    let suite = "NZBPortDownloader.DirectSearchTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: root)
+    }
+    let model = DirectDownloadsModel(defaults: defaults, directory: root)
+    var indexers = model.settings.indexers
+    for indexer in indexers.preferences.order {
+        indexers.preferences.setEnabled(indexer == .directSearch, for: indexer)
+    }
+    try #require(model.saveIndexers(indexers))
+
+    let invalidDate = try NZBLink(postDetails: "Group: a.b.fixture\nHeader: fixture\nDate: 31.11.2026")
+    let missingGroup = try NZBLink("nzblnk:?h=fixture&d=04.12.2026")
+    let needsServer = try NZBLink(postDetails: "Group: a.b.fixture\nHeader: fixture")
+    let cases: [(NZBLink, RelayError)] = [
+        (invalidDate, .message("The upload date is invalid. Use DD.MM.YYYY or a 10-digit Unix timestamp.")),
+        (missingGroup, .message("Direct search requires a valid newsgroup.")),
+        (needsServer, .message("Enable at least one Usenet server."))
+    ]
+    for (link, expected) in cases {
+        do {
+            try await model.importFromMobile(.link(link), categoryID: "default")
+            Issue.record("The request should have been rejected before attempting to connect.")
+        } catch {
+            #expect(error.localizedDescription == expected.localizedDescription)
+        }
+    }
+    #expect(model.jobs.isEmpty)
+}
+
+@MainActor @Test func tooltipsAndAvailabilityPreferencesSurviveBackupAndDefaultCorrectly() throws {
+    let suite = "NZBPortDownloader.InterfacePreferences.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    #expect(AppTooltips.isEnabled(in: defaults))
+    var settings = UsenetSettings()
+    #expect(!settings.checksAvailabilityBeforeDownload)
+    settings.checksAvailabilityBeforeDownload = true
+    defaults.set(false, forKey: AppTooltips.preferenceKey)
+    let backup = DownloaderSettingsBackup(settings: settings, defaults: defaults, launchAtLogin: false,
+                                          watchedFolderPath: nil)
+    let restored = try DownloaderSettingsBackup.decode(backup.encoded())
+    #expect(restored.usenet.checksAvailabilityBeforeDownload)
+    defaults.removeObject(forKey: AppTooltips.preferenceKey)
+    restored.writePreferences(to: defaults)
+    #expect(!AppTooltips.isEnabled(in: defaults))
+
+    var old = restored
+    old.showsTooltips = nil
+    try DownloaderSettingsBackup.decode(old.encoded()).writePreferences(to: defaults)
+    #expect(!AppTooltips.isEnabled(in: defaults))
+    DownloaderSettingsBackup.standard().writePreferences(to: defaults)
+    #expect(AppTooltips.isEnabled(in: defaults))
+}
+
+@MainActor @Test func mediaVariantsCompareWithRestoredQueueAndHistoryAndAllowTheFirstCorrection() async throws {
+    let name = "NZBPortDownloader.MediaDuplicates.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer {
+        defaults.removePersistentDomain(forName: name)
+        try? FileManager.default.removeItem(at: root)
+    }
+    let store = DirectDownloadStore(root: root)
+    let originalEpisode = "Fixture.Show.S02E02.German.1080p.WEB.H264"
+    var saved = DirectDownloadJob(title: originalEpisode, destination: root)
+    saved.state = .paused
+    try store.saveQueue([saved])
+
+    let originalMovie = "Fixture.Movie.2025.720p.WEB.H264"
+    let history = DownloadHistoryController(root: root, defaults: defaults)
+    var completed = DirectDownloadJob(title: originalMovie, destination: root)
+    completed.searchTitle = originalMovie
+    completed.rename(to: "My movie")
+    completed.state = .finished
+    history.recordTerminal(completed)
+    let reloadedHistory = DownloadHistoryController(root: root, defaults: defaults)
+    let model = DirectDownloadsModel(defaults: defaults, directory: root)
+    model.completedReleaseTitles = { reloadedHistory.completedReleaseTitles }
+    #expect(model.settings.allowsCorrectedReleases)
+    model.setAddsDownloadsPaused(true)
+
+    func source(_ title: String, _ id: String) throws -> DirectIntake.Source {
+        let xml = "<nzb><file><segments><segment number='1'>\(id)@example.invalid</segment></segments></file></nzb>"
+        return .file(try NZBFile(data: Data(xml.utf8), filename: title + ".nzb"))
+    }
+    func conflict(_ source: DirectIntake.Source) async throws -> String? {
+        do {
+            try await model.importFromMobile(source, categoryID: "default")
+            return nil
+        } catch DirectDownloadsModel.MobileImportProblem.duplicate(.mediaVariant(let title)) {
+            return title
+        }
+    }
+
+    let variant = try source("Fixture.Show.S02E02.German.4K.WEB.H265", "variant")
+    #expect(try await conflict(variant) == originalEpisode)
+    try await model.importFromMobile(variant, categoryID: "default", allowDuplicate: true)
+    #expect(try await conflict(source("Fixture.Show.S02E03.German.720p.WEB.H264", "other-episode")) == nil)
+    #expect(try await conflict(source("Fixture.Movie.2025.2160p.WEB.H265", "movie")) == originalMovie)
+
+    let repack = try source("Fixture.Show.S02E02.German.REPACK.720p.WEB.H264", "repack")
+    #expect(try await conflict(repack) == nil)
+    let proper = try source("Fixture.Show.S02E02.German.PROPER.1080p.WEB.H264", "proper")
+    #expect(try await conflict(proper) == "Fixture.Show.S02E02.German.REPACK.720p.WEB.H264")
+
+    model.setAllowsCorrectedReleases(false)
+    let correctedMovie = try source("Fixture.Movie.2025.REPACK.2160p.WEB.H265", "corrected-movie")
+    #expect(try await conflict(correctedMovie) == originalMovie)
+    let backup = DownloaderSettingsBackup(settings: model.settings, defaults: defaults,
+                                          launchAtLogin: false, watchedFolderPath: nil)
+    #expect(try !DownloaderSettingsBackup.decode(backup.encoded()).usenet.allowsCorrectedReleases)
+
+    try reloadedHistory.clearHistory()
+    #expect(try await conflict(correctedMovie) == nil)
 }

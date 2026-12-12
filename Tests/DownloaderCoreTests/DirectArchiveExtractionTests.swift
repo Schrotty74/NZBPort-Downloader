@@ -214,6 +214,47 @@ import Testing
     #expect(try DirectArchiveExtraction.finishedFolder(for: numericTitle).lastPathComponent == "Blade Runner 2099")
 }
 
+@Test func seriesFoldersMatchExpandedCreditsOnlyWhenTheYearAndTitleSuffixAreExact() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let expandedTitle = "Carl.Hiaasens.Bad.Monkey.2024.S02E01.German.WEB"
+    var firstEpisode = DirectDownloadJob(
+        title: expandedTitle,
+        destination: root
+    )
+    firstEpisode.category = "series"
+    let expandedFolder = try DirectArchiveExtraction.finishedFolder(for: firstEpisode)
+    #expect(expandedFolder.lastPathComponent == "Carl Hiaasens Bad Monkey 2024")
+    try fm.createDirectory(at: expandedFolder, withIntermediateDirectories: true)
+
+    var secondEpisode = DirectDownloadJob(title: "Bad.Monkey.2024.S02E02.German.WEB", destination: root)
+    secondEpisode.category = "series"
+    let secondFolder = try DirectArchiveExtraction.finishedFolder(for: secondEpisode)
+    #expect(secondFolder.resolvingSymlinksInPath().path == expandedFolder.resolvingSymlinksInPath().path)
+
+    let reverseRoot = root.appendingPathComponent("reverse", isDirectory: true)
+    let reverseExisting = reverseRoot.appendingPathComponent("Carl Hiaasens Bad Monkey 2024", isDirectory: true)
+    try fm.createDirectory(at: reverseExisting, withIntermediateDirectories: true)
+    var shortFirst = DirectDownloadJob(
+        title: "Bad.Monkey.2024.S02E02.German.WEB",
+        destination: reverseRoot
+    )
+    shortFirst.category = "series"
+    let shortFolder = try DirectArchiveExtraction.finishedFolder(for: shortFirst)
+    #expect(shortFolder.resolvingSymlinksInPath().path == reverseExisting.resolvingSymlinksInPath().path)
+
+    let unrelatedRoot = root.appendingPathComponent("unrelated", isDirectory: true)
+    let unrelatedExisting = unrelatedRoot.appendingPathComponent("Bad Monkey 2024", isDirectory: true)
+    try fm.createDirectory(at: unrelatedExisting, withIntermediateDirectories: true)
+    var oneWordPrefix = DirectDownloadJob(
+        title: "The.Bad.Monkey.2024.S02E01.WEB",
+        destination: unrelatedRoot
+    )
+    oneWordPrefix.category = "series"
+    #expect(try DirectArchiveExtraction.finishedFolder(for: oneWordPrefix).lastPathComponent == "The Bad Monkey 2024")
+}
+
 @Test func directUnpackRecognizesOneConsecutiveRARVolumeSet() throws {
     func plan(_ filenames: [String]) throws -> [String] {
         let files = filenames.enumerated().map { index, name in
@@ -242,15 +283,30 @@ import Testing
         for name in ["Setup-1.BIN", "checksum.SFV", "readme.txt"] {
             try Data(name.utf8).write(to: job.downloadOutput.appendingPathComponent(name))
         }
-        let filter = DownloadExtensionFilter(mode: mode, extensions: extensions)
+        let filter = DownloadExtensionFilter(mode: mode, blockedExtensions: extensions, allowedExtensions: ["bin", "sfv"])
         let result = try await DirectArchiveExtraction.finish(
             job, archives: [], tool: root.appendingPathComponent("unused"), password: nil, extensionFilter: filter
         )
         guard case .files(let target) = result else { Issue.record("Expected filtered files"); return }
-        let expected = mode == .blockList ? ["Setup-1.BIN"] : ["checksum.SFV", "readme.txt"]
+        let expected = mode == .blockList ? ["Setup-1.BIN"] : ["Setup-1.BIN", "checksum.SFV"]
         #expect(try fm.contentsOfDirectory(atPath: target.path).sorted() == expected)
         #expect(try fm.contentsOfDirectory(atPath: job.downloadOutput.path).count == 3)
     }
+}
+
+@Test(arguments: [DownloadExtensionFilter.Mode.blockList, .allowList, .off])
+func legacyExtensionFilterKeepsItsModeAndMigratesItsList(_ mode: DownloadExtensionFilter.Mode) throws {
+    let old = Data("""
+    {"mode":"\(mode.rawValue)","extensions":["jpg","png"],"unwanted":["*.tmp"]}
+    """.utf8)
+    let migrated = try JSONDecoder().decode(DownloadExtensionFilter.self, from: old)
+    #expect(migrated.mode == mode)
+    #expect(migrated.blockedExtensions == (mode == .allowList ? [] : ["jpg", "png"]))
+    #expect(migrated.allowedExtensions == (mode == .allowList ? ["jpg", "png"] : []))
+    #expect(migrated.unwanted == ["*.tmp"])
+    #expect(migrated.isValid)
+    let encoded = try JSONEncoder().encode(migrated)
+    #expect(try JSONDecoder().decode(DownloadExtensionFilter.self, from: encoded) == migrated)
 }
 
 @Test func downloadOnlyKeepsArchivesAndNamesWithoutUsingAnExtractor() async throws {

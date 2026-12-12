@@ -57,7 +57,7 @@ func directUnpackRequestsRARVolumesInExtractionOrder(_ usesUnrar: Bool) async th
     let source = FixtureArticleSource(articles: articles)
     let result = try await DirectDownloadEngine(store: store).runForProcessing(
         job, servers: [.init(connections: 1, makeSource: { source })], budget: nil,
-        unrar: usesUnrar ? URL(fileURLWithPath: "/usr/bin/true") : nil,
+        unrar: usesUnrar ? URL(fileURLWithPath: "/usr/bin/true") : nil, alwaysDownloadsPAR2: true,
         mayStartDirectUnpack: { false }
     )
     let expected = usesUnrar ? [ids[3], ids[2], ids[1], ids[0], ids[4]] : ids
@@ -277,13 +277,22 @@ func downloadJoinsObfuscatedPartsAndUsesTheNZBFilename(_ directWrite: Bool) asyn
 }
 
 @Test(.enabled(if: ProcessInfo.processInfo.environment["NZBPORT_TEST_HELPERS"] != nil), arguments: [false, true])
-func repairModeRecoversAMissingArticleAndKeepsTheOriginalFileName(directWrite: Bool) async throws {
-    struct Source: NNTPArticleSource {
+func par2VerifiesCompletePayloadAndRepairsWhenPossible(directWrite: Bool) async throws {
+    actor Source: NNTPArticleSource {
         let articles: [String: [Data]]
+        private(set) var requests: [String] = []
+
+        init(articles: [String: [Data]]) { self.articles = articles }
+
         func body(messageID: String) async throws -> [Data] {
+            requests.append(messageID)
             guard let body = articles[messageID] else { throw DirectNNTPError.serverRejected(430) }
             return body
         }
+        func checkArticle(messageID: String) async throws {
+            guard articles[messageID] != nil else { throw DirectNNTPError.serverRejected(430) }
+        }
+
         func close() async {}
     }
     func encode(_ bytes: Data) -> [Data] {
@@ -311,22 +320,26 @@ func repairModeRecoversAMissingArticleAndKeepsTheOriginalFileName(directWrite: B
     let create = Process()
     create.executableURL = par2
     create.currentDirectoryURL = fixture
-    create.arguments = ["c", "-q", "-s256", "-c4", "setup.par2", name]
+    create.arguments = ["c", "-q", "-s256", "-c8", "setup.par2", name]
     create.standardOutput = FileHandle.nullDevice
     try await DirectArchiveExtraction.runProcess(create)
     #expect(create.terminationStatus == 0)
 
-    var files = ["<file subject='&quot;\(name)&quot;'><segments><segment number='1'>missing@invalid</segment><segment number='2'>part@invalid</segment></segments></file>"]
+    var files = ["<file subject='&quot;\(name)&quot;'><segments><segment number='1' bytes='512'>missing@invalid</segment><segment number='2' bytes='3584'>part@invalid</segment></segments></file>"]
     var articles = [
         "part@invalid": [Data("=ybegin part=2 total=2 line=128 size=4096 name=\(name)".utf8),
                          Data("=ypart begin=513 end=4096".utf8)]
             + encode(Data(original.dropFirst(512))) + [Data("=yend size=3584 part=2".utf8)]
     ]
+    var recoveryIDs = Set<String>()
+    var indexID = ""
     for (index, recovery) in try fm.contentsOfDirectory(at: fixture, includingPropertiesForKeys: nil).enumerated()
     where recovery.pathExtension == "par2" {
         let bytes = try Data(contentsOf: recovery)
         let id = "par\(index)@invalid"
-        files.append("<file><segments><segment number='1'>\(id)</segment></segments></file>")
+        recoveryIDs.insert(id)
+        if recovery.lastPathComponent == "setup.par2" { indexID = id }
+        files.append("<file subject='&quot;\(recovery.lastPathComponent)&quot;'><segments><segment number='1' bytes='\(bytes.count)'>\(id)</segment></segments></file>")
         articles[id] = [Data("=ybegin line=128 size=\(bytes.count) name=\(recovery.lastPathComponent)".utf8)]
             + encode(bytes) + [Data("=yend size=\(bytes.count)".utf8)]
     }
@@ -339,9 +352,233 @@ func repairModeRecoversAMissingArticleAndKeepsTheOriginalFileName(directWrite: B
     try store.saveManifest(Data(("<nzb>" + files.joined() + "</nzb>").utf8), for: job)
     let source = Source(articles: articles)
     let engine = DirectDownloadEngine(store: store)
-    let raw = try await engine.runForProcessing(job, servers: [.init(connections: 1) { source }], budget: nil, par2: par2)
+    let raw = try await engine.runForProcessing(job, servers: [.init(connections: 1) { source }], budget: nil, par2: par2,
+                                                checksAvailabilityBeforeDownload: true)
     #expect(try Data(contentsOf: raw.directory.appendingPathComponent(name)) == original)
+    let requested = await source.requests
+    #expect(requested.first == "missing@invalid")
+    #expect(requested.dropFirst().first == "part@invalid")
+    #expect(!recoveryIDs.isDisjoint(with: requested))
+    #expect(recoveryIDs.intersection(requested).count < recoveryIDs.count)
     let result = try await engine.finish(job, using: root.appendingPathComponent("unused"), par2: par2)
     guard case .files(let target) = result else { Issue.record("Expected the repaired files"); return }
     #expect(try Data(contentsOf: target.appendingPathComponent(name)) == original)
+
+    let completeFile = "<file subject='&quot;\(name)&quot;'><segments><segment number='1'>payload@invalid</segment></segments></file>"
+    let manifest = Data(("<nzb>" + completeFile + files.dropFirst().joined() + "</nzb>").utf8)
+    for (enabled, damage, repairable) in [(true, false, true), (true, true, true), (true, true, false), (false, true, false)] {
+        var standard = DirectDownloadJob(title: "Verify", destination: job.destination)
+        standard.downloadDestination = job.downloadDestination
+        standard.usesDownloadWorkspace = true
+        standard.usesDirectWrite = directWrite
+        try store.saveManifest(manifest, for: standard)
+        var payload = original
+        if damage { payload[0] ^= 0xff }
+        var bodies = repairable ? articles : articles.filter { $0.key == indexID }
+        bodies["payload@invalid"] = [Data("=ybegin line=128 size=4096 name=\(name)".utf8)]
+            + encode(payload) + [Data("=yend size=4096".utf8)]
+        let server = Source(articles: bodies)
+        do {
+            let result = try await engine.runForProcessing(standard, servers: [.init(connections: 1) { server }],
+                                                           budget: nil, par2: par2, onlyPostProcessesVerifiedJobs: enabled)
+            #expect(!enabled || repairable)
+            #expect(try Data(contentsOf: result.directory.appendingPathComponent(name)) == (enabled ? original : payload))
+        } catch IncompleteUsenetDownload.insufficientRecovery {
+            #expect(enabled && !repairable)
+            #expect(!fm.fileExists(atPath: standard.downloadOutput.path))
+        }
+        let requested = await server.requests
+        #expect(requested.contains(indexID) == enabled)
+        #expect(!recoveryIDs.subtracting([indexID]).isDisjoint(with: requested) == (enabled && damage))
+    }
+}
+
+@Test(.timeLimit(.minutes(1)), arguments: [false, true])
+func fileActivityCountsConcurrentArticleRequestsAndClearsAfterTransfer(_ rejectsArticle: Bool) async throws {
+    actor Source: NNTPArticleSource {
+        let activity: DirectDownloadEngine.FileActivity
+        let rejectsArticle: Bool
+        var waiting: [CheckedContinuation<Void, Never>] = []
+        var peak: [Int: Int] = [:]
+
+        init(activity: DirectDownloadEngine.FileActivity, rejectsArticle: Bool) {
+            self.activity = activity
+            self.rejectsArticle = rejectsArticle
+        }
+
+        func body(messageID: String) async throws -> [Data] {
+            await withCheckedContinuation { continuation in
+                waiting.append(continuation)
+                if waiting.count == 3 {
+                    peak = activity.snapshot.mapValues(\.activeConnections)
+                    let ready = waiting
+                    waiting.removeAll()
+                    ready.forEach { $0.resume() }
+                }
+            }
+            switch messageID {
+            case "first@invalid": return yEncLines("12345", part: 1, from: 1, to: 5)
+            case "second@invalid": return yEncLines("6789", part: 2, from: 6, to: 9)
+            default:
+                if rejectsArticle { throw DirectNNTPError.serverRejected(430) }
+                return [Data("=ybegin line=128 size=1 name=other.bin".utf8), Data([42]), Data("=yend size=1".utf8)]
+            }
+        }
+
+        func close() async {}
+    }
+
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let job = DirectDownloadJob(title: "Fixture", destination: root.appendingPathComponent("output"))
+    let store = DirectDownloadStore(root: root.appendingPathComponent("queue"))
+    try store.saveManifest(Data("""
+        <nzb><file subject='"fixture.bin"'><segments>
+        <segment number="1">first@invalid</segment>
+        <segment number="2">second@invalid</segment>
+        </segments></file><file subject='"other.bin"'><segments>
+        <segment number="1">other@invalid</segment>
+        </segments></file></nzb>
+        """.utf8), for: job)
+    let activity = DirectDownloadEngine.FileActivity()
+    let source = Source(activity: activity, rejectsArticle: rejectsArticle)
+    let engine = DirectDownloadEngine(store: store)
+    let result = try? await engine.runForProcessing(
+        job, servers: [.init(connections: 3, makeSource: { source })], budget: nil, fileActivity: activity
+    )
+    #expect((result == nil) == rejectsArticle)
+    #expect(await source.peak == [0: 2, 1: 1])
+    #expect(activity.snapshot.values.allSatisfy { $0.activeConnections == 0 })
+    #expect(activity.snapshot[0]?.completedSegments == 2)
+    #expect(activity.snapshot[1]?.completedSegments == (rejectsArticle ? 0 : 1))
+}
+
+@Test(arguments: [false, true])
+func completePayloadOnlyFetchesPAR2WhenEnabled(_ enabled: Bool) async throws {
+    actor Source: NNTPArticleSource {
+        private(set) var requested: [String] = []
+        func body(messageID: String) async throws -> [Data] {
+            requested.append(messageID)
+            let name = messageID == "parity@invalid" ? "test.par2" : "test.txt"
+            return [Data("=ybegin line=128 size=1 name=\(name)".utf8), Data([107]), Data("=yend size=1".utf8)]
+        }
+        func close() async {}
+    }
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = DirectDownloadStore(root: root.appendingPathComponent("Queue"))
+    let job = DirectDownloadJob(title: "Example", destination: root.appendingPathComponent("Output"))
+    try store.saveManifest(Data("""
+        <nzb>
+          <file subject='"test.txt" yEnc'><segments><segment number="1">payload@invalid</segment></segments></file>
+          <file subject='"test.par2" yEnc'><segments><segment number="1">parity@invalid</segment></segments></file>
+        </nzb>
+        """.utf8), for: job)
+    let source = Source()
+    let run = try await DirectDownloadEngine(store: store).runForProcessing(
+        job, servers: [.init(connections: 1) { source }], budget: nil, alwaysDownloadsPAR2: enabled)
+    #expect(await source.requested.contains("parity@invalid") == enabled)
+    #expect(FileManager.default.fileExists(atPath: run.directory.appendingPathComponent("test.par2").path) == enabled)
+}
+
+@Test func alternateNZBDoesNotReuseSegmentsOrAcceptUnrelatedFiles() async throws {
+    actor Source: NNTPArticleSource {
+        let bytes: [String: UInt8]
+        init(_ bytes: [String: UInt8]) { self.bytes = bytes }
+        func body(messageID: String) async throws -> [Data] {
+            guard let byte = bytes[messageID] else { throw DirectNNTPError.serverRejected(430) }
+            let name = messageID == "missing@invalid" ? "part2.bin" : "episode.bin"
+            return [Data("=ybegin line=128 size=1 name=\(name)".utf8), Data([byte &+ 42]), Data("=yend size=1".utf8)]
+        }
+        func close() async {}
+    }
+    func manifest(_ name: String, _ id: String, addMissingFile: Bool) throws -> NZBFile {
+        let missing = addMissingFile ? "<file subject='&quot;part2.bin&quot;'><segments><segment number='1'>missing@invalid</segment></segments></file>" : ""
+        let first = "<file subject='&quot;\(name)&quot;'><segments><segment number='1'>\(id)</segment></segments></file>"
+        return try NZBFile(data: Data(("<nzb>" + first + missing + "</nzb>").utf8), filename: "Example.nzb")
+    }
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = DirectDownloadStore(root: root.appendingPathComponent("Queue"))
+    let job = DirectDownloadJob(title: "Example", destination: root.appendingPathComponent("Output"))
+    let original = try manifest("episode.bin", "first@invalid", addMissingFile: true)
+    try store.saveManifest(original.data, for: job)
+    let first = Source(["first@invalid": 65])
+    let engine = DirectDownloadEngine(store: store)
+    await #expect(throws: IncompleteUsenetDownload.self) {
+        try await engine.runForProcessing(job, servers: [.init(connections: 1) { first }], budget: nil)
+    }
+    #expect(throws: RelayError.self) { try store.useAlternateManifest(original, for: job) }
+    let unrelated = try manifest("other.bin", "second@invalid", addMissingFile: true)
+    #expect(throws: RelayError.self) { try store.useAlternateManifest(unrelated, for: job) }
+    let alternate = try manifest("episode.bin", "second@invalid", addMissingFile: true)
+    try store.useAlternateManifest(alternate, for: job)
+    let second = Source(["missing@invalid": 66])
+    await #expect(throws: IncompleteUsenetDownload.self) {
+        try await engine.runForProcessing(job, servers: [.init(connections: 1) { second }], budget: nil)
+    }
+    #expect(try store.manifestData(for: job.id) == alternate.data)
+    let resumed = Source(["second@invalid": 67])
+    let output = try await engine.runForProcessing(job, servers: [.init(connections: 1) { resumed }], budget: nil)
+    #expect(try Data(contentsOf: output.directory.appendingPathComponent("episode.bin")) == Data([67]))
+    #expect(try Data(contentsOf: output.directory.appendingPathComponent("part2.bin")) == Data([66]))
+}
+
+@Test(arguments: [false, true])
+func availabilityCheckOnlyRequestsBodiesAfterAllNeededArticlesAreFound(_ complete: Bool) async throws {
+    actor Source: NNTPArticleSource {
+        let hasArticle: Bool
+        let log: EventLog
+        init(hasArticle: Bool, log: EventLog) { self.hasArticle = hasArticle; self.log = log }
+        func checkArticle(messageID: String) async throws {
+            await log.add("check-\(hasArticle)-\(messageID)")
+            guard hasArticle || messageID == "par2@invalid" else { throw DirectNNTPError.serverRejected(430) }
+        }
+        func body(messageID: String) async throws -> [Data] {
+            await log.add("body-\(messageID)")
+            guard hasArticle else { throw DirectNNTPError.serverRejected(430) }
+            return [Data("=ybegin line=128 size=1 name=example.txt".utf8), Data([107]), Data("=yend size=1".utf8)]
+        }
+        func close() async {}
+    }
+    actor EventLog {
+        var events: [String] = []
+        func add(_ value: String) { events.append(value) }
+    }
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = DirectDownloadStore(root: root.appendingPathComponent("Queue"))
+    let job = DirectDownloadJob(title: "Example", destination: root.appendingPathComponent("Output"))
+    try store.saveManifest(Data("""
+        <nzb>
+          <file subject='"example.txt" yEnc'><segments><segment number="1" bytes="500">payload@invalid</segment></segments></file>
+          <file subject='"example.vol0+1.par2" yEnc'><segments><segment number="1" bytes="100">par2@invalid</segment></segments></file>
+        </nzb>
+        """.utf8), for: job)
+    let log = EventLog()
+    let servers: [DirectDownloadEngine.ServerPool] = [
+        .init(connections: 1) { Source(hasArticle: false, log: log) },
+        .init(connections: 1) { Source(hasArticle: complete, log: log) }
+    ]
+    let engine = DirectDownloadEngine(store: store)
+    var finished = false
+    do {
+        let result = try await engine.runForProcessing(
+            job, servers: servers, budget: DownloadConnectionBudget(serverLimits: [1, 1]),
+            par2: root.appendingPathComponent("unused"), checksAvailabilityBeforeDownload: true,
+            onAvailabilityCheck: { await log.add("checking-\($0)") })
+        #expect(FileManager.default.fileExists(atPath: result.directory.appendingPathComponent("example.txt").path))
+        finished = true
+    } catch IncompleteUsenetDownload.insufficientRecovery {
+        #expect(!complete)
+    }
+    #expect(finished == complete)
+    let events = await log.events
+    #expect(events.first == "checking-true")
+    #expect(events.contains("check-false-payload@invalid"))
+    #expect(events.contains("check-false-par2@invalid") == !complete)
+    let end = try #require(events.firstIndex(of: "checking-false"))
+    #expect(events[..<end].allSatisfy { !$0.hasPrefix("body-") })
+    #expect(events[(end + 1)...].contains("body-payload@invalid") == complete)
+    #expect(!events.contains("body-par2@invalid"))
 }

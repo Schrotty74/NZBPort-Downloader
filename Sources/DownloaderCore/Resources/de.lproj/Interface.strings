@@ -343,3 +343,176 @@
 "Kategorie umbenennen" = "Kategorie umbenennen";
 "Kategorie bearbeiten" = "Kategorie bearbeiten";
 "Kategoriename" = "Kategoriename";
+"Nur Konfiguration zurücksetzen …" = "Nur Konfiguration zurücksetzen …";
+"Nur Konfiguration zurücksetzen?" = "Nur Konfiguration zurücksetzen?";
+"App vollständig zurücksetzen …" = "App vollständig zurücksetzen …";
+"App vollständig zurücksetzen?" = "App vollständig zurücksetzen?";
+"Ja, vollständig zurücksetzen" = "Ja, vollständig zurücksetzen";
+"Alle App-Einstellungen, gespeicherten Zugangsdaten, die Warteschlange, der Verlauf und der Cache werden gelöscht. Fertige Downloads bleiben erhalten. Exportiere vorher bei Bedarf eine Einstellungssicherung. Die Sicherung enthält die Konfiguration. Warteschlange, Verlauf und Cache lassen sich daraus nicht wiederherstellen." = "Alle App-Einstellungen, gespeicherten Zugangsdaten, die Warteschlange, der Verlauf und der Cache werden gelöscht. Fertige Downloads bleiben erhalten. Exportiere vorher bei Bedarf eine Einstellungssicherung. Die Sicherung enthält die Konfiguration. Warteschlange, Verlauf und Cache lassen sich daraus nicht wiederherstellen.";
+"Status" = "Status";
+"Lädt (%lld)" = "Lädt (%lld)";
+"Aktive Verbindungen: %lld" = "Aktive Verbindungen: %lld";
+"Aktive Dateien: %lld · Aktive Verbindungen: %lld" = "Aktive Dateien: %lld · Aktive Verbindungen: %lld";
+"Fortschritt" = "Fortschritt";
+"Gesperrte Endungen" = "Gesperrte Endungen";
+"Erlaubte Endungen" = "Erlaubte Endungen";
+"Diese Ausschlüsse gelten im Standardmodus unabhängig vom Filter oben. Trenne Endungen, Dateinamen und Muster mit Kommas." = "Diese Ausschlüsse gelten im Standardmodus unabhängig vom Filter oben. Trenne Endungen, Dateinamen und Muster mit Kommas.";
+"Aus Zwischenablage hinzufügen" = "Aus Zwischenablage hinzufügen";
+"Umbenennen …" = "Umbenennen …";
+"Auftrag umbenennen" = "Auftrag umbenennen";
+"In der Zwischenablage liegt kein Text." = "In der Zwischenablage liegt kein Text.";
+"Gib einen gültigen Auftragsnamen ein." = "Gib einen gültigen Auftragsnamen ein.";
+"Füge einen NZBlnk oder Usenet-Angaben mit Header und Gruppe ein." = "Füge einen NZBlnk oder Usenet-Angaben mit Header und Gruppe ein.";
+"Auftrag pausiert hinzugefügt." = "Auftrag pausiert hinzugefügt.";
+"Dieser Download wurde vor Kurzem hinzugefügt." = "Dieser Download wurde vor Kurzem hinzugefügt.";
+
+"Direktsuche am Usenet-Server" = "Direktsuche am Usenet-Server";
+
+"Die Direktsuche braucht eine Gruppe und einen Header. Ein Upload-Datum ist optional." = "Die Direktsuche braucht eine Gruppe und einen Header. Ein Upload-Datum ist optional.";
+
+"PAR2-Dateien immer laden" = "PAR2-Dateien immer laden";
+
+"Andere Suchdienste werden nach einer vollständigen NZB durchsucht …" = "Andere Suchdienste werden nach einer vollständigen NZB durchsucht …";
+
+"Vor dem Download prüfen" = "Vor dem Download prüfen";
+
+"Artikelverfügbarkeit wird geprüft …" = "Artikelverfügbarkeit wird geprüft …";
+
+"Importiert einen NZBlnk oder kopierte Usenet-Angaben." = "Importiert einen NZBlnk oder kopierte Usenet-Angaben.";
+
+"Verwaltet Kategorien, Zielordner und Titelregeln." = "Verwaltet Kategorien, Zielordner und Titelregeln.";
+
+"Legt fest, welche Dienste in welcher Reihenfolge suchen." = "Legt fest, welche Dienste in welcher Reihenfolge suchen.";
+
+"Öffnet den Verlauf der Downloads." = "Öffnet den Verlauf der Downloads.";
+
+"Zeigt Versionsinformationen und Updates." = "Zeigt Versionsinformationen und Updates.";
+
+"Fügt den bereits importierten Auftrag erneut hinzu." = "Fügt den bereits importierten Auftrag erneut hinzu.";
+
+"Schließt die Nachfrage und verwirft den doppelten Import." = "Schließt die Nachfrage und verwirft den doppelten Import.";
+
+"Bricht die laufende Direktsuche ab." = "Bricht die laufende Direktsuche ab.";
+
+"Speichert die NZB-Datei an einem gewählten Ort." = "Speichert die NZB-Datei an einem gewählten Ort.";
+
+"Kehrt zur Downloadübersicht zurück." = "Kehrt zur Downloadübersicht zurück.";
+
+"Fügt den Auftrag mit dem Standard-Zielordner hinzu." = "Fügt den Auftrag mit dem Standard-Zielordner hinzu.";
+
+"Verwirft den aktuellen Import." = "Verwirft den aktuellen Import.";
+
+"Öffnet die macOS-Einstellungen für Anmeldeobjekte." = "Öffnet die macOS-Einstellungen für Anmeldeobjekte.";
+
+"Beendet den automatischen Import aus diesem Ordner." = "Beendet den automatischen Import aus diesem Ordner.";
+
+"Wählt den Ordner für den automatischen NZB-Import." = "Wählt den Ordner für den automatischen NZB-Import.";
+
+"Öffnet die Einstellungen für Entpacken, PAR2 und Vorabprüfung." = "Öffnet die Einstellungen für Entpacken, PAR2 und Vorabprüfung.";
+
+"Legt fest, welche Dateiendungen am Ziel abgelegt werden." = "Legt fest, welche Dateiendungen am Ziel abgelegt werden.";
+
+"Bearbeitet die Sortiervorlagen für Filme und Serien." = "Bearbeitet die Sortiervorlagen für Filme und Serien.";
+
+"Öffnet die Einstellungen für die Weboberfläche im Heimnetz." = "Öffnet die Einstellungen für die Weboberfläche im Heimnetz.";
+
+"Öffnet die Optionen für Einrichtung und Zurücksetzen." = "Öffnet die Optionen für Einrichtung und Zurücksetzen.";
+
+"Öffnet Import und Export der Einstellungen." = "Öffnet Import und Export der Einstellungen.";
+
+"Öffnet den Einrichtungsassistenten erneut." = "Öffnet den Einrichtungsassistenten erneut.";
+
+"Speichert die Sortiervorlagen." = "Speichert die Sortiervorlagen.";
+
+"Wendet die Vorlage auf die ausgewählten Kategorien an." = "Wendet die Vorlage auf die ausgewählten Kategorien an.";
+
+"Entfernt diesen wartenden Import." = "Entfernt diesen wartenden Import.";
+
+"Legt die Reihenfolge dieses Auftrags in der Warteschlange fest." = "Legt die Reihenfolge dieses Auftrags in der Warteschlange fest.";
+
+"Fügt den Auftrag in dieser Kategorie hinzu." = "Fügt den Auftrag in dieser Kategorie hinzu.";
+
+"Neue Aufträge warten auf einen manuellen Start." = "Neue Aufträge warten auf einen manuellen Start.";
+
+"Benachrichtigt bei abgeschlossenen und fehlgeschlagenen Downloads." = "Benachrichtigt bei abgeschlossenen und fehlgeschlagenen Downloads.";
+
+"Startet NZBPort Downloader bei der Anmeldung." = "Startet NZBPort Downloader bei der Anmeldung.";
+
+"Legt erfolgreich importierte NZB-Dateien in den Papierkorb." = "Legt erfolgreich importierte NZB-Dateien in den Papierkorb.";
+
+"Ändert die Sprache der App." = "Ändert die Sprache der App.";
+
+"Wählt helles, dunkles oder systemabhängiges Aussehen." = "Wählt helles, dunkles oder systemabhängiges Aussehen.";
+
+"Ändert das Farbthema der App." = "Ändert das Farbthema der App.";
+
+"Wählt den Fensterhintergrund." = "Wählt den Fensterhintergrund.";
+
+"Wählt, wie Dateiendungen gefiltert werden." = "Wählt, wie Dateiendungen gefiltert werden.";
+
+"Speichert die Regeln für Dateiendungen und Ausschlüsse." = "Speichert die Regeln für Dateiendungen und Ausschlüsse.";
+
+"Lädt Wiederherstellungsdateien auch bei vollständigen Downloads." = "Lädt Wiederherstellungsdateien auch bei vollständigen Downloads.";
+
+"Fragt vor dem Laden ab, welche Artikel auf den Servern verfügbar sind." = "Fragt vor dem Laden ab, welche Artikel auf den Servern verfügbar sind.";
+
+"Verwendet dieses Werkzeug zum Entpacken." = "Verwendet dieses Werkzeug zum Entpacken.";
+
+"Entpackt geeignete RAR-Dateien bereits während des Downloads." = "Entpackt geeignete RAR-Dateien bereits während des Downloads.";
+
+"Wendet diese Vorlage auf die Kategorie an." = "Wendet diese Vorlage auf die Kategorie an.";
+
+"Öffnet die Einstellungen der App." = "Öffnet die Einstellungen der App.";
+
+"Verwaltet den Ordner für den automatischen NZB-Import." = "Verwaltet den Ordner für den automatischen NZB-Import.";
+
+"Ändert Farben und Hintergrund der App." = "Ändert Farben und Hintergrund der App.";
+
+"Öffnet die Downloadübersicht." = "Öffnet die Downloadübersicht.";
+
+"Wählt NZB-Dateien für den Import." = "Wählt NZB-Dateien für den Import.";
+
+"Beendet NZBPort Downloader." = "Beendet NZBPort Downloader.";
+
+"Schließt das aktive Fenster." = "Schließt das aktive Fenster.";
+
+"Verwendet diese Sprache für die App." = "Verwendet diese Sprache für die App.";
+
+"Wählt dieses Farbschema." = "Wählt dieses Farbschema.";
+
+"Wählt dieses Farbthema." = "Wählt dieses Farbthema.";
+
+"Wählt diesen Fensterhintergrund." = "Wählt diesen Fensterhintergrund.";
+
+"Tooltips anzeigen" = "Tooltips anzeigen";
+
+"Zeigt Kurzhinweise, wenn der Mauszeiger über einer Schaltfläche steht." = "Zeigt Kurzhinweise, wenn der Mauszeiger über einer Schaltfläche steht.";
+
+"Server aktivieren oder deaktivieren" = "Server aktivieren oder deaktivieren";
+
+"Kategorie aktivieren oder deaktivieren" = "Kategorie aktivieren oder deaktivieren";
+
+"Anzahl gleichzeitiger Serververbindungen" = "Anzahl gleichzeitiger Serververbindungen";
+
+"Projekt auf GitHub" = "Projekt auf GitHub";
+
+"Portfolio / Homepage" = "Portfolio / Homepage";
+
+"Vorabversionen einbeziehen" = "Vorabversionen einbeziehen";
+
+"Version %@ auf GitHub öffnen" = "Version %@ auf GitHub öffnen";
+
+"Blendet die eingerichteten Usenet-Server ein oder aus." = "Blendet die eingerichteten Usenet-Server ein oder aus.";
+
+"Mögliches Duplikat" = "Mögliches Duplikat";
+
+"Derselbe Film oder dieselbe Folge ist bereits als „%@“ vorhanden." = "Derselbe Film oder dieselbe Folge ist bereits als „%@“ vorhanden.";
+
+"Korrigierte Releases zulassen" = "Korrigierte Releases zulassen";
+
+"Lässt die erste mit PROPER, REAL oder REPACK gekennzeichnete Korrektur ohne Variantenwarnung zu." = "Lässt die erste mit PROPER, REAL oder REPACK gekennzeichnete Korrektur ohne Variantenwarnung zu.";
+"Nur überprüfte Aufträge nachbearbeiten" = "Nur überprüfte Aufträge nachbearbeiten";
+"Prüft nach dem Download mit PAR2, sofern vorhanden. Entpackt erst nach erfolgreicher Prüfung oder Reparatur." = "Prüft nach dem Download mit PAR2, sofern vorhanden. Entpackt erst nach erfolgreicher Prüfung oder Reparatur.";
+
+"Schalter" = "Schalter";
+"Schaltet einzelne App-Funktionen ein oder aus." = "Schaltet einzelne App-Funktionen ein oder aus.";

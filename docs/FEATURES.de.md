@@ -5,9 +5,10 @@
 ## Import und Suche
 
 - Öffne lokale NZB-Dateien oder übergib einen NZBlnk-Link an die App. In den Einstellungen kannst du NZBPort Downloader als Standard-App für NZBlnk-Links festlegen.
-- Ein überwachter Ordner importiert vollständige NZB-Dateien automatisch. Auf Wunsch verschiebt die App die ursprüngliche NZB-Datei nach dem Import in den Papierkorb.
+- Ein überwachter Ordner importiert vollständige NZB-Dateien beim Start der Überwachung und sobald neue Dateien hinzukommen. Bereits importierte Dateien im Ordner werden nach einem Neustart erkannt. Auf Wunsch verschiebt die App die ursprüngliche NZB-Datei nach dem Import in den Papierkorb.
 - Zur Auswahl stehen NZBIndex, NZBKing, BinSearch, Treasure Maps, NewzBay, NinjaCentral, DrunkenSlug, NZBFinder, Videothek.io und Easynews. Du kannst jeden Dienst einzeln ein- oder ausschalten und die Suchreihenfolge festlegen. Fehlen einem Dienst die erforderlichen Zugangsdaten, überspringt ihn die App.
-- Für den Suchdiensttest kannst du einen passenden NZBlnk eingeben. Easynews bietet eine eingebaute Testsuche. Bei einer regulären Suche kannst du die gefundene NZB-Datei auch lokal speichern.
+- Du kannst Usenet-Angaben mit Header und mindestens einer Gruppe einfügen. Archivpasswort, Release-Name und Upload-Datum sind optional. Die Direktsuche lässt sich in die Suchreihenfolge einordnen und baut die NZB aus Artikelübersichten deiner Usenet-Server. Ohne Datum durchsucht sie bis zu 500.000 der neuesten Artikelnummern je Gruppe.
+- Unterstützte Suchdienste kannst du mit einem passenden NZBlnk testen. Easynews bietet eine eingebaute Testsuche. Bei einer regulären Suche kannst du die gefundene NZB-Datei auch lokal speichern.
 
 ## Kategorien und Zielordner
 
@@ -18,8 +19,8 @@
 ## Warteschlange und fertige Dateien
 
 - Direct Write schreibt jedes Segment an seine Position in der Arbeitsdatei. Beim Fortsetzen prüft die App vorhandene Segmente im Cache und lädt fehlende oder beschädigte Teile erneut.
-- Unter **Einstellungen → Archiv entpacken** kannst du 7-Zip oder UnRAR wählen. 7-Zip bleibt die Voreinstellung und verarbeitet unter anderem ZIP und 7z. Wenn du UnRAR wählst, kannst du Direct Unpack zuschalten. Die App beginnt dann bei erkannten mehrteiligen RAR-Archiven mit dem Entpacken, sobald geprüfte Teile eintreffen. Das kann das System stärker belasten, weil Download und Entpacken gleichzeitig laufen. Die NZB-Dateiliste zeigt die enthaltenen Dateien, Größen und Segmentzahlen, ob ein mehrteiliger RAR-Satz erkannt wurde und ob Direct Unpack läuft.
-- Für jeden Auftrag kannst du die Verarbeitung wählen: Standard mit Prüfung und Entpacken, nur herunterladen oder herunterladen und mit PAR2 reparieren. Für die Reparatur verwendet die App verfügbare PAR2-Wiederherstellungsdateien. Erlaubnis- oder Sperrliste für Dateiendungen und Muster für unerwünschte Dateien steuern, welche entpackten Dateien bleiben. Im Modus „Nur herunterladen“ greifen diese Filter nicht. Eigene Sortiervorlagen für Filme und Serien können dokumentierte Platzhalter nutzen und auf ausgewählte Kategorien beschränkt werden.
+- Unter **Einstellungen → Archiv entpacken** kannst du 7-Zip oder UnRAR wählen. 7-Zip bleibt die Voreinstellung und verarbeitet unter anderem ZIP und 7z. Wenn du UnRAR wählst, kannst du Direct Unpack zuschalten. Die App beginnt dann bei erkannten mehrteiligen RAR-Archiven mit dem Entpacken, sobald geprüfte Teile eintreffen. Das kann das System stärker belasten, weil Download und Entpacken gleichzeitig laufen. Die NZB-Dateiliste zeigt die enthaltenen Dateien, Größen und Segmentzahlen, ob ein mehrteiliger RAR-Satz erkannt wurde ob Direct Unpack läuft und wie viele Verbindungen gerade an welcher Datei arbeiten.
+- Für jeden Auftrag kannst du die Verarbeitung wählen: Standard mit Prüfung und Entpacken, nur herunterladen oder herunterladen und mit PAR2 reparieren. Im Standardmodus prüft die App den Auftrag mit der ersten verfügbaren PAR2-Datei und lädt weitere Wiederherstellungsdaten bei Bedarf. Die optionale Verfügbarkeitsprüfung vor dem Download ist standardmäßig aus. Erlaubnis- oder Sperrliste für Dateiendungen und Muster für unerwünschte Dateien steuern, welche entpackten Dateien bleiben. Im Modus „Nur herunterladen“ greifen diese Filter nicht. Eigene Sortiervorlagen für Filme und Serien können dokumentierte Platzhalter nutzen und auf ausgewählte Kategorien beschränkt werden.
 
 - Neue Aufträge lassen sich pausiert hinzufügen, damit du die Warteschlange vor dem Start prüfen kannst. Pausiere einzelne Aufträge oder die ganze Warteschlange und setze sie später fort. Unfertige Aufträge lassen sich nach Bestätigung entfernen.
 - Gleichzeitig laufende Downloads teilen sich das Verbindungslimit pro Server. Entpacken und Einsortieren laufen in Auftragsreihenfolge.
@@ -32,14 +33,15 @@
 
 [Anleitung für den Handy-Zugriff](MOBILE.de.md)
 
-- Aktiviere **Einstellungen → Handy-Zugriff** in der Mac-App. Das Fenster zeigt die lokale Adresse und den Zugangscode. Öffne die Adresse im Browser deines Handys und gib den Code ein. Beide Geräte müssen im selben Heimnetz sein. Die Weboberfläche funktioniert auf iPhone und Android ohne Kurzbefehl.
+- Aktiviere **Einstellungen → Handy-Zugriff** in der Mac-App. Das Fenster zeigt die lokale Adresse und den Zugangscode. Öffne die Adresse in Safari auf dem iPhone und gib den Code ein. Beide Geräte müssen im selben Heimnetz sein.
 - In der Weboberfläche kannst du einen NZBlnk einfügen, eine NZB-Datei hochladen, Kategorie und Verarbeitung eines inaktiven Auftrags wählen und den Fortschritt sehen. Du kannst einzelne Aufträge pausieren, fortsetzen, ihre Kategorie oder Verarbeitung ändern und inaktive Aufträge entfernen. Eine Einstellung legt fest, ob die App bei mehreren Folge-NZBs nachfragt. Der Mac muss wach sein und der Downloader in der Menüleiste laufen.
 - Mit dem iPhone-Kurzbefehl kannst du eine NZB-Datei oder einen NZBlnk über **Teilen** senden. Bietet Safari nur die ganze Webseite zum Teilen an, kopiere den Link und starte den Kurzbefehl aus der App „Kurzbefehle“. Gib die Mac-Adresse und den Zugangscode einmal beim Hinzufügen ein. Die Datei wird auch bei jeder veröffentlichten [GitHub-Version](https://github.com/Schrotty74/NZBPort-Downloader/releases) einzeln zum Download angeboten.
 
 ## Erster Start, macOS-Einstellungen und Sicherungen
 
-- Bei der ersten Einrichtung kannst du mehrere Usenet-Server und Suchdienste auswählen und Zugangsdaten eingeben. Danach wählst du Farbschema, Farbthema und Fensterhintergrund. Die Einführung läuft im Hauptfenster, lässt sich erneut öffnen und überspringen. Beim Zurücksetzen der Einstellungen startet sie neu; Warteschlange, Verlauf und heruntergeladene Dateien bleiben erhalten.
+- Bei der ersten Einrichtung kannst du mehrere Usenet-Server und Suchdienste auswählen und Zugangsdaten eingeben. Danach wählst du Farbschema, Farbthema und Fensterhintergrund. Die Einführung läuft im Hauptfenster, lässt sich erneut öffnen und überspringen.
 - Das App-Icon passt sich der Systemdarstellung an. Im Hauptfenster und in der Menüleiste erscheint dasselbe Download-Motiv.
 - Mit Autostart erscheint die App bei der Anmeldung in der Menüleiste. Das Hauptfenster bleibt geschlossen.
 - Die Oberfläche ist auf Deutsch und Englisch verfügbar und kann der Systemsprache folgen. Du kannst ein Farbschema und eine helle oder dunkle Darstellung wählen oder die Systemdarstellung übernehmen.
 - Du kannst Einstellungen als JSON sichern, vor dem Wiederherstellen eine Vorschau ansehen oder die Einstellungen zurücksetzen. Die Sicherung enthält Kategorien, Sortiervorlagen, Dateifilter, die Konfiguration des Handy-Zugriffs und weitere Einstellungen. Server- und Suchdienst-Zugangsdaten werden lokal gespeichert. Bewahre Sicherungen privat auf, denn sie können diese Zugangsdaten im Klartext enthalten.
+- Du kannst nur die Konfiguration oder die ganze App zurücksetzen. Der vollständige Reset leert Warteschlange, Verlauf und Cache und startet die Einrichtung. Fertige Downloads bleiben auf dem Datenträger.

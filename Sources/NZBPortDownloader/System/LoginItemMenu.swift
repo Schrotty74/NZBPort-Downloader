@@ -9,9 +9,11 @@ final class LoginItemMenu: NSObject, NSMenuDelegate {
     func addItems(to menu: NSMenu) {
         menu.delegate = self
         let toggle = NSMenuItem(title: L("Beim Anmelden starten"), action: #selector(toggleStartup), keyEquivalent: "")
+        toggle.toolTip = AppTooltips.text(L("Startet NZBPort Downloader bei der Anmeldung."))
         toggle.target = self
         menu.addItem(toggle)
         let approval = NSMenuItem(title: L("In macOS erlauben …"), action: #selector(openSettings), keyEquivalent: "")
+        approval.toolTip = AppTooltips.text(L("Öffnet die macOS-Einstellungen für Anmeldeobjekte."))
         approval.target = self
         menu.addItem(approval)
         menuNeedsUpdate(menu)

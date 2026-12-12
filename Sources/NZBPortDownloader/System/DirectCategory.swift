@@ -31,7 +31,9 @@ struct DirectIntake: Identifiable {
 
     let source: Source
     var watchedSource: WatchedNZBSource?
+    var watchedImportKey: String?
     var background = false
+    var isPostDetails = false
     var id: UUID {
         switch source {
         case .link(let link): link.id

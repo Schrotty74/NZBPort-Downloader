@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import Observation
+import os
 import DownloaderCore
 import UniformTypeIdentifiers
 
@@ -18,8 +19,11 @@ final class DirectDownloadsModel {
         var speed: Int64?
         var cachedSegments = 0
         var lastProgressUpdate = 0.0
+        var files: [Int: DirectDownloadEngine.FileActivity.FileProgress] = [:]
         var isPausing = false
         var isWaitingForProcessing = false
+        var isLookingForAlternativeNZB = false
+        var manifestRevision = 0
         var isDirectUnpacking = false
         var processingPhase: DirectDownloadEngine.ProcessingPhase?
         var presentSegments: Int { min(totalSegments, completedSegments + pendingCacheChecks) }
@@ -35,13 +39,41 @@ final class DirectDownloadsModel {
         return speeds.isEmpty ? nil : speeds.reduce(0, +)
     }
     private(set) var canUseQueue = true
+    private(set) var isResetting = false
     var notice: Notice?
     var showsOnboarding = false
     var settingsPage: DownloaderPanel?
     private static let onboardingKey = "hasFinishedInitialSetup"
     var inspectedJob: DirectDownloadJob?
     var categorySelection: DirectIntake?
-    var duplicateIntake: DirectIntake?
+    struct DuplicateImport {
+        let intake: DirectIntake
+        let reason: ImportDuplicateReason
+    }
+
+    enum ImportDuplicateReason {
+        case recent
+        case mediaVariant(String)
+
+        var heading: String {
+            switch self {
+            case .recent: L("Download bereits hinzugefügt")
+            case .mediaVariant: L("Mögliches Duplikat")
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .recent: L("Dieser Download wurde vor Kurzem hinzugefügt.")
+            case .mediaVariant(let title):
+                L("Derselbe Film oder dieselbe Folge ist bereits als „\(title)“ vorhanden.")
+            }
+        }
+    }
+
+    private(set) var duplicateImport: DuplicateImport?
+    var duplicateIntake: DirectIntake? { duplicateImport?.intake }
+    @ObservationIgnored private var watchedImports: Set<String> = []
     @ObservationIgnored private var recentIntakes: [SHA256.Digest: Date] = [:]
     var pendingIntakes: [DirectIntake] = []
     private(set) var currentIntake: DirectIntake?
@@ -49,8 +81,10 @@ final class DirectDownloadsModel {
     private(set) var handlerRegistered = false
     @ObservationIgnored var onInteractionRequired: (() -> Void)?
     @ObservationIgnored var onTerminalJob: ((DirectDownloadJob) -> Void)?
+    @ObservationIgnored var completedReleaseTitles: () -> [String] = { [] }
     @ObservationIgnored var onSettingsChanged: (() -> Void)?
     private(set) var resolvingLink = false
+    private(set) var canCancelDirectSearch = false
     @ObservationIgnored private(set) var linkTask: Task<Void, Never>?
     @ObservationIgnored private let resolveLink: (@Sendable (NZBLink) async throws -> NZBFile)?
 
@@ -59,6 +93,7 @@ final class DirectDownloadsModel {
     @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var processingWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     @ObservationIgnored private var serverBatch: (servers: [DirectDownloadEngine.ServerPool], budget: DownloadConnectionBudget)?
+    @ObservationIgnored private var activeDirectSearches = 0
     @ObservationIgnored private var canStartLookahead = false
 
     init(defaults: UserDefaults = .standard, directory: URL? = nil,
@@ -72,7 +107,11 @@ final class DirectDownloadsModel {
             try? JSONDecoder().decode(UsenetSettings.self, from: $0)
         }
         settings = saved ?? UsenetSettings()
-        do { jobs = try store.loadQueue() }
+        do {
+            let state = try store.loadQueueState()
+            jobs = state.jobs
+            watchedImports = state.watchedImports
+        }
         catch {
             canUseQueue = false
             notice = Notice(error: error)
@@ -152,6 +191,7 @@ final class DirectDownloadsModel {
 
     @discardableResult
     private func changeSettings(_ change: (inout UsenetSettings) -> Void) -> Bool {
+        guard !isResetting else { return false }
         var next = settings
         change(&next)
         do {
@@ -187,7 +227,37 @@ final class DirectDownloadsModel {
         }
     }
 
-    var canApplySettings: Bool { activeJob == nil && !resolvingLink && removingJob == nil }
+    var canApplySettings: Bool { !isResetting && activeJob == nil && !resolvingLink && removingJob == nil }
+
+    func resetDownloadData() async -> Bool {
+        guard canApplySettings else { return false }
+        let wasAvailable = canUseQueue
+        isResetting = true
+        canUseQueue = false
+        defer { isResetting = false }
+
+        do {
+            try await Task.detached { [store, jobs] in
+                try await store.resetDownloadData(for: jobs)
+            }.value
+            jobs.removeAll()
+            followNZBOptions.removeAll()
+            pendingIntakes.removeAll()
+            recentIntakes.removeAll()
+            watchedImports.removeAll()
+            categorySelection = nil
+            duplicateImport = nil
+            inspectedJob = nil
+            chosenPriority = .normal
+            notice = nil
+            canUseQueue = true
+            return true
+        } catch {
+            notice = Notice(error: error)
+            canUseQueue = wasAvailable
+            return false
+        }
+    }
 
     func applySettings(_ replacement: UsenetSettings) -> Bool {
         guard canApplySettings else {
@@ -212,17 +282,36 @@ final class DirectDownloadsModel {
     func addWatched(_ inputs: [WatchedNZBFile]) {
         guard canUseQueue else { return }
         for input in inputs {
-            queueIntake(DirectIntake(source: .file(input.file), watchedSource: input.source, background: true))
+            var digest = SHA256()
+            digest.update(data: Data(input.source.url.standardizedFileURL.path.utf8))
+            digest.update(data: Data([0]))
+            digest.update(data: input.file.data)
+            let key = digest.finalize().map { String(format: "%02x", $0) }.joined()
+            guard !watchedImports.contains(key) else { continue }
+            queueIntake(DirectIntake(source: .file(input.file), watchedSource: input.source,
+                                     watchedImportKey: key, background: true))
         }
     }
 
     func pasteLink(background: Bool = false) {
         guard let text = NSPasteboard.general.string(forType: .string) else {
-            notice = Notice(text: "In der Zwischenablage liegt kein Link.", isError: true)
+            notice = Notice(text: "In der Zwischenablage liegt kein Text.", isError: true)
             if background { onInteractionRequired?() }
             return
         }
-        addLink(text, background: background)
+        addClipboardText(text, background: background)
+    }
+
+    func addClipboardText(_ input: String, background: Bool = false) {
+        guard canUseQueue else { return }
+        if input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("nzblnk:") {
+            addLink(input, background: background)
+        } else {
+            do {
+                let link = try NZBLink(postDetails: input)
+                queueIntake(DirectIntake(source: .link(link), background: background, isPostDetails: true))
+            } catch { reportIntakeError(error, background: background) }
+        }
     }
 
     func addLink(_ input: String, background: Bool = false) {
@@ -254,34 +343,58 @@ final class DirectDownloadsModel {
 
     private func processNextIntake() {
         guard !resolvingLink, categorySelection == nil, duplicateIntake == nil, !pendingIntakes.isEmpty else { return }
+        while let key = pendingIntakes.first?.watchedImportKey, watchedImports.contains(key) {
+            pendingIntakes.removeFirst()
+        }
+        guard !pendingIntakes.isEmpty else { return }
         let intake = pendingIntakes.removeFirst()
-        recentIntakes = recentIntakes.filter { Date().timeIntervalSince($0.value) < 600 }
-        if recentIntakes[intake.fingerprint] != nil {
-            duplicateIntake = intake
+        if let reason = duplicateReason(for: intake) {
+            duplicateImport = DuplicateImport(intake: intake, reason: reason)
             if intake.background { onInteractionRequired?() }
         } else {
             beginIntake(intake)
         }
     }
 
+    private func duplicateReason(for intake: DirectIntake) -> ImportDuplicateReason? {
+        recentIntakes = recentIntakes.filter { Date().timeIntervalSince($0.value) < 600 }
+        if recentIntakes[intake.fingerprint] != nil { return .recent }
+        guard let identity = MediaReleaseIdentity(title: intake.title) else { return nil }
+
+        let allowsFirstCorrection = settings.allowsCorrectedReleases && MediaReleaseIdentity.isCorrection(intake.title)
+        func matches(_ title: String) -> Bool {
+            MediaReleaseIdentity(title: title) == identity
+                && (!allowsFirstCorrection || MediaReleaseIdentity.isCorrection(title))
+        }
+
+        for job in jobs.reversed() where job.state != .failed && job.state != .finished {
+            if let original = job.searchTitle, matches(original) { return .mediaVariant(original) }
+            if matches(job.title) { return .mediaVariant(job.title) }
+        }
+        return completedReleaseTitles().first(where: matches).map(ImportDuplicateReason.mediaVariant)
+    }
+
     func resolveDuplicate(_ intake: DirectIntake, add: Bool) {
         guard duplicateIntake?.id == intake.id else { return }
-        duplicateIntake = nil
+        duplicateImport = nil
         if add { beginIntake(intake) } else { processNextIntake() }
     }
 
     private func beginIntake(_ intake: DirectIntake) {
         chosenPriority = .normal
-        if settings.visibleCategories.isEmpty {
-            resolve(intake, category: nil)
-        } else if settings.automaticallyCategorizes,
-           let suggestion = settings.suggestedCategory(for: intake.title),
-           let category = settings.visibleCategories.first(where: { $0.id == suggestion }) {
+        if let category = suggestedDestination(for: intake) {
             resolve(intake, category: category)
+        } else if settings.visibleCategories.isEmpty || intake.isPostDetails {
+            resolve(intake, category: nil)
         } else {
             categorySelection = intake
             if intake.background { onInteractionRequired?() }
         }
+    }
+
+    private func suggestedDestination(for intake: DirectIntake) -> DirectCategory? {
+        guard settings.automaticallyCategorizes, let suggestion = settings.suggestedCategory(for: intake.title) else { return nil }
+        return settings.visibleCategories.first { $0.id == suggestion }
     }
 
     func selectCategory(_ category: DirectCategory, for intake: DirectIntake) {
@@ -351,6 +464,10 @@ final class DirectDownloadsModel {
         changeSettings { $0.indexers = indexers }
     }
 
+    func setAllowsCorrectedReleases(_ enabled: Bool) {
+        changeSettings { $0.allowsCorrectedReleases = enabled }
+    }
+
     func setAddsDownloadsPaused(_ paused: Bool) {
         changeSettings { $0.addsDownloadsPaused = paused }
     }
@@ -380,6 +497,18 @@ final class DirectDownloadsModel {
     func setExtensionFilter(_ filter: DownloadExtensionFilter) -> Bool {
         guard filter.isValid else { return false }
         return changeSettings { $0.extensionFilter = filter }
+    }
+
+    func setChecksAvailabilityBeforeDownload(_ enabled: Bool) {
+        changeSettings { $0.checksAvailabilityBeforeDownload = enabled }
+    }
+
+    func setOnlyPostProcessesVerifiedJobs(_ enabled: Bool) {
+        changeSettings { $0.onlyPostProcessesVerifiedJobs = enabled }
+    }
+
+    func setAlwaysDownloadsPAR2(_ enabled: Bool) {
+        changeSettings { $0.alwaysDownloadsPAR2 = enabled }
     }
 
     func setArchiveExtractionMode(_ mode: ArchiveExtractionMode) {
@@ -488,30 +617,54 @@ final class DirectDownloadsModel {
         }
     }
 
-    private func nzb(for intake: DirectIntake) async throws -> NZBFile {
+    private func nzb(for intake: DirectIntake, cancellable: Bool = false) async throws -> NZBFile {
         switch intake.source {
         case .file(let file): return file
         case .link(let link):
             if let resolveLink { return try await resolveLink(link) }
-            return try await settings.indexers.resolver().fileForDirectDownload(link)
+            return try await settings.indexers.resolver { link in
+                try await self.searchUsenet(link, cancellable: cancellable)
+            }.fileForDirectDownload(link)
         }
+    }
+
+    private func searchUsenet(_ link: NZBLink, cancellable: Bool) async throws -> NZBFile {
+        try NNTPDirectSearch.validateInput(link)
+        let batch = try currentServerBatch()
+        serverBatch = batch
+        activeDirectSearches += 1
+        if cancellable { canCancelDirectSearch = true }
+        defer {
+            if cancellable { canCancelDirectSearch = false }
+            activeDirectSearches -= 1
+            if activeJob == nil, activeDirectSearches == 0 { serverBatch = nil }
+        }
+        let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/nntp-direct-search")
+        return try await NNTPDirectSearch.find(link, servers: batch.servers, budget: batch.budget, helper: helper)
+    }
+
+    func cancelDirectSearch() {
+        if canCancelDirectSearch { linkTask?.cancel() }
     }
 
     private func resolve(_ intake: DirectIntake, category: DirectCategory?) {
         let destination = category.map { settings.folder(for: $0) } ?? settings.destination
-        let paused = settings.addsDownloadsPaused
+        let paused = intake.isPostDetails || settings.addsDownloadsPaused
         let priority = chosenPriority
         currentIntake = intake
         resolvingLink = true
         linkTask = Task {
             defer {
+                linkTask = nil
                 resolvingLink = false
                 currentIntake = nil
                 processNextIntake()
             }
             do {
-                let file = try await nzb(for: intake)
-                try enqueue(file, destination: destination, category: category, priority: priority, paused: paused)
+                let file = try await nzb(for: intake, cancellable: true)
+                try Task.checkCancellation()
+                try enqueue(file, destination: destination, category: category, priority: priority, paused: paused,
+                            source: intake.source, watchedImportKey: intake.watchedImportKey)
                 recentIntakes[intake.fingerprint] = Date()
                 if let source = intake.watchedSource, settings.trashesImportedNZBs {
                     let bytes = file.data
@@ -519,20 +672,24 @@ final class DirectDownloadsModel {
                     catch { notice = Notice(error: error) }
                 }
                 if !paused { startNextAutomaticJob() }
-            } catch { reportIntakeError(error, background: intake.background) }
+            } catch {
+                if !Task.isCancelled { reportIntakeError(error, background: intake.background) }
+            }
         }
     }
 
     enum MobileImportProblem: Error {
-        case unavailable, busy, duplicate, categoryRequired, invalidCategory
+        case unavailable, busy, categoryRequired, invalidCategory
+        case duplicate(ImportDuplicateReason)
     }
 
-    func importFromMobile(_ source: DirectIntake.Source, categoryID: String?) async throws {
+    func importFromMobile(_ source: DirectIntake.Source, categoryID: String?,
+                          isPostDetails: Bool = false, allowDuplicate: Bool = false) async throws {
         guard canUseQueue else { throw MobileImportProblem.unavailable }
         guard !resolvingLink, categorySelection == nil, duplicateIntake == nil else {
             throw MobileImportProblem.busy
         }
-        let intake = DirectIntake(source: source)
+        let intake = DirectIntake(source: source, isPostDetails: isPostDetails)
         let category: DirectCategory?
         if categoryID == "default" {
             category = nil
@@ -541,21 +698,19 @@ final class DirectDownloadsModel {
                 throw MobileImportProblem.invalidCategory
             }
             category = selected
-        } else if settings.visibleCategories.isEmpty {
+        } else if let selected = suggestedDestination(for: intake) {
+            category = selected
+        } else if settings.visibleCategories.isEmpty || intake.isPostDetails {
             category = nil
         } else {
-            guard settings.automaticallyCategorizes,
-                  let suggestion = settings.suggestedCategory(for: intake.title),
-                  let selected = settings.visibleCategories.first(where: { $0.id == suggestion }) else {
-                throw MobileImportProblem.categoryRequired
-            }
-            category = selected
+            throw MobileImportProblem.categoryRequired
         }
         let fingerprint = intake.fingerprint
-        recentIntakes = recentIntakes.filter { Date().timeIntervalSince($0.value) < 600 }
-        guard recentIntakes[fingerprint] == nil else { throw MobileImportProblem.duplicate }
+        if !allowDuplicate, let reason = duplicateReason(for: intake) {
+            throw MobileImportProblem.duplicate(reason)
+        }
         let destination = category.map { settings.folder(for: $0) } ?? settings.destination
-        let paused = settings.addsDownloadsPaused
+        let paused = intake.isPostDetails || settings.addsDownloadsPaused
         currentIntake = intake
         resolvingLink = true
         defer {
@@ -565,18 +720,25 @@ final class DirectDownloadsModel {
         }
         let file = try await nzb(for: intake)
         try Task.checkCancellation()
-        try enqueue(file, destination: destination, category: category, priority: .normal, paused: paused)
+        try enqueue(file, destination: destination, category: category, priority: .normal, paused: paused, source: intake.source)
         recentIntakes[fingerprint] = Date()
         if !paused { startNextAutomaticJob() }
     }
 
     private func enqueue(_ file: NZBFile, destination: URL, category: DirectCategory?,
-                         priority: DirectDownloadJob.Priority, paused: Bool) throws {
+                         priority: DirectDownloadJob.Priority, paused: Bool, source: DirectIntake.Source,
+                         watchedImportKey: String? = nil) throws {
         var job = DirectDownloadJob(title: file.title, destination: destination)
         if let category {
             job.category = category.id
             job.categoryName = category.customTitle
             if category.kind == nil { job.mediaKind = CategoryRecognition.Kind.detect(in: file.title).rawValue }
+        }
+        job.searchTitle = file.title
+        job.searchProvider = file.searchProvider
+        if case .link(let link) = source {
+            job.searchHeader = link.header
+            job.searchGroups = link.groups
         }
         job.priority = priority
         job.downloadDestination = settings.destination
@@ -586,7 +748,7 @@ final class DirectDownloadsModel {
         if paused { job.state = .paused }
         do {
             try store.saveManifest(file.data, for: job)
-            try persist(jobs + [job])
+            try persist(jobs + [job], watchedImportKey: watchedImportKey)
         } catch {
             try? store.clearCache(for: job.id)
             throw error
@@ -598,7 +760,9 @@ final class DirectDownloadsModel {
         if let transfer = transfers[job.id] {
             if transfer.isPausing { return L("Wird pausiert …") }
             if transfer.isWaitingForProcessing { return L("Wartet auf Nachbearbeitung") }
+            if transfer.isLookingForAlternativeNZB { return L("Andere Suchdienste werden nach einer vollständigen NZB durchsucht …") }
             switch transfer.processingPhase {
+            case .checkingAvailability: return L("Artikelverfügbarkeit wird geprüft …")
             case .preparing: return L("Dateien werden vorbereitet …")
             case .repairing: return L("PAR2-Dateien werden geprüft und zur Reparatur verwendet …")
             case .extracting: return L("Dateien werden entpackt …")
@@ -734,6 +898,25 @@ final class DirectDownloadsModel {
     }
 
     @discardableResult
+    func renameDownload(_ id: UUID, to input: String) -> Bool {
+        guard let name = DirectDownloadJob.validatedTitle(input),
+              var job = jobs.first(where: { $0.id == id }), canChangeDestination(of: job) else { return false }
+        guard job.title != name else { return true }
+        job.rename(to: name)
+        if let category = job.category, CategoryRecognition.Kind(rawValue: category) == nil {
+            job.mediaKind = CategoryRecognition.Kind.detect(in: name).rawValue
+        }
+        do {
+            try save(job)
+            if inspectedJob?.id == id { inspectedJob = job }
+            return true
+        } catch {
+            notice = Notice(error: error)
+            return false
+        }
+    }
+
+    @discardableResult
     func changeDestination(of id: UUID, to category: DirectCategory?) -> Bool {
         changeDestination(of: id) { job in
             job.destination = category.map { settings.folder(for: $0) } ?? settings.destination
@@ -783,21 +966,21 @@ final class DirectDownloadsModel {
         }
     }
 
+    private func currentServerBatch() throws -> (servers: [DirectDownloadEngine.ServerPool], budget: DownloadConnectionBudget) {
+        if let serverBatch { return serverBatch }
+        let servers = try settings.servers.filter(\.enabled).map { profile in
+            DirectDownloadEngine.ServerPool(server: try profile.connection(), connections: profile.connections)
+        }
+        guard !servers.isEmpty else { throw RelayError.message("Enable at least one Usenet server.") }
+        return (servers, DownloadConnectionBudget(serverLimits: servers.map(\.connections)))
+    }
+
     private func start(_ id: UUID) {
         guard canUseQueue, !settings.queuePaused, transfers[id] == nil, removingJob == nil, followNZBOptions[id] == nil,
               var job = jobs.first(where: { $0.id == id }), job.state != .finished else { return }
         let isLookahead = activeJob != nil
         do {
-            let batch: (servers: [DirectDownloadEngine.ServerPool], budget: DownloadConnectionBudget)
-            if let serverBatch {
-                batch = serverBatch
-            } else {
-                let servers = try settings.servers.filter(\.enabled).map { profile in
-                    DirectDownloadEngine.ServerPool(server: try profile.connection(), connections: profile.connections)
-                }
-                guard !servers.isEmpty else { throw RelayError.message("Enable at least one Usenet server.") }
-                batch = (servers, DownloadConnectionBudget(serverLimits: servers.map(\.connections)))
-            }
+            let batch = try currentServerBatch()
             var needsSave = job.state != .paused || job.error != nil
             if job.downloadDestination == nil, !FileManager.default.fileExists(atPath: job.downloadOutput.path) {
                 job.downloadDestination = settings.destination
@@ -814,6 +997,7 @@ final class DirectDownloadsModel {
             transfers[id] = Transfer()
             notice = nil
             let engine = DirectDownloadEngine(store: store)
+            let fileActivity = DirectDownloadEngine.FileActivity()
             let helpers = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers", isDirectory: true)
             let extractionMode = settings.archiveExtractionMode
             let unrar = extractionMode.usesUnRAR ? helpers.appendingPathComponent("unrar") : nil
@@ -830,22 +1014,40 @@ final class DirectDownloadsModel {
                     try Task.checkCancellation()
                     let preparedRAR: PreparedRARExtraction?
                     do {
-                        let meter = Task { await measureDownloadSpeed(for: id) }
+                        let meter = Task { await measureTransfer(for: id, fileActivity: fileActivity) }
                         defer {
                             meter.cancel()
                             transfers[id]?.speed = nil
+                            transfers[id]?.files = fileActivity.snapshot
                         }
-                        preparedRAR = try await engine.runForProcessing(
-                            job, servers: batch.servers, budget: batch.budget, isLookahead: isLookahead,
-                            lookaheadGeneration: generation, unrar: directUnrar, par2: par2,
-                            mayStartDirectUnpack: { await self.activeJob == id },
-                            onDirectUnpackActivity: { active in await self.updateDirectUnpack(active, for: id) },
-                            onConnectionReleased: {
-                                await self.allowLookahead(after: id, generation: generation, budget: batch.budget)
-                            }, onRepair: {
-                                await self.updateProcessingPhase(.repairing, for: id)
-                            }, progress: report
-                        ).preparedRAR
+                        let runningJob = job
+                        let onlyVerified = settings.onlyPostProcessesVerifiedJobs
+                        let alwaysDownloadsPAR2 = settings.alwaysDownloadsPAR2
+                        let checksAvailability = settings.checksAvailabilityBeforeDownload
+                        let run: @Sendable () async throws -> PreparedRARExtraction? = {
+                            try await engine.runForProcessing(
+                                runningJob, servers: batch.servers, budget: batch.budget, isLookahead: isLookahead,
+                                lookaheadGeneration: generation, unrar: directUnrar, par2: par2,
+                                alwaysDownloadsPAR2: alwaysDownloadsPAR2,
+                                checksAvailabilityBeforeDownload: checksAvailability,
+                                onlyPostProcessesVerifiedJobs: onlyVerified,
+                                onAvailabilityCheck: { checking in
+                                    await self.updateProcessingPhase(checking ? .checkingAvailability : nil, for: id)
+                                },
+                                mayStartDirectUnpack: { await self.activeJob == id },
+                                onDirectUnpackActivity: { active in await self.updateDirectUnpack(active, for: id) },
+                                onConnectionReleased: {
+                                    await self.allowLookahead(after: id, generation: generation, budget: batch.budget)
+                                }, onRepair: {
+                                    await self.updateProcessingPhase(.repairing, for: id)
+                                }, fileActivity: fileActivity, progress: report
+                            ).preparedRAR
+                        }
+                        do { preparedRAR = try await run() }
+                        catch let error as IncompleteUsenetDownload {
+                            preparedRAR = try await findAndDownloadAlternative(
+                                for: runningJob, after: error, activity: fileActivity, run: run)
+                        }
                     }
                     defer { preparedRAR?.discard() }
                     try Task.checkCancellation()
@@ -914,6 +1116,51 @@ final class DirectDownloadsModel {
         } catch { notice = Notice(error: error) }
     }
 
+    private func findAndDownloadAlternative(
+        for job: DirectDownloadJob, after failure: IncompleteUsenetDownload,
+        activity: DirectDownloadEngine.FileActivity, run: @escaping @Sendable () async throws -> PreparedRARExtraction?
+    ) async throws -> PreparedRARExtraction? {
+        showAlternativeSearch(for: job.id)
+        defer { transfers[job.id]?.isLookingForAlternativeNZB = false }
+        let lookup = try store.alternateSearchLink(for: job)
+        let resolver = settings.indexers.resolver(directSearch: nil)
+        let prepared = OSAllocatedUnfairLock<PreparedRARExtraction?>(initialState: nil)
+        do {
+            _ = try await resolver.fileForDirectDownload(lookup, excluding: job.searchProvider) { file in
+                try await self.beginAlternative(file, for: job, activity: activity)
+                do {
+                    let result = try await run()
+                    prepared.withLock { $0 = result }
+                } catch let error as IncompleteUsenetDownload {
+                    await self.showAlternativeSearch(for: job.id)
+                    throw error
+                }
+            }
+        } catch {
+            prepared.withLock { $0 }?.discard()
+            try Task.checkCancellation()
+            let suffix = Localization.string("No complete alternative NZB could be obtained from the other search services.",
+                                             table: "Errors")
+            throw RelayError.message("\(failure.localizedDescription) \(suffix)")
+        }
+        return prepared.withLock { $0 }
+    }
+
+    private func showAlternativeSearch(for id: UUID) {
+        transfers[id]?.processingPhase = nil
+        transfers[id]?.isLookingForAlternativeNZB = true
+    }
+
+    private func beginAlternative(_ file: NZBFile, for job: DirectDownloadJob,
+                                  activity: DirectDownloadEngine.FileActivity) throws {
+        try Task.checkCancellation()
+        try store.useAlternateManifest(file, for: job)
+        let wasPausing = transfers[job.id]?.isPausing ?? false
+        let revision = (transfers[job.id]?.manifestRevision ?? 0) + 1
+        transfers[job.id] = Transfer(isPausing: wasPausing, manifestRevision: revision)
+        activity.reset()
+    }
+
     @discardableResult
     func chooseFollowNZBs(for id: UUID, optionID: UUID? = nil) async -> Bool {
         guard removingJob == nil, transfers[id] == nil,
@@ -960,6 +1207,7 @@ final class DirectDownloadsModel {
             next.mediaKind = job.mediaKind
             next.priority = job.priority
             next.processingMode = job.processingMode
+            next.searchTitle = entries.count == 1 ? job.searchTitle : entry.title
             next.downloadDestination = job.downloadDestination ?? settings.destination
             next.usesDownloadWorkspace = true
             next.usesDirectWrite = true
@@ -1035,7 +1283,7 @@ final class DirectDownloadsModel {
         tasks[id] = nil
         if let activeJob {
             processingWaiters.removeValue(forKey: activeJob)?.resume()
-        } else {
+        } else if activeDirectSearches == 0 {
             serverBatch = nil
         }
         startNextAutomaticJob()
@@ -1057,8 +1305,12 @@ final class DirectDownloadsModel {
         }
     }
 
-    private func persist(_ next: [DirectDownloadJob]) throws {
-        try store.saveQueue(next)
+    private func persist(_ next: [DirectDownloadJob], watchedImportKey: String? = nil) throws {
+        guard !isResetting else { throw RelayError.message("A full app reset is in progress.") }
+        var receipts = watchedImports
+        if let watchedImportKey { receipts.insert(watchedImportKey) }
+        try store.saveQueue(next, watchedImports: receipts)
+        watchedImports = receipts
         jobs = next
     }
 
@@ -1070,7 +1322,7 @@ final class DirectDownloadsModel {
         transfers[id]?.isDirectUnpacking = active
     }
 
-    private func updateProcessingPhase(_ phase: DirectDownloadEngine.ProcessingPhase, for id: UUID) {
+    private func updateProcessingPhase(_ phase: DirectDownloadEngine.ProcessingPhase?, for id: UUID) {
         transfers[id]?.processingPhase = phase
     }
 
@@ -1088,7 +1340,7 @@ final class DirectDownloadsModel {
         transfers[id] = transfer
     }
 
-    private func measureDownloadSpeed(for id: UUID) async {
+    private func measureTransfer(for id: UUID, fileActivity: DirectDownloadEngine.FileActivity) async {
         var previousBytes: Int64 = 0
         var previousTime = ProcessInfo.processInfo.systemUptime
         while !Task.isCancelled {
@@ -1097,7 +1349,9 @@ final class DirectDownloadsModel {
             guard !Task.isCancelled, let transfer = transfers[id] else { return }
             let now = ProcessInfo.processInfo.systemUptime
             let bytes = transfer.downloadedBytes
-            if transfer.totalSegments > 0, transfer.completedSegments < transfer.totalSegments {
+            let files = fileActivity.snapshot
+            if files != transfer.files { transfers[id]?.files = files }
+            if bytes >= previousBytes, transfer.totalSegments > 0, transfer.completedSegments < transfer.totalSegments {
                 transfers[id]?.speed = Int64(Double(bytes - previousBytes) / (now - previousTime))
             }
             previousBytes = bytes

@@ -15,9 +15,11 @@ final class LanguageMenu: NSObject, NSMenuDelegate {
             let entry = NSMenuItem(title: language.title, action: #selector(selectLanguage(_:)), keyEquivalent: "")
             entry.target = self
             entry.representedObject = language.rawValue
+            entry.toolTip = AppTooltips.text(L("Verwendet diese Sprache für die App."))
             entry.state = language == settings.selection ? .on : .off
             menu.addItem(entry)
         }
+        item.toolTip = AppTooltips.text(L("Ändert die Sprache der App."))
         item.submenu = menu
         return item
     }

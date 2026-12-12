@@ -4,6 +4,7 @@ public struct NZBFile: Sendable, Identifiable {
     public let id: UUID
     public let title: String
     public let data: Data
+    public internal(set) var searchProvider: String?
 
     public init(url: URL) throws {
         let scoped = url.startAccessingSecurityScopedResource()

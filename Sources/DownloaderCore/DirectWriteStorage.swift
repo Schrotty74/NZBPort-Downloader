@@ -65,6 +65,8 @@ actor DirectWriteStorage {
         receipts[file]?.count == manifest.segments.count
     }
 
+    func resetAssembly(in directory: URL) { publishedNames.removeValue(forKey: directory) }
+
     func markDownloadFinished() { downloadFinished = true }
     func markDownloadFailed() { downloadFailed = true }
 

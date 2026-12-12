@@ -8,6 +8,7 @@ import DownloaderCore
 struct DownloadHistoryEntry: Codable, Identifiable, Sendable {
     let id: UUID
     let title: String
+    let originalReleaseTitle: String?
     let category: String?
     let state: DirectDownloadJob.State
     let date: Date
@@ -17,6 +18,7 @@ struct DownloadHistoryEntry: Codable, Identifiable, Sendable {
     init(job: DirectDownloadJob, date: Date = .now) {
         id = job.id
         title = job.title
+        originalReleaseTitle = job.searchTitle == job.title ? nil : job.searchTitle
         category = job.categoryName ?? job.category.flatMap(CategoryRecognition.Kind.init(rawValue:))?.title
         state = job.state
         self.date = job.completedAt ?? date
@@ -72,6 +74,12 @@ final class DownloadHistoryController {
         entries = Array(entries.prefix(10))
         saveHistory()
         postNotification(for: entry)
+    }
+
+    var completedReleaseTitles: [String] {
+        entries.filter { $0.state == .finished }.flatMap { entry in
+            [entry.originalReleaseTitle, entry.title].compactMap { $0 }
+        }
     }
 
     func reloadPreference() {
@@ -193,8 +201,11 @@ struct DownloadHistoryView: View {
                     Text(L("Verlauf konnte nicht geleert werden.")).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button(L("Verlauf leeren …"), systemImage: "trash") { confirmsClear = true }
-                    .disabled(controller.entries.isEmpty)
+                relayDestructiveButton { confirmsClear = true } label: {
+                    Label(L("Verlauf leeren …"), systemImage: "trash")
+                }
+                .disabled(controller.entries.isEmpty)
+                .appTooltip(L("Verlauf leeren …"))
             }
             .padding(16)
         }
@@ -205,6 +216,7 @@ struct DownloadHistoryView: View {
         .id(language.effectiveLanguage)
         .alert(L("Downloadverlauf leeren?"), isPresented: $confirmsClear) {
             Button(L("Abbrechen"), role: .cancel) {}
+                .appTooltip(L("Abbrechen"))
             Button(L("Verlauf leeren"), role: .destructive) {
                 do {
                     try controller.clearHistory()
@@ -213,6 +225,7 @@ struct DownloadHistoryView: View {
                     clearFailed = true
                 }
             }
+            .appTooltip(L("Verlauf leeren"))
         } message: {
             Text(L("Alle Einträge werden aus dem Verlauf entfernt. Heruntergeladene Dateien bleiben erhalten."))
         }

@@ -17,7 +17,7 @@ import Testing
     settings.addsDownloadsPaused = true
     defaults.set(try JSONEncoder().encode(settings), forKey: UsenetSettings.storageKey)
     let model = DirectDownloadsModel(defaults: defaults, directory: root) { link in
-        try NZBFile(data: fileData, filename: "\(link.title).nzb")
+        try NZBExport.file(data: fileData, title: link.title, password: link.password)
     }
 
     let code = UUID().uuidString
@@ -231,4 +231,77 @@ import Testing
     #expect(model.jobs.map(\.title) == ["first", "second"])
     #expect(model.jobs.allSatisfy { $0.state == .queued })
     #expect(try await request(followUp, data: all).0 == 404)
+
+    model.setAddsDownloadsPaused(false)
+    let block = try JSONEncoder().encode(["link": """
+        Group(s)
+        alt.binaries.test | alt.binaries.fixture
+        Header
+        fixture-block
+        Dateiname für SABnzbd und Newsleecher
+        Fixture Transfer{{http-test-pass}}
+        """])
+    #expect(try await request("/api/jobs", data: block, type: "application/json").0 == 201)
+    let imported = try #require(model.jobs.last)
+    #expect(imported.title == "Fixture Transfer" && imported.state == .paused && imported.category == nil)
+    let titlePath = "/api/jobs/\(imported.id)/title"
+    let newName = Data(#"{"title":"Web Test.2024.1080p"}"#.utf8)
+    #expect(try await request(titlePath, data: newName, type: "application/json", authorized: false).0 == 401)
+    #expect(try await request(titlePath, data: Data(#"{"title":"../bad"}"#.utf8), type: "application/json").0 == 400)
+    #expect(try await request(titlePath, data: newName, type: "application/json").0 == 200)
+    let renamed = try #require(DirectDownloadsModel(defaults: defaults, directory: root).jobs.last)
+    #expect(renamed.title == "Web Test.2024.1080p")
+    #expect(renamed.downloadOutput == imported.downloadOutput)
+    let savedManifest = try DirectDownloadStore(root: root).manifestData(for: renamed.id)
+    #expect(String(decoding: savedManifest, as: UTF8.self).contains(#"<meta type="password">http-test-pass</meta>"#))
+
+    for entry in model.jobs {
+        #expect(try await request("/api/jobs/\(entry.id)/remove", data: Data()).0 == 200)
+    }
+    #expect(model.jobs.isEmpty)
+    let duplicate = try await request("/api/jobs", data: block, type: "application/json")
+    #expect(duplicate.0 == 409)
+    let conflict = try JSONSerialization.jsonObject(with: duplicate.1) as? [String: String]
+    #expect(conflict?["code"] == "duplicateImport")
+    #expect(model.jobs.isEmpty)
+    var confirmed = try #require(JSONSerialization.jsonObject(with: block) as? [String: Any])
+    confirmed["allowDuplicate"] = true
+    let repeated = try JSONSerialization.data(withJSONObject: confirmed)
+    #expect(try await request("/api/jobs", data: repeated, type: "application/json", authorized: false).0 == 401)
+    #expect(try await request("/api/jobs", data: repeated, type: "application/json").0 == 201)
+    #expect(model.jobs.count == 1 && model.jobs.first?.state == .paused)
+
+    let fileRoute = "/api/jobs?filename=Duplicate.nzb&category=default"
+    #expect(try await request(fileRoute, data: fileData, type: "application/octet-stream").0 == 409)
+    #expect(try await request(fileRoute + "&allowDuplicate=true", data: fileData, type: "application/octet-stream").0 == 201)
+}
+
+@MainActor @Test func webImportOffersToAddARecognizedResolutionVariantAnyway() async throws {
+    let name = "NZBPortDownloader.MobileVariants.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer {
+        defaults.removePersistentDomain(forName: name)
+        try? FileManager.default.removeItem(at: root)
+    }
+    let model = DirectDownloadsModel(defaults: defaults, directory: root)
+    model.setAddsDownloadsPaused(true)
+    func request(_ title: String, id: String, allowDuplicate: Bool = false) async -> LocalHTTPResponse {
+        let xml = "<nzb><file><segments><segment number='1'>\(id)@example.invalid</segment></segments></file></nzb>"
+        let target = "/api/jobs?category=default&filename=\(title).nzb" + (allowDuplicate ? "&allowDuplicate=true" : "")
+        return await MobileDownloadsAPI.handle(
+            LocalHTTPRequest(method: "POST", target: target, headers: ["content-type": "application/x-nzb"],
+                             body: Data(xml.utf8)), downloads: model)
+    }
+    let original = "Example.Series.S01E02.720p.WEB.H264"
+    let variant = "Example.Series.S01E02.2160p.WEB.H265"
+    #expect(await request(original, id: "original").status == .created)
+    let response = await request(variant, id: "variant")
+    #expect(response.status == .conflict)
+    let details = try #require(JSONSerialization.jsonObject(with: response.body) as? [String: String])
+    #expect(details["code"] == "duplicateImport")
+    #expect(details["message"]?.contains(original) == true)
+    #expect(model.jobs.count == 1)
+    #expect(await request(variant, id: "variant", allowDuplicate: true).status == .created)
+    #expect(model.jobs.count == 2)
 }

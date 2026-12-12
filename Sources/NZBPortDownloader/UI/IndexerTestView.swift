@@ -53,8 +53,10 @@ struct IndexerTestView: View {
             HStack {
                 Spacer()
                 Button(L("Schließen")) { dismiss() }
+                    .appTooltip(L("Schließen"))
                     .keyboardShortcut(.cancelAction)
                 Button(L("Suchdienst testen"), action: startTest)
+                    .appTooltip(L("Suchdienst testen"))
                     .keyboardShortcut(.defaultAction)
                     .disabled(isTesting || (indexer != .easynews && link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
             }

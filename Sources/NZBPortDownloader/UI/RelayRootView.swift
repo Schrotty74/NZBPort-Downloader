@@ -40,6 +40,7 @@ struct RelayRootView: View {
     let mobileAccess: MobileDownloadsAccess
     var applyBackup: (DownloaderSettingsBackup) -> Void
     var resetSettings: () -> Void
+    var resetApp: () -> Void = {}
     var openPanel: (DownloaderPanel) -> Void
     var goBack: () -> Void
     var openHistory: () -> Void
@@ -80,23 +81,29 @@ struct RelayRootView: View {
 
     private var optionsMenu: some View {
         Menu {
-            Button(L("NZBlnk aus Zwischenablage"), systemImage: "doc.on.clipboard") { model.pasteLink() }
-            Button(L("Kategorien …"), systemImage: "folder") { openPanel(.categories) }
-            Button(L("Suchdienste"), systemImage: "magnifyingglass") { openPanel(.indexers) }
-            Button(L("Downloadverlauf"), systemImage: "clock", action: openHistory)
+            Button(WindowOptionsEntry.clipboard.title, systemImage: WindowOptionsEntry.clipboard.symbol) { model.pasteLink() }
+                .appTooltip(WindowOptionsEntry.clipboard.tooltip)
+            Button(WindowOptionsEntry.categories.title, systemImage: WindowOptionsEntry.categories.symbol) { openPanel(.categories) }
+                .appTooltip(WindowOptionsEntry.categories.tooltip)
+            Button(WindowOptionsEntry.indexers.title, systemImage: WindowOptionsEntry.indexers.symbol) { openPanel(.indexers) }
+                .appTooltip(WindowOptionsEntry.indexers.tooltip)
+            Button(WindowOptionsEntry.history.title, systemImage: WindowOptionsEntry.history.symbol, action: openHistory)
+                .appTooltip(WindowOptionsEntry.history.tooltip)
             Divider()
-            Menu(L("Einstellungen"), systemImage: "gearshape") {
+            Menu(WindowOptionsEntry.settings.title, systemImage: WindowOptionsEntry.settings.symbol) {
                 DownloaderSettingsMenu(model: model, watcher: watcher, history: history, appearance: appearance,
                                        language: language, loginItem: loginItem, open: openPanel)
             }
-            Button(L("Über NZBPort Downloader"), systemImage: "info.circle") { openPanel(.about) }
+            .appTooltip(WindowOptionsEntry.settings.tooltip)
+            Button(WindowOptionsEntry.about.title, systemImage: WindowOptionsEntry.about.symbol) { openPanel(.about) }
+                .appTooltip(WindowOptionsEntry.about.tooltip)
         } label: {
             Image(systemName: "gearshape")
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help(L("App-Menü öffnen"))
+        .appTooltip(L("App-Menü öffnen"))
         .accessibilityLabel(L("App-Menü öffnen"))
     }
 
@@ -104,13 +111,18 @@ struct RelayRootView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: RelayTheme.sectionSpacing) {
                 if let notice = model.notice { NoticeView(notice: notice).id("directNotice") }
-                if let duplicate = model.duplicateIntake {
-                    GroupBox(L("Download bereits hinzugefügt")) {
+                if let duplicate = model.duplicateImport {
+                    GroupBox(duplicate.reason.heading) {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(duplicate.title)
+                            Text(duplicate.intake.title)
+                            if case .mediaVariant = duplicate.reason {
+                                Text(duplicate.reason.message).font(.caption).foregroundStyle(.secondary)
+                            }
                             HStack {
-                                Button(L("Trotzdem hinzufügen")) { model.resolveDuplicate(duplicate, add: true) }
-                                Button(L("Abbrechen"), role: .cancel) { model.resolveDuplicate(duplicate, add: false) }
+                                Button(L("Trotzdem hinzufügen")) { model.resolveDuplicate(duplicate.intake, add: true) }
+                                    .appTooltip(L("Fügt den bereits importierten Auftrag erneut hinzu."))
+                                Button(L("Abbrechen"), role: .cancel) { model.resolveDuplicate(duplicate.intake, add: false) }
+                                    .appTooltip(L("Schließt die Nachfrage und verwirft den doppelten Import."))
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -123,6 +135,10 @@ struct RelayRootView: View {
                     HStack {
                         ProgressView(L("NZB wird gesucht …"))
                         Text(intake.title).lineLimit(1)
+                        if model.canCancelDirectSearch {
+                            Button(L("Abbrechen"), action: model.cancelDirectSearch)
+                                .appTooltip(L("Bricht die laufende Direktsuche ab."))
+                        }
                     }
                 }
                 if !model.pendingIntakes.isEmpty {
@@ -134,9 +150,14 @@ struct RelayRootView: View {
                                 Button(L("NZB speichern …"), systemImage: "square.and.arrow.down") {
                                     model.saveNZB(for: intake)
                                 }.labelStyle(.iconOnly)
-                                Button(L("Entfernen"), systemImage: "minus.circle") {
+                                    .appTooltip(L("Speichert die NZB-Datei an einem gewählten Ort."))
+                                relayDestructiveButton {
                                     model.removePendingIntake(intake.id)
-                                }.labelStyle(.iconOnly)
+                                } label: {
+                                    Label(L("Entfernen"), systemImage: "minus.circle")
+                                        .labelStyle(.iconOnly)
+                                }
+                                .appTooltip(L("Entfernt diesen wartenden Import."))
                             }
                         }
                     }
@@ -187,6 +208,7 @@ struct RelayRootView: View {
             } else if let panel = model.settingsPage {
                 HStack(spacing: 12) {
                     Button(L("Zurück"), systemImage: "chevron.left", action: goBack)
+                        .appTooltip(L("Kehrt zur Downloadübersicht zurück."))
                     Text(panel.title).font(.headline)
                     Spacer(minLength: 0)
                 }
@@ -195,7 +217,8 @@ struct RelayRootView: View {
                 Divider()
                 DownloaderSettingsPageContent(
                     panel: panel, model: model, loginItem: loginItem, watcher: watcher,
-                    mobileAccess: mobileAccess, applyBackup: applyBackup, resetSettings: resetSettings, goBack: goBack,
+                    mobileAccess: mobileAccess, applyBackup: applyBackup, resetSettings: resetSettings,
+                    resetApp: resetApp, goBack: goBack,
                     reportOverflow: { fitSettings(panel, $0) }
                 )
                 .id(panel)
@@ -296,6 +319,7 @@ private struct IntakeCategoryView: View {
                     )) {
                         ForEach(DirectDownloadJob.Priority.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
+                    .appTooltip(L("Legt die Reihenfolge dieses Auftrags in der Warteschlange fest."))
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 115))], alignment: .leading) {
                     ForEach(categories) { category in
@@ -305,14 +329,18 @@ private struct IntakeCategoryView: View {
                             if category.id == suggested { Label(category.title, systemImage: "checkmark") }
                             else { Text(category.title) }
                         }
+                        .appTooltip(L("Fügt den Auftrag in dieser Kategorie hinzu."))
                     }
                 }
                 HStack {
                     if model.settings.visibleCategories.isEmpty {
                         Button(L("Standardordner")) { model.selectStandardFolder(for: intake) }
+                            .appTooltip(L("Fügt den Auftrag mit dem Standard-Zielordner hinzu."))
                     }
                     Button(L("NZB speichern …")) { model.saveNZB(for: intake) }
+                        .appTooltip(L("Speichert die NZB-Datei an einem gewählten Ort."))
                     Button(L("Abbrechen"), role: .cancel) { model.cancelCategorySelection() }
+                        .appTooltip(L("Verwirft den aktuellen Import."))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -339,64 +367,119 @@ struct DownloaderSettingsMenu: View {
     @Bindable var language: LanguageSettings
     let loginItem: LoginItemSettings
     let open: (DownloaderPanel) -> Void
+    @AppStorage(AppTooltips.preferenceKey) private var showsAppTooltips = true
 
     var body: some View {
+        Menu(L("Schalter"), systemImage: "switch.2") {
+            switches
+        }
+        .appTooltip(L("Schaltet einzelne App-Funktionen ein oder aus."))
+        Menu(L("Downloadordner"), systemImage: "folder.badge.plus") {
+            if let folder = watcher.folder {
+                Text(folder.lastPathComponent)
+                Button(L("Überwachung beenden")) { watcher.stop() }
+                    .appTooltip(L("Beendet den automatischen Import aus diesem Ordner."))
+            }
+            Button(L("Überwachten Ordner wählen …")) { watcher.chooseFolder() }
+                .appTooltip(L("Wählt den Ordner für den automatischen NZB-Import."))
+        }
+        .appTooltip(L("Verwaltet den Ordner für den automatischen NZB-Import."))
+        Button(L("Archiv entpacken"), systemImage: "archivebox") { open(.archiveExtraction) }
+            .appTooltip(L("Öffnet die Einstellungen für Entpacken, PAR2 und Vorabprüfung."))
+        Button(L("Dateiendungen"), systemImage: "line.3.horizontal.decrease") { open(.fileExtensions) }
+            .appTooltip(L("Legt fest, welche Dateiendungen am Ziel abgelegt werden."))
+        Button(L("Sortierung"), systemImage: "folder") { open(.sorting) }
+            .appTooltip(L("Bearbeitet die Sortiervorlagen für Filme und Serien."))
+        Button(L("Handy-Zugriff …"), systemImage: "iphone") { open(.mobileAccess) }
+            .appTooltip(L("Öffnet die Einstellungen für die Weboberfläche im Heimnetz."))
+        Divider()
+        Menu(L("Sprache"), systemImage: "globe") {
+            Picker(L("Sprache"), selection: $language.selection) {
+                ForEach(AppLanguage.allCases) { choice in Text(choice.title).tag(choice) }
+            }
+            .pickerStyle(.inline)
+        }
+        .appTooltip(L("Ändert die Sprache der App."))
+        Menu(L("Erscheinungsbild"), systemImage: "circle.lefthalf.filled") {
+            Picker(L("Farbschema"), selection: $appearance.mode) {
+                ForEach(AppAppearance.allCases) { Text($0.title).tag($0) }
+            }
+            .appTooltip(L("Wählt helles, dunkles oder systemabhängiges Aussehen."))
+            Picker(L("Farbthema"), selection: $appearance.theme) {
+                ForEach(ColorTheme.allCases) { theme in Text(theme.title).tag(theme) }
+            }
+            .appTooltip(L("Ändert das Farbthema der App."))
+            Picker(L("Fensterhintergrund"), selection: $appearance.background) {
+                ForEach(BackgroundStyle.allCases) { style in Text(style.title).tag(style) }
+            }
+            .appTooltip(L("Wählt den Fensterhintergrund."))
+        }
+        .appTooltip(L("Ändert Farben und Hintergrund der App."))
+        Divider()
+        Button(L("Einrichtung …"), systemImage: "wand.and.stars") { open(.setup) }
+            .appTooltip(L("Öffnet die Optionen für Einrichtung und Zurücksetzen."))
+        Button(L("Sicherung …"), systemImage: "externaldrive") { open(.backup) }
+            .appTooltip(L("Öffnet Import und Export der Einstellungen."))
+    }
+
+    @ViewBuilder private var switches: some View {
         Toggle(L("Neue Downloads pausiert hinzufügen"), isOn: Binding(
             get: { model.settings.addsDownloadsPaused }, set: { model.setAddsDownloadsPaused($0) }
         ))
+        .appTooltip(L("Neue Aufträge warten auf einen manuellen Start."))
+        Toggle(L("Korrigierte Releases zulassen"), isOn: Binding(
+            get: { model.settings.allowsCorrectedReleases }, set: { model.setAllowsCorrectedReleases($0) }
+        ))
+        .appTooltip(L("Lässt die erste mit PROPER, REAL oder REPACK gekennzeichnete Korrektur ohne Variantenwarnung zu."))
         Toggle(L("Bei mehreren Folge-NZBs nachfragen"), isOn: Binding(
             get: { model.settings.asksAboutMultipleFollowUpNZBs }, set: { model.setAsksAboutMultipleFollowUpNZBs($0) }
         ))
-        .help(L("Ohne Nachfrage werden alle gültigen Folge-NZBs übernommen."))
+        .appTooltip(L("Ohne Nachfrage werden alle gültigen Folge-NZBs übernommen."))
         Toggle(L("Punkte in Ordnernamen ersetzen"), isOn: Binding(
             get: { model.settings.replacesFolderDots }, set: { model.setReplacesFolderDots($0) }
         ))
-        .help(L("Ersetzt Punkte durch Leerzeichen in automatisch erstellten Zielordnern."))
+        .appTooltip(L("Ersetzt Punkte durch Leerzeichen in automatisch erstellten Zielordnern."))
         Toggle(L("Mitteilungen bei Abschluss und Fehler"), isOn: Binding(
             get: { history.notificationsEnabled },
             set: { enabled in Task { await history.setNotificationsEnabled(enabled) } }
         ))
         .disabled(history.requestingNotificationPermission)
+        .appTooltip(L("Benachrichtigt bei abgeschlossenen und fehlgeschlagenen Downloads."))
         if let message = history.notificationMessage { Text(message) }
         Toggle(L("Beim Anmelden starten"), isOn: Binding(
             get: { loginItem.requested }, set: { loginItem.setEnabled($0) }
         ))
         .disabled(loginItem.changing)
+        .appTooltip(L("Startet NZBPort Downloader bei der Anmeldung."))
         if loginItem.needsApproval {
             Button(L("In macOS erlauben …")) { loginItem.openSystemSettings() }
+                .appTooltip(L("Öffnet die macOS-Einstellungen für Anmeldeobjekte."))
         }
-        Menu(L("Downloadordner"), systemImage: "folder.badge.plus") {
-            if let folder = watcher.folder {
-                Text(folder.lastPathComponent)
-                Button(L("Überwachung beenden")) { watcher.stop() }
-            }
-            Button(L("Überwachten Ordner wählen …")) { watcher.chooseFolder() }
-            Toggle(L("Übernommene NZB-Dateien in den Papierkorb legen"), isOn: Binding(
-                get: { model.settings.trashesImportedNZBs }, set: { model.setTrashesImportedNZBs($0) }
-            ))
+        Toggle(L("Übernommene NZB-Dateien in den Papierkorb legen"), isOn: Binding(
+            get: { model.settings.trashesImportedNZBs }, set: { model.setTrashesImportedNZBs($0) }
+        ))
+        .appTooltip(L("Legt erfolgreich importierte NZB-Dateien in den Papierkorb."))
+        Toggle(L("Tooltips anzeigen"), isOn: $showsAppTooltips)
+            .appTooltip(L("Zeigt Kurzhinweise, wenn der Mauszeiger über einer Schaltfläche steht."))
+    }
+
+    static func applySymbols(to menu: NSMenu) {
+        guard menu.items.contains(where: { $0.title == L("Schalter") && $0.hasSubmenu }) else { return }
+        let symbols = [
+            L("Schalter"): "switch.2",
+            L("Downloadordner"): "folder.badge.plus",
+            L("Archiv entpacken"): "archivebox",
+            L("Dateiendungen"): "line.3.horizontal.decrease",
+            L("Sortierung"): "folder",
+            L("Handy-Zugriff …"): "iphone",
+            L("Sprache"): "globe",
+            L("Erscheinungsbild"): "circle.lefthalf.filled",
+            L("Einrichtung …"): "wand.and.stars",
+            L("Sicherung …"): "externaldrive"
+        ]
+        for item in menu.items {
+            if let symbol = symbols[item.title] { item.setAppMenuSymbol(symbol) }
         }
-        Button(L("Archiv entpacken"), systemImage: "archivebox") { open(.archiveExtraction) }
-        Button(L("Dateiendungen"), systemImage: "line.3.horizontal.decrease") { open(.fileExtensions) }
-        Button(L("Sortierung"), systemImage: "folder") { open(.sorting) }
-        Button(L("Handy-Zugriff …"), systemImage: "iphone") { open(.mobileAccess) }
-        Divider()
-        Picker(L("Sprache"), selection: $language.selection) {
-            ForEach(AppLanguage.allCases) { choice in Text(choice.title).tag(choice) }
-        }
-        Menu(L("Erscheinungsbild"), systemImage: "circle.lefthalf.filled") {
-            Picker(L("Farbschema"), selection: $appearance.mode) {
-                ForEach(AppAppearance.allCases) { Text($0.title).tag($0) }
-            }
-            Picker(L("Farbthema"), selection: $appearance.theme) {
-                ForEach(ColorTheme.allCases) { theme in Text(theme.title).tag(theme) }
-            }
-            Picker(L("Fensterhintergrund"), selection: $appearance.background) {
-                ForEach(BackgroundStyle.allCases) { style in Text(style.title).tag(style) }
-            }
-        }
-        Divider()
-        Button(L("Einrichtung …"), systemImage: "wand.and.stars") { open(.setup) }
-        Button(L("Sicherung …"), systemImage: "externaldrive") { open(.backup) }
     }
 }
 
@@ -418,6 +501,7 @@ private struct DownloaderSettingsPageContent: View {
     let mobileAccess: MobileDownloadsAccess
     let applyBackup: (DownloaderSettingsBackup) -> Void
     let resetSettings: () -> Void
+    let resetApp: () -> Void
     let goBack: () -> Void
     let reportOverflow: (CGFloat) -> Void
 
@@ -450,11 +534,13 @@ private struct DownloaderSettingsPageContent: View {
         case .sorting:
             DownloadSortingSettingsView(model: model, sorting: model.settings.sorting)
         case .setup:
-            DownloaderSetupSettingsView(model: model, resetSettings: resetSettings)
+            DownloaderSetupSettingsView(model: model, resetSettings: resetSettings, resetApp: resetApp)
         case .backup:
             DownloaderSettingsBackupView(settings: model.settings, launchAtLogin: loginItem.requested,
                                          watchedFolderPath: watcher.backupPath, mobileAccess: mobileAccess,
-                                         onApply: applyBackup, onReset: resetSettings)
+                                         canReset: model.canApplySettings,
+                                         onApply: applyBackup, onReset: resetSettings, onFullReset: resetApp)
+            if model.isResetting { ProgressView() }
             if let notice = model.notice, notice.isError { Text(notice.text).foregroundStyle(.secondary) }
         case .mobileAccess:
             MobileDownloadsSettingsView(access: mobileAccess, downloads: model)
@@ -469,16 +555,16 @@ private struct DownloaderSettingsPageContent: View {
 private struct DownloaderSetupSettingsView: View {
     let model: DirectDownloadsModel
     let resetSettings: () -> Void
-    @State private var backupController = DownloaderSettingsBackupController()
+    let resetApp: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Button(L("Einrichtung erneut starten …")) { model.restartOnboarding() }
-            Button(L("Einstellungen zurücksetzen …"), role: .destructive) {
-                backupController.confirmReset(onConfirm: resetSettings)
-            }
-            .disabled(!model.canApplySettings)
-            if !model.canApplySettings {
+                .appTooltip(L("Öffnet den Einrichtungsassistenten erneut."))
+            SettingsResetButtons(canReset: model.canApplySettings, onReset: resetSettings, onFullReset: resetApp)
+            if model.isResetting {
+                ProgressView()
+            } else if !model.canApplySettings {
                 Text(L("Halte den aktiven Download vor dem Wiederherstellen an."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -501,7 +587,7 @@ private struct DownloadSortingSettingsView: View {
                 Button(L("Platzhalter"), systemImage: "info.circle") { showsPlaceholders.toggle() }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
-                    .help(L("Platzhalter"))
+                    .appTooltip(L("Platzhalter"))
                     .popover(isPresented: $showsPlaceholders, arrowEdge: .bottom) {
                         SortingPlaceholderHelp()
                     }
@@ -517,6 +603,7 @@ private struct DownloadSortingSettingsView: View {
                     .foregroundStyle(.secondary)
             }
             Button(L("Speichern")) { _ = model.setSorting(sorting) }
+                .appTooltip(L("Speichert die Sortiervorlagen."))
                 .disabled(!sorting.isValid || sorting == model.settings.sorting)
         }
     }
@@ -526,6 +613,7 @@ private struct DownloadSortingSettingsView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.headline)
             Toggle(L("Eigene Vorlage verwenden"), isOn: rule.enabled)
+                .appTooltip(L("Wendet die Vorlage auf die ausgewählten Kategorien an."))
             TextField(L("Sortiervorlage"), text: rule.template, prompt: Text(example))
                 .textFieldStyle(.roundedBorder)
             Text(categoriesTitle)
@@ -552,6 +640,7 @@ private struct DownloadSortingSettingsView: View {
             }
         ))
         .toggleStyle(.checkbox)
+        .appTooltip(L("Wendet diese Vorlage auf die Kategorie an."))
     }
 }
 
@@ -671,51 +760,65 @@ private struct PlaceholderScrollView<Content: View>: NSViewRepresentable {
 private struct DownloadExtensionSettingsView: View {
     let model: DirectDownloadsModel
     @State private var mode: DownloadExtensionFilter.Mode
-    @State private var extensions: String
+    @State private var blockedExtensions: String
+    @State private var allowedExtensions: String
     @State private var unwanted: String
 
     init(model: DirectDownloadsModel, filter: DownloadExtensionFilter) {
         self.model = model
         _mode = State(initialValue: filter.mode)
-        _extensions = State(initialValue: filter.extensions.joined(separator: ", "))
+        _blockedExtensions = State(initialValue: filter.blockedExtensions.joined(separator: ", "))
+        _allowedExtensions = State(initialValue: filter.allowedExtensions.joined(separator: ", "))
         _unwanted = State(initialValue: (filter.unwanted ?? []).joined(separator: ", "))
     }
 
     var body: some View {
-        let parsed = DownloadExtensionFilter.parse(extensions)
+        let blocked = DownloadExtensionFilter.parse(blockedExtensions)
+        let allowed = DownloadExtensionFilter.parse(allowedExtensions)
         let patterns = DownloadExtensionFilter.parseUnwanted(unwanted)
-        let filter = DownloadExtensionFilter(mode: mode, extensions: parsed, unwanted: patterns)
+        let filter = DownloadExtensionFilter(mode: mode, blockedExtensions: blocked,
+                                             allowedExtensions: allowed, unwanted: patterns)
         VStack(alignment: .leading, spacing: 12) {
             Picker(L("Filter"), selection: $mode) {
                 Text(L("Aus")).tag(DownloadExtensionFilter.Mode.off)
                 Text(L("Sperrliste")).tag(DownloadExtensionFilter.Mode.blockList)
                 Text(L("Erlaubtliste")).tag(DownloadExtensionFilter.Mode.allowList)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(L("Dateiendungen")).font(.subheadline)
-                TextField(L("Dateiendungen"), text: $extensions, prompt: Text("nfo, sfv, srr"))
-                    .textFieldStyle(.roundedBorder)
+            .appTooltip(L("Wählt, wie Dateiendungen gefiltert werden."))
+            if mode != .off {
+                let blocksFiles = mode == .blockList
+                let fieldLabel = L(blocksFiles ? "Gesperrte Endungen" : "Erlaubte Endungen")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(fieldLabel).font(.subheadline)
+                    TextField(fieldLabel, text: blocksFiles ? $blockedExtensions : $allowedExtensions,
+                              prompt: Text(blocksFiles ? "nfo, sfv, srr" : "mkv, srt"))
+                        .textFieldStyle(.roundedBorder)
+                }
+                .id(mode)
+                Text(L("Trenne die Endungen mit Kommas. Die Liste gilt für Dateien, die im Standardmodus abgelegt werden."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text(L("Trenne die Endungen mit Kommas. Die Liste gilt für Dateien, die im Standardmodus abgelegt werden."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Divider()
             VStack(alignment: .leading, spacing: 4) {
-                Text(L("Unerwünschte Dateien")).font(.subheadline)
+                Text(L("Unerwünschte Dateien")).font(.headline)
+                Text(L("Diese Ausschlüsse gelten im Standardmodus unabhängig vom Filter oben. Trenne Endungen, Dateinamen und Muster mit Kommas."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 TextField(L("Unerwünschte Dateien"), text: $unwanted, prompt: Text("thumbs.db, *.tmp, images/*"))
                     .textFieldStyle(.roundedBorder)
             }
-            Text(L("Hier kannst du Endungen, Dateinamen und Muster eintragen. Trenne sie mit Kommas."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             Button(L("Speichern")) {
                 if model.setExtensionFilter(filter) {
-                    extensions = parsed.joined(separator: ", ")
+                    blockedExtensions = blocked.joined(separator: ", ")
+                    allowedExtensions = allowed.joined(separator: ", ")
                     unwanted = patterns.joined(separator: ", ")
                 }
             }
             .disabled(!filter.isValid || filter == model.settings.extensionFilter)
+            .appTooltip(L("Speichert die Regeln für Dateiendungen und Ausschlüsse."))
         }
     }
 }
@@ -731,6 +834,24 @@ private struct ArchiveExtractionSettingsView: View {
                 extractorButton("UnRAR", mode: .unrar)
                 directUnpackOptions
             }
+            Toggle(L("PAR2-Dateien immer laden"), isOn: Binding(
+                get: { model.settings.alwaysDownloadsPAR2 },
+                set: { model.setAlwaysDownloadsPAR2($0) }
+            ))
+            .toggleStyle(.checkbox)
+            .appTooltip(L("Lädt Wiederherstellungsdateien auch bei vollständigen Downloads."))
+            Toggle(L("Nur überprüfte Aufträge nachbearbeiten"), isOn: Binding(
+                get: { model.settings.onlyPostProcessesVerifiedJobs },
+                set: { model.setOnlyPostProcessesVerifiedJobs($0) }
+            ))
+            .toggleStyle(.checkbox)
+            .appTooltip(L("Prüft nach dem Download mit PAR2, sofern vorhanden. Entpackt erst nach erfolgreicher Prüfung oder Reparatur."))
+            Toggle(L("Vor dem Download prüfen"), isOn: Binding(
+                get: { model.settings.checksAvailabilityBeforeDownload },
+                set: { model.setChecksAvailabilityBeforeDownload($0) }
+            ))
+            .toggleStyle(.checkbox)
+            .appTooltip(L("Fragt vor dem Laden ab, welche Artikel auf den Servern verfügbar sind."))
         }
     }
 
@@ -743,6 +864,7 @@ private struct ArchiveExtractionSettingsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .appTooltip(L("Verwendet dieses Werkzeug zum Entpacken."))
     }
 
     private var directUnpackOptions: some View {
@@ -757,13 +879,14 @@ private struct ArchiveExtractionSettingsView: View {
             ))
             .toggleStyle(.checkbox)
             .disabled(!model.settings.archiveExtractionMode.usesUnRAR)
+            .appTooltip(L("Entpackt geeignete RAR-Dateien bereits während des Downloads."))
 
             Button(L("Über Direct Unpack"), systemImage: "info.circle") {
                 showsDirectUnpackInfo.toggle()
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
-            .help(L("Über Direct Unpack"))
+            .appTooltip(L("Über Direct Unpack"))
             .popover(isPresented: $showsDirectUnpackInfo) {
                 Text(L("Direct Unpack startet UnRAR bei geeigneten mehrteiligen RAR-Archiven schon während des Downloads. Prozessor, Arbeitsspeicher und Laufwerk können dabei gleichzeitig stärker belastet werden."))
                     .frame(width: 280, alignment: .leading)

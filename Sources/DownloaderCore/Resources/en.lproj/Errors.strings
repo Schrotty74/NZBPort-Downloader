@@ -60,3 +60,22 @@
 "The available PAR2 files could not repair this download." = "The available PAR2 files could not repair this download.";
 "The file extension filter excluded every file. The downloaded files were kept." = "The file extension filter excluded every file. The downloaded files were kept.";
 "The sorting template would give multiple files the same name." = "The sorting template would give multiple files the same name.";
+"Paste a Usenet post with a header and at least one group." = "Paste a Usenet post with a header and at least one group.";
+
+"Direct search found no complete upload." = "Direct search found no complete upload.";
+
+"Direct search found more than one matching upload." = "Direct search found more than one matching upload.";
+
+"The direct search did not finish within 90 seconds for a Usenet server." = "The direct search did not finish within 90 seconds for a Usenet server.";
+"The direct search reached the limit of article numbers it can check." = "The direct search reached the limit of article numbers it can check.";
+
+"Direct search requires a valid newsgroup." = "Direct search requires a valid newsgroup.";
+
+"The upload date is invalid. Use DD.MM.YYYY or a 10-digit Unix timestamp." = "The upload date is invalid. Use DD.MM.YYYY or a 10-digit Unix timestamp.";
+
+"Direct search found no complete upload among the newest articles. An upload date can help find older uploads." = "Direct search found no complete upload among the newest articles. An upload date can help find older uploads.";
+
+"No complete alternative NZB could be obtained from the other search services." = "No complete alternative NZB could be obtained from the other search services.";
+
+"Direct search could not read article overviews from the Usenet server." = "Direct search could not read article overviews from the Usenet server.";
+"The direct search helper is missing from this build of NZBPort Downloader." = "The direct search helper is missing from this build of NZBPort Downloader.";

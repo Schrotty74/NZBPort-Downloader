@@ -10,6 +10,14 @@ enum RelayGlass {
     }
 }
 
+func relayDestructiveButton<Content: View>(action: @escaping () -> Void,
+                                           @ViewBuilder label: () -> Content) -> some View {
+    Button(role: .destructive, action: action) {
+        label().foregroundStyle(Color.red)
+    }
+    .tint(.red)
+}
+
 /// Shared native control styles for macOS 26 and later.
 extension View {
     @ViewBuilder

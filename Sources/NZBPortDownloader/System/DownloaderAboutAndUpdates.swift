@@ -22,7 +22,9 @@ struct DownloaderAboutView: View {
             Text("NZBPort Downloader").font(.title2.bold())
             Text("Version \(DownloaderAppLinks.version)").foregroundStyle(.secondary)
             Link(DownloadHistoryController.localized("Projekt auf GitHub", "Project on GitHub"), destination: DownloaderAppLinks.project)
+                .appTooltip(L("Projekt auf GitHub"))
             Link(DownloadHistoryController.localized("Portfolio / Homepage", "Portfolio / Homepage"), destination: DownloaderAppLinks.homepage)
+                .appTooltip(L("Portfolio / Homepage"))
             Divider()
             DownloaderUpdateCheckView(checker: updateChecker)
         }
@@ -38,6 +40,7 @@ struct DownloaderUpdateCheckView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(DownloadHistoryController.localized("Updates", "Updates")).font(.headline)
             Toggle(DownloadHistoryController.localized("Vorabversionen einbeziehen", "Include prereleases"), isOn: $checker.includePrereleases)
+                .appTooltip(L("Vorabversionen einbeziehen"))
             Button {
                 Task { await checker.check() }
             } label: {
@@ -47,10 +50,12 @@ struct DownloaderUpdateCheckView: View {
                     Text(DownloadHistoryController.localized("Nach Updates suchen …", "Check for updates …"))
                 }
             }
+            .appTooltip(L("Nach Updates suchen …"))
             .disabled(checker.checking)
             if let message = checker.message { Text(message).font(.callout).foregroundStyle(.secondary) }
             if let update = checker.availableUpdate {
                 Link(DownloadHistoryController.localized("Version \(update.version) auf GitHub öffnen", "Open version \(update.version) on GitHub"), destination: update.url)
+                    .appTooltip(L("Version \(update.version) auf GitHub öffnen"))
             }
             Text(DownloadHistoryController.localized(
                 "Es werden nur GitHub-Releases mit einem eigenen NZBPort-Downloader-Paket berücksichtigt.",

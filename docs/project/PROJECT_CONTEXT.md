@@ -4,11 +4,19 @@
 
 ## Current release
 
-The standalone macOS downloader has its own bundle identifier, settings, queue and persistent segment cache. The first public beta is [0.1.0 Beta 1, Build 31](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.1). Beta 2 is [0.1.0-beta.2, Build 44](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.2). The current public beta is [0.1.0 Beta 3, Build 84](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.3).
+The standalone macOS downloader has its own bundle identifier, settings, queue and persistent segment cache. The first public beta is [0.1.0 Beta 1, Build 31](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.1). Beta 2 is [0.1.0-beta.2, Build 44](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.2). Beta 3 was [0.1.0 Beta 3, Build 84](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.3). The current public beta is [0.1.0 Beta 4, Build 108](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.4).
 
 The app downloads directly over NNTP/TLS and can use multiple active servers, with up to 15 connections per server. It accepts NZB files and NZBlnk links, including imports through a local home-network web interface. The optional iPhone shortcut sends an NZBlnk from the share sheet. A user confirmed the browser interface and NZBlnk shortcut transfer on an iPhone. The shortcut's NZB-file transfer from iPhone has not yet been confirmed.
 
 Settings can be exported to and restored from JSON. The backup includes mobile-access settings, categories, sorting templates and file filters. Credentials in backups are plain text, so backup files must remain private. The app can unpack with 7-Zip or UnRAR. Direct Unpack is an optional UnRAR setting for recognized multipart RAR archives. The NZB file list shows names, declared sizes, segment counts and recognized multipart RAR sets. Jobs support standard processing, download-only and download-with-repair modes; repair uses available PAR2 recovery files. The build bundles pinned 7-Zip, UnRAR and PAR2 helpers. The download history has its own resizable window and can be cleared without deleting downloaded files. The first-launch guide now runs in the main window and can be reopened from Settings. Built-in and custom categories can be renamed or removed. Category and default-folder views show paths only when the user has selected a custom destination.
+
+## Changes after Beta 3
+
+- Import existing and newly added NZB files from a watched folder, with optional cleanup after import and protection against repeat imports.
+- Paste copied Usenet post details on the Mac or the local web interface. Optional direct Usenet search can build an NZB using the configured servers.
+- Verify with PAR2 before post-processing, fetch recovery volumes when needed, and optionally check article availability before downloading.
+- See progress and active connections per file. Review possible duplicate films and episodes across resolutions. Corrected releases are allowed by default.
+- Group menu toggles under Settings, show optional tooltips, and choose between resetting the configuration and fully resetting the app.
 
 ## Changes after Beta 2
 
@@ -36,6 +44,8 @@ Settings can be exported to and restored from JSON. The backup includes mobile-a
 | 44 | Replaced leftover NZBPort branding in the mobile page and search-service settings. Renamed internal Swift targets, resources and icon files to match NZBPort Downloader. |
 
 ## Validation history
+
+- Build 108 Beta 4 passed 146 Swift tests and five Go tests from a fresh release checkout. The signed direct-search helper returned a complete NZB in a live Newshosting test. The app and helper signatures, DMG Applications link, ZIP, shortcut payload and checksums were verified.
 
 - Build 31 Beta 1 passed 84 automated tests. The DMG, ZIP, Applications link, app signatures and shortcut were checked. Uploaded assets matched their local copies byte for byte.
 - Build 35 passed 89 automated tests. A simulated NNTP test started extracting two 13-part RAR5 archives before the second part arrived. One test archive was password protected. Extracted output matched the test data.

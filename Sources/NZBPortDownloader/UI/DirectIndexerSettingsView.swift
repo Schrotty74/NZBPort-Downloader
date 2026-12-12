@@ -16,10 +16,12 @@ struct DirectIndexerSettingsView: View {
             HStack {
                 Spacer()
                 Button(L("Abbrechen"), action: close)
+                    .appTooltip(L("Abbrechen"))
                     .keyboardShortcut(.cancelAction)
                 Button(L("Speichern")) {
                     if model.saveIndexers(draft) { close() }
                 }
+                .appTooltip(L("Speichern"))
                 .keyboardShortcut(.defaultAction)
                 .disabled(draft == model.settings.indexers)
             }
@@ -35,12 +37,14 @@ struct DirectIndexerSettingsView: View {
                     .padding(.bottom, 4)
 
                 ForEach(draft.preferences.order) { indexer in
+                    let name = indexer == .directSearch ? L("Direktsuche am Usenet-Server") : indexer.rawValue
                     if indexer != draft.preferences.order.first { Divider() }
                     HStack(spacing: 6) {
-                        Toggle(indexer.rawValue, isOn: Binding(
+                        Toggle(name, isOn: Binding(
                             get: { !draft.preferences.disabled.contains(indexer) },
                             set: { draft.preferences.setEnabled($0, for: indexer) }
                         ))
+                        .appTooltip(L("\(name)"))
                         Spacer(minLength: 8)
                         if indexer == .easynews || DirectIndexerSettings.needsAPIKey(indexer) {
                             Button {
@@ -50,25 +54,34 @@ struct DirectIndexerSettingsView: View {
                                       systemImage: expandedIndexer == indexer ? "key.fill" : "key")
                             }
                             .labelStyle(.iconOnly)
-                            .help(L("Zugangsdaten für \(indexer.rawValue)"))
+                            .appTooltip(L("Zugangsdaten für \(indexer.rawValue)"))
                             .accessibilityValue(expandedIndexer == indexer ? L("Geöffnet") : L("Geschlossen"))
                         }
-                        Button(L("Testen")) { selectedIndexer = indexer }
-                            .disabled(!draft.hasCredentials(for: indexer))
-                            .accessibilityLabel(L("\(indexer.rawValue) testen"))
-                        Button(L("\(indexer.rawValue) nach oben"), systemImage: "arrow.up") {
+                        if indexer != .directSearch {
+                            Button(L("Testen")) { selectedIndexer = indexer }
+                                .appTooltip(L("\(name) testen"))
+                                .disabled(!draft.hasCredentials(for: indexer))
+                                .accessibilityLabel(L("\(name) testen"))
+                        }
+                        Button(L("\(name) nach oben"), systemImage: "arrow.up") {
                             draft.preferences.move(indexer, by: -1)
                         }
+                        .appTooltip(L("\(name) nach oben"))
                         .labelStyle(.iconOnly)
                         .disabled(indexer == draft.preferences.order.first)
-                        Button(L("\(indexer.rawValue) nach unten"), systemImage: "arrow.down") {
+                        Button(L("\(name) nach unten"), systemImage: "arrow.down") {
                             draft.preferences.move(indexer, by: 1)
                         }
+                        .appTooltip(L("\(name) nach unten"))
                         .labelStyle(.iconOnly)
                         .disabled(indexer == draft.preferences.order.last)
                     }
                     .controlSize(.small)
 
+                    if indexer == .directSearch {
+                        Text(L("Die Direktsuche braucht eine Gruppe und einen Header. Ein Upload-Datum ist optional."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     if expandedIndexer == indexer {
                         IndexerCredentialsFields(indexer: indexer, draft: $draft)
                             .padding(.bottom, 4)

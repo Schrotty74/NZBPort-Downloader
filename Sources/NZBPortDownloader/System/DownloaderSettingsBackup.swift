@@ -21,6 +21,7 @@ struct DownloaderSettingsBackup: Codable, Sendable {
     var launchAtLogin: Bool
     var completionNotifications: Bool
     var includePrereleases: Bool
+    var showsTooltips: Bool?
     var watchedFolderPath: String?
     var mobileAccess: MobileDownloadsAccess.Configuration?
 
@@ -37,13 +38,14 @@ struct DownloaderSettingsBackup: Codable, Sendable {
         self.launchAtLogin = launchAtLogin
         completionNotifications = defaults.bool(forKey: "downloaderCompletionNotificationsEnabled")
         includePrereleases = defaults.bool(forKey: "downloaderIncludePrereleases")
+        showsTooltips = AppTooltips.isEnabled(in: defaults)
         self.watchedFolderPath = watchedFolderPath.flatMap { Self.validFolderPath($0) ? $0 : nil }
         self.mobileAccess = mobileAccess
     }
 
     private init(usenet: UsenetSettings, language: AppLanguage, appearance: AppAppearance,
                  backgroundStyle: BackgroundStyle, colorTheme: ColorTheme, launchAtLogin: Bool,
-                 completionNotifications: Bool, includePrereleases: Bool, watchedFolderPath: String?,
+                 completionNotifications: Bool, includePrereleases: Bool, showsTooltips: Bool, watchedFolderPath: String?,
                  mobileAccess: MobileDownloadsAccess.Configuration? = nil) {
         self.usenet = usenet
         self.language = language
@@ -53,6 +55,7 @@ struct DownloaderSettingsBackup: Codable, Sendable {
         self.launchAtLogin = launchAtLogin
         self.completionNotifications = completionNotifications
         self.includePrereleases = includePrereleases
+        self.showsTooltips = showsTooltips
         self.watchedFolderPath = watchedFolderPath
         self.mobileAccess = mobileAccess
     }
@@ -96,6 +99,7 @@ struct DownloaderSettingsBackup: Codable, Sendable {
         defaults.set(colorTheme.rawValue, forKey: "colorTheme")
         defaults.set(completionNotifications, forKey: "downloaderCompletionNotificationsEnabled")
         defaults.set(includePrereleases, forKey: "downloaderIncludePrereleases")
+        if let showsTooltips { defaults.set(showsTooltips, forKey: AppTooltips.preferenceKey) }
         if let watchedFolderPath {
             defaults.set(watchedFolderPath, forKey: Self.pendingWatchedFolderPathPreference)
         } else {
@@ -122,7 +126,7 @@ struct DownloaderSettingsBackup: Codable, Sendable {
     @MainActor static func standard() -> Self {
         Self(usenet: UsenetSettings(), language: .system, appearance: .system, backgroundStyle: .system,
              colorTheme: .standard, launchAtLogin: false, completionNotifications: false,
-             includePrereleases: false, watchedFolderPath: nil,
+             includePrereleases: false, showsTooltips: true, watchedFolderPath: nil,
              mobileAccess: .init(enabled: false, port: MobileDownloadsAccess.defaultPort, accessCode: ""))
     }
 
@@ -211,16 +215,45 @@ final class DownloaderSettingsBackupController {
         }
     }
 
-    func confirmReset(onConfirm: () -> Void) {
+    static func confirmReset(full: Bool = false, onConfirm: () -> Void) {
         let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = L("Einstellungen zurücksetzen?")
-        alert.informativeText = L("Gespeicherte Zugangsdaten und der Handy-Zugangscode werden gelöscht. Die App startet die Einrichtung mit Standardwerten. Warteschlange, Verlauf und Dateien bleiben erhalten.")
-        let reset = alert.addButton(withTitle: L("Zurücksetzen"))
+        alert.alertStyle = full ? .critical : .warning
+        if full {
+            alert.messageText = L("App vollständig zurücksetzen?")
+            alert.informativeText = L("Alle App-Einstellungen, gespeicherten Zugangsdaten, die Warteschlange, der Verlauf und der Cache werden gelöscht. Fertige Downloads bleiben erhalten. Exportiere vorher bei Bedarf eine Einstellungssicherung. Die Sicherung enthält die Konfiguration. Warteschlange, Verlauf und Cache lassen sich daraus nicht wiederherstellen.")
+        } else {
+            alert.messageText = L("Nur Konfiguration zurücksetzen?")
+            alert.informativeText = L("Gespeicherte Zugangsdaten und der Handy-Zugangscode werden gelöscht. Die App startet die Einrichtung mit Standardwerten. Warteschlange, Verlauf und Dateien bleiben erhalten.")
+        }
+        let reset = alert.addButton(withTitle: full ? L("Ja, vollständig zurücksetzen") : L("Zurücksetzen"))
         reset.hasDestructiveAction = true
         reset.keyEquivalent = ""
         alert.addButton(withTitle: L("Abbrechen")).keyEquivalent = "\r"
         if alert.runModal() == .alertFirstButtonReturn { onConfirm() }
+    }
+}
+
+struct SettingsResetButtons: View {
+    let canReset: Bool
+    let onReset: () -> Void
+    let onFullReset: () -> Void
+
+    var body: some View {
+        Group {
+            relayDestructiveButton {
+                DownloaderSettingsBackupController.confirmReset(onConfirm: onReset)
+            } label: {
+                Text(L("Nur Konfiguration zurücksetzen …"))
+            }
+            .appTooltip(L("Nur Konfiguration zurücksetzen …"))
+            relayDestructiveButton {
+                DownloaderSettingsBackupController.confirmReset(full: true, onConfirm: onFullReset)
+            } label: {
+                Text(L("App vollständig zurücksetzen …"))
+            }
+            .appTooltip(L("App vollständig zurücksetzen …"))
+        }
+        .disabled(!canReset)
     }
 }
 
@@ -229,8 +262,10 @@ struct DownloaderSettingsBackupView: View {
     let launchAtLogin: Bool
     let watchedFolderPath: String?
     let mobileAccess: MobileDownloadsAccess
+    let canReset: Bool
     let onApply: (DownloaderSettingsBackup) -> Void
     let onReset: () -> Void
+    let onFullReset: () -> Void
     @State private var controller = DownloaderSettingsBackupController()
 
     var body: some View {
@@ -240,12 +275,12 @@ struct DownloaderSettingsBackupView: View {
                                                             watchedFolderPath: watchedFolderPath,
                                                             mobileAccess: mobileAccess.configuration))
             }
+            .appTooltip(L("Einstellungen exportieren …"))
             Button("Einstellungen importieren …") {
                 controller.importSettings(onConfirm: onApply)
             }
-            Button(L("Einstellungen zurücksetzen …"), role: .destructive) {
-                controller.confirmReset(onConfirm: onReset)
-            }
+            .appTooltip(L("Einstellungen importieren …"))
+            SettingsResetButtons(canReset: canReset, onReset: onReset, onFullReset: onFullReset)
             if let error = controller.errorMessage {
                 Text(error).foregroundStyle(.red)
             }

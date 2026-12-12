@@ -53,12 +53,13 @@
     .panel + .panel { margin-top: 16px; }
     h2 { margin: 0 0 17px; font-size: 1.08rem; letter-spacing: -.015em; }
     label { display: block; margin: 15px 0 6px; font-size: .9rem; font-weight: 650; }
-    input, select, button { font: inherit; }
-    input[type="text"], input[type="password"], input[type="file"], select {
+    input, select, textarea, button { font: inherit; }
+    input[type="text"], input[type="password"], input[type="file"], select, textarea {
       display: block; width: 100%; min-width: 0; min-height: 48px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px;
       color: var(--text); background: var(--surface);
     }
-    input:focus-visible, select:focus-visible, button:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
+    textarea { resize: vertical; }
+    input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
     input[type="file"] { padding: 8px; }
     button { min-height: 44px; padding: 9px 15px; border: 0; border-radius: 11px; color: white; background: #315bd6; font-weight: 700; cursor: pointer; }
     @media (prefers-color-scheme: dark) { button { color: #101522; background: #a9bdff; } }
@@ -129,8 +130,10 @@
       <section class="panel" aria-labelledby="add-heading">
         <h2 id="add-heading" data-i18n="addHeading">Add a download</h2>
         <form id="link-form">
-          <label for="link-input" data-i18n="linkLabel">NZBlnk link</label>
-          <input id="link-input" name="link" type="text" inputmode="url" autocomplete="off" placeholder="nzblnk:?t=…&amp;h=…" required>
+          <label for="link-input" data-i18n="linkLabel">NZBlnk or Usenet post details</label>
+          <textarea id="link-input" name="link" rows="3" maxlength="16000" autocomplete="off" autocapitalize="off" spellcheck="false"
+                    aria-describedby="link-hint" required></textarea>
+          <p id="link-hint" class="form-note" data-i18n="linkHint">Paste a link or the Group, Header and Password lines. You can add a Release: line with the name.</p>
           <label for="link-category" data-i18n="categoryLabel">Category</label>
           <select id="link-category" name="category"></select>
           <button class="submit" type="submit" data-i18n="addLink">Add link</button>
@@ -166,6 +169,15 @@
         <p id="queue-message" class="notice" role="status" hidden></p>
         <div id="job-list" class="job-list" aria-live="polite" aria-busy="false"></div>
       </section>
+      <dialog class="panel job-dialog" id="duplicate-import-dialog" aria-labelledby="duplicate-import-heading"
+              aria-describedby="duplicate-import-message">
+        <h2 id="duplicate-import-heading" data-i18n="duplicateHeading">Add this download again?</h2>
+        <p id="duplicate-import-message" class="form-note"></p>
+        <div class="toolbar-actions">
+          <button type="button" class="secondary" id="cancel-duplicate-import" data-i18n="cancel" autofocus>Cancel</button>
+          <button type="button" id="confirm-duplicate-import" data-i18n="addAnyway">Add anyway</button>
+        </div>
+      </dialog>
       <dialog class="panel job-dialog" id="category-dialog" aria-labelledby="category-heading">
         <form id="category-form">
           <h2 id="category-heading" data-i18n="changeCategory">Change category</h2>
@@ -176,6 +188,18 @@
           <div class="toolbar-actions">
             <button type="button" class="secondary" id="cancel-category" data-i18n="cancel" autofocus>Cancel</button>
             <button type="submit" id="save-category" data-i18n="save">Save</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog class="panel job-dialog" id="rename-dialog" aria-labelledby="rename-heading">
+        <form id="rename-form">
+          <h2 id="rename-heading" data-i18n="rename">Rename</h2>
+          <label for="rename-title" data-i18n="jobTitle">Job name</label>
+          <input id="rename-title" type="text" maxlength="255" autocomplete="off" required autofocus>
+          <p id="rename-message" class="notice" role="status" hidden></p>
+          <div class="toolbar-actions">
+            <button type="button" class="secondary" id="cancel-rename" data-i18n="cancel">Cancel</button>
+            <button type="submit" id="save-rename" data-i18n="save">Save</button>
           </div>
         </form>
       </dialog>
@@ -229,20 +253,22 @@
         en: {
           title: "Downloads", subtitle: "Add a link or NZB file to your Mac’s download queue.",
           accessHeading: "Connect to your Mac", accessCode: "Access code", rememberCode: "Remember on this device", signOut: "Sign out",
-          connect: "Connect", shortcut: "Download Shortcut", addHeading: "Add a download", linkLabel: "NZBlnk link", categoryLabel: "Category",
-          addLink: "Add link", fileLabel: "NZB file", addFile: "Upload NZB", queueHeading: "Queue", refresh: "Refresh",
+          connect: "Connect", shortcut: "Download Shortcut", addHeading: "Add a download", linkLabel: "NZBlnk or Usenet post details", categoryLabel: "Category",
+          linkHint: "Paste a link or the Group, Header and Password lines. You can add a Release: line with the name.",
+          addLink: "Search and add", fileLabel: "NZB file", addFile: "Upload NZB", queueHeading: "Queue", refresh: "Refresh",
           loading: "Loading queue…", auto: "Automatic", standard: "Standard folder", empty: "Your queue is empty.",
           pauseQueue: "Pause queue", resumeQueue: "Resume queue", queuePaused: "Queue paused",
           progress: "{value}% complete", pause: "Pause", resume: "Resume", paused: "Paused", waiting: "Waiting",
           downloading: "Downloading", unpacking: "Unpacking", sorting: "Sorting", complete: "Complete", failed: "Failed",
           unknown: "{status}", connected: "Connected to your Mac.", badCode: "That access code was not accepted. Try again.",
-          noConnection: "Could not reach your Mac. Check the local address and try again.", invalidLink: "Enter a valid NZBlnk link.",
+          noConnection: "Could not reach your Mac. Check the local address and try again.", invalidLink: "Paste an NZBlnk or Usenet post details.",
           chooseFile: "Choose an NZB file.", nzbOnly: "Choose a file ending in .nzb.",
           added: "Download added to the queue.", addFailed: "Could not add the download.", queueFailed: "Could not load the queue.",
           actionFailed: "Could not update this download.", working: "Sending…",
           categoryAuto: "Automatic category", categoryStandard: "Standard folder", accessRequired: "Enter the access code first.",
+          duplicateHeading: "Add this download again?", addAnyway: "Add anyway",
           changeCategory: "Change category", chooseCategory: "Choose a category", customDestination: "Custom destination", unknownCategory: "Unknown category",
-          categoryChanged: "Category updated.", cancel: "Cancel", save: "Save",
+          categoryChanged: "Category updated.", rename: "Rename", jobTitle: "Job name", renamed: "Job renamed.", cancel: "Cancel", save: "Save",
           processing: "Processing", processingStandard: "Standard (verify and unpack)", processingDownloadOnly: "Download only",
           processingDownloadAndRepair: "Download and repair", processingChanged: "Processing updated.",
           askFollowUp: "Ask when there are multiple follow-up NZBs", followUpHelp: "Turn off to add all valid follow-up NZBs automatically.",
@@ -255,20 +281,22 @@
         de: {
           title: "Downloads", subtitle: "Füge einen Link oder eine NZB-Datei zur Warteschlange auf deinem Mac hinzu.",
           accessHeading: "Mit deinem Mac verbinden", accessCode: "Zugangscode", rememberCode: "Auf diesem Gerät merken", signOut: "Abmelden",
-          connect: "Verbinden", shortcut: "Kurzbefehl laden", addHeading: "Download hinzufügen", linkLabel: "NZBlnk-Link", categoryLabel: "Kategorie",
-          addLink: "Link hinzufügen", fileLabel: "NZB-Datei", addFile: "NZB hochladen", queueHeading: "Warteschlange", refresh: "Aktualisieren",
+          connect: "Verbinden", shortcut: "Kurzbefehl laden", addHeading: "Download hinzufügen", linkLabel: "NZBlnk oder Usenet-Angaben", categoryLabel: "Kategorie",
+          linkHint: "Füge einen Link oder die Zeilen Group, Header und Passwort ein. Den Namen kannst du in einer Zeile mit Release: ergänzen.",
+          addLink: "Suchen und hinzufügen", fileLabel: "NZB-Datei", addFile: "NZB hochladen", queueHeading: "Warteschlange", refresh: "Aktualisieren",
           loading: "Warteschlange wird geladen …", auto: "Automatisch", standard: "Standardordner", empty: "Die Warteschlange ist leer.",
           pauseQueue: "Warteschlange pausieren", resumeQueue: "Warteschlange fortsetzen", queuePaused: "Warteschlange pausiert",
           progress: "{value}% abgeschlossen", pause: "Pausieren", resume: "Fortsetzen", paused: "Pausiert", waiting: "Wartet",
           downloading: "Lädt herunter", unpacking: "Entpackt", sorting: "Sortiert ein", complete: "Abgeschlossen", failed: "Fehlgeschlagen",
           unknown: "{status}", connected: "Mit deinem Mac verbunden.", badCode: "Der Zugangscode wurde nicht angenommen. Versuche es erneut.",
-          noConnection: "Dein Mac ist nicht erreichbar. Prüfe die lokale Adresse und versuche es erneut.", invalidLink: "Gib einen gültigen NZBlnk-Link ein.",
+          noConnection: "Dein Mac ist nicht erreichbar. Prüfe die lokale Adresse und versuche es erneut.", invalidLink: "Füge einen NZBlnk oder Usenet-Angaben ein.",
           chooseFile: "Wähle eine NZB-Datei aus.", nzbOnly: "Wähle eine Datei mit der Endung .nzb aus.",
           added: "Download wurde zur Warteschlange hinzugefügt.", addFailed: "Download konnte nicht hinzugefügt werden.", queueFailed: "Warteschlange konnte nicht geladen werden.",
           actionFailed: "Download konnte nicht aktualisiert werden.", working: "Wird gesendet …",
           categoryAuto: "Automatische Kategorie", categoryStandard: "Standardordner", accessRequired: "Gib zuerst den Zugangscode ein.",
+          duplicateHeading: "Download erneut hinzufügen?", addAnyway: "Trotzdem hinzufügen",
           changeCategory: "Kategorie ändern", chooseCategory: "Kategorie auswählen", customDestination: "Eigener Zielordner", unknownCategory: "Unbekannte Kategorie",
-          categoryChanged: "Kategorie geändert.", cancel: "Abbrechen", save: "Speichern",
+          categoryChanged: "Kategorie geändert.", rename: "Umbenennen", jobTitle: "Auftragsname", renamed: "Auftrag umbenannt.", cancel: "Abbrechen", save: "Speichern",
           processing: "Verarbeitung", processingStandard: "Standard (prüfen und entpacken)", processingDownloadOnly: "Nur herunterladen",
           processingDownloadAndRepair: "Herunterladen und reparieren", processingChanged: "Verarbeitung geändert.",
           askFollowUp: "Bei mehreren Folge-NZBs nachfragen", followUpHelp: "Ohne Nachfrage werden alle gültigen Folge-NZBs übernommen.",
@@ -297,6 +325,11 @@
       const jobList = document.getElementById("job-list");
       const linkForm = document.getElementById("link-form");
       const fileForm = document.getElementById("file-form");
+      const duplicateImportDialog = document.getElementById("duplicate-import-dialog");
+      const duplicateImportMessage = document.getElementById("duplicate-import-message");
+      const cancelDuplicateImport = document.getElementById("cancel-duplicate-import");
+      const confirmDuplicateImport = document.getElementById("confirm-duplicate-import");
+      let retryDuplicateImport = null;
       const refreshButton = document.getElementById("refresh-button");
       const queueButton = document.getElementById("queue-button");
       const categoryDialog = document.getElementById("category-dialog");
@@ -305,6 +338,12 @@
       const categoryMessage = document.getElementById("category-message");
       const saveCategory = document.getElementById("save-category");
       const cancelCategory = document.getElementById("cancel-category");
+      const renameDialog = document.getElementById("rename-dialog");
+      const renameForm = document.getElementById("rename-form");
+      const renameTitle = document.getElementById("rename-title");
+      const renameMessage = document.getElementById("rename-message");
+      const saveRename = document.getElementById("save-rename");
+      const cancelRename = document.getElementById("cancel-rename");
       const processingDialog = document.getElementById("processing-dialog");
       const processingForm = document.getElementById("processing-form");
       const processingSelect = document.getElementById("job-processing");
@@ -367,7 +406,10 @@
           token = "";
           lastState = "";
           queueMessage.hidden = true;
+          if (duplicateImportDialog.open) duplicateImportDialog.close();
+          retryDuplicateImport = null;
           if (categoryDialog.open) categoryDialog.close();
+          if (renameDialog.open) renameDialog.close();
           if (processingDialog.open) processingDialog.close();
           if (followUpDialog.open) followUpDialog.close();
           followUpPreference.disabled = true;
@@ -393,9 +435,11 @@
           throw new Error("unauthorized");
         }
         if (!response.ok) {
-          let message = "";
-          try { message = (await response.json()).message || ""; } catch (_) { message = ""; }
-          throw new Error(message || `HTTP ${response.status}`);
+          let body;
+          try { body = await response.json(); } catch (_) {}
+          const error = new Error(body?.message || `HTTP ${response.status}`);
+          error.code = body?.code;
+          throw error;
         }
         return response;
       }
@@ -531,6 +575,18 @@
             button.setAttribute("aria-label", `${text.changeCategory}: ${job.title}`);
             button.addEventListener("click", () => openCategoryDialog(job));
             bottom.append(button);
+            const rename = document.createElement("button");
+            rename.type = "button";
+            rename.className = "secondary";
+            rename.textContent = text.rename;
+            rename.setAttribute("aria-label", `${text.rename}: ${job.title}`);
+            rename.addEventListener("click", () => {
+              renameForm.dataset.jobID = job.id;
+              renameTitle.value = job.title;
+              renameMessage.hidden = true;
+              renameDialog.showModal();
+            });
+            bottom.append(rename);
           }
           if (job.canChangeProcessing) {
             const button = document.createElement("button");
@@ -667,53 +723,70 @@
         }
       });
 
-      linkForm.addEventListener("submit", async event => {
+      async function submitImport(form, send, allowDuplicate = false) {
+        const button = form.querySelector("button[type=submit]");
+        const requestToken = token;
+        button.disabled = true;
+        retryDuplicateImport = null;
+        showMessage(addMessage, text.working);
+        try {
+          const result = await (await send(allowDuplicate)).json();
+          if (token !== requestToken) return;
+          showMessage(addMessage, result.message || text.added, "success");
+          form.reset();
+          await loadState();
+        } catch (error) {
+          if (error.message === "unauthorized" || token !== requestToken) return;
+          if (error.code === "duplicateImport" && !allowDuplicate) {
+            retryDuplicateImport = () => submitImport(form, send, true);
+            duplicateImportMessage.textContent = error.message;
+            showMessage(addMessage, "");
+            duplicateImportDialog.showModal();
+          } else {
+            showMessage(addMessage, error.message || text.addFailed, "error");
+          }
+        } finally { button.disabled = false; }
+      }
+
+      cancelDuplicateImport.addEventListener("click", () => duplicateImportDialog.close());
+      duplicateImportDialog.addEventListener("close", () => {
+        if (!duplicateImportDialog.open) retryDuplicateImport = null;
+      });
+      confirmDuplicateImport.addEventListener("click", () => {
+        const retry = retryDuplicateImport;
+        duplicateImportDialog.close();
+        retry?.();
+      });
+
+      linkForm.addEventListener("submit", event => {
         event.preventDefault();
         if (!token) return showMessage(addMessage, text.accessRequired, "error");
         const link = document.getElementById("link-input").value.trim();
-        if (!/^nzblnk:/i.test(link)) return showMessage(addMessage, text.invalidLink, "error");
-        const button = linkForm.querySelector("button[type=submit]");
-        button.disabled = true;
-        showMessage(addMessage, text.working);
-        try {
-          const category = document.getElementById("link-category").value;
-          const response = await request("/api/jobs", {
-            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ link, ...(category ? { category } : {}) })
-          });
-          const result = await response.json();
-          showMessage(addMessage, result.message || text.added, "success");
-          linkForm.reset();
-          await loadState();
-        } catch (error) {
-          if (error.message !== "unauthorized") showMessage(addMessage, error.message || text.addFailed, "error");
-        } finally { button.disabled = false; }
+        if (!link) return showMessage(addMessage, text.invalidLink, "error");
+        const category = document.getElementById("link-category").value;
+        submitImport(linkForm, allowDuplicate => request("/api/jobs", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ link, ...(category ? { category } : {}), ...(allowDuplicate ? { allowDuplicate } : {}) })
+        }));
       });
 
-      fileForm.addEventListener("submit", async event => {
+      fileForm.addEventListener("submit", event => {
         event.preventDefault();
         if (!token) return showMessage(addMessage, text.accessRequired, "error");
         const input = document.getElementById("file-input");
         const file = input.files && input.files[0];
         if (!file) return showMessage(addMessage, text.chooseFile, "error");
         if (!file.name.toLowerCase().endsWith(".nzb")) return showMessage(addMessage, text.nzbOnly, "error");
-        const button = fileForm.querySelector("button[type=submit]");
-        button.disabled = true;
-        showMessage(addMessage, text.working);
-        try {
-          const category = document.getElementById("file-category").value;
+        const category = document.getElementById("file-category").value;
+        submitImport(fileForm, allowDuplicate => {
           const url = new URL("/api/jobs", location.origin);
           url.searchParams.set("filename", file.name);
           addCategory(url, category);
-          const response = await request(url, {
+          if (allowDuplicate) url.searchParams.set("allowDuplicate", "true");
+          return request(url, {
             method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file
           });
-          const result = await response.json();
-          showMessage(addMessage, result.message || text.added, "success");
-          fileForm.reset();
-          await loadState();
-        } catch (error) {
-          if (error.message !== "unauthorized") showMessage(addMessage, error.message || text.addFailed, "error");
-        } finally { button.disabled = false; }
+        });
       });
 
       refreshButton.addEventListener("click", loadState);
@@ -803,6 +876,34 @@
           savingFollowUpPreference = false;
           followUpPreference.disabled = !token;
           await loadState();
+        }
+      });
+      cancelRename.addEventListener("click", () => renameDialog.close());
+      renameDialog.addEventListener("cancel", event => {
+        if (saveRename.disabled) event.preventDefault();
+      });
+      renameForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const title = renameTitle.value.trim();
+        if (!title || saveRename.disabled) return;
+        const id = encodeURIComponent(renameForm.dataset.jobID);
+        saveRename.disabled = cancelRename.disabled = renameTitle.disabled = true;
+        renameMessage.hidden = true;
+        try {
+          await request(`/api/jobs/${id}/title`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title })
+          });
+          renameDialog.close();
+          queueMessage.hidden = false;
+          showMessage(queueMessage, text.renamed, "success");
+          await loadState();
+        } catch (error) {
+          if (error.message !== "unauthorized" && renameDialog.open) {
+            renameMessage.hidden = false;
+            showMessage(renameMessage, error.message || text.actionFailed, "error");
+          }
+        } finally {
+          saveRename.disabled = cancelRename.disabled = renameTitle.disabled = false;
         }
       });
       cancelFollowUp.addEventListener("click", () => followUpDialog.close());

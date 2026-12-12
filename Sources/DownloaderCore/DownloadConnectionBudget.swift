@@ -68,6 +68,15 @@ public actor DownloadConnectionBudget {
         }
     }
 
+    func acquireAvailable(serverIndex: Int, upTo maximum: Int) throws -> [Lease] {
+        try Task.checkCancellation()
+        guard limits.indices.contains(serverIndex) else { throw BudgetError.invalidServerIndex }
+        guard !hasPrimaryWaiter(serverIndex: serverIndex) else { return [] }
+        let count = min(maximum, limits[serverIndex] - counts[serverIndex])
+        guard count > 0 else { return [] }
+        return (0..<count).map { _ in grant(id: UUID(), serverIndex: serverIndex) }
+    }
+
     func shouldYieldLookahead(serverIndex: Int, generation: UInt64) -> Bool {
         guard limits.indices.contains(serverIndex), isSpeculative(generation: generation, isLookahead: true) else {
             return false

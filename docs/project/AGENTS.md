@@ -13,7 +13,7 @@ Die [AGENTS.md im Projektstamm](../../AGENTS.md) verweist auf diese projektweite
 
 ## Build und Datenschutz
 
-- `swift test` startet die automatisierten Tests. `zsh Scripts/build.sh` baut und signiert die Entwicklungs-App ad hoc unter `Build/NZBPort Downloader.app`. Das Skript bündelt 7-Zip und UnRAR als separat ausgeführte Helfer mit festgelegten Versionen, Prüfsummen und Lizenztexten.
+- `swift test` startet die automatisierten Tests. `zsh Scripts/build.sh` baut und signiert die Entwicklungs-App ad hoc unter `Build/NZBPort Downloader.app`. Das Skript bündelt 7-Zip, UnRAR, PAR2 und die NNTP-Direktsuche als separat ausgeführte Helfer. Versionen, Prüfsummen und Lizenztexte der Abhängigkeiten sind festgelegt.
 - Prüfe nach einem Build die Projektdokumentation. Halte fest, welche Version du per Quellprüfung, Build, Test oder tatsächlicher Bedienung geprüft hast. Führe Nachweise nur dem Stand zu, für den sie vorliegen.
 - Veröffentliche ausschließlich geprüfte Dateien. Private Serveradressen, persönliche NZBlnk-Links, Zugangsdaten, Archivpasswörter, lokale Einstellungen, Sicherungen und unbereinigte Screenshots gehören weder in öffentliches Git noch in Pakete. Die [Sicherheitshinweise](../SECURITY.md) beschreiben den Umgang der App mit Zugangsdaten.
 - Änderungen an Zertifikaten, Teams, Accounts und global installierten Abhängigkeiten erfordern einen ausdrücklichen Auftrag.

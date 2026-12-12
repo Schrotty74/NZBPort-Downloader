@@ -15,6 +15,7 @@ struct MobileDownloadsSettingsView: View {
                 get: { access.enabled },
                 set: setAccess
             ))
+            .appTooltip(L("Handy-Zugriff im Heimnetz erlauben"))
             if let error = access.error {
                 Label(error, systemImage: "exclamationmark.triangle")
             } else if access.enabled && !access.ready {
@@ -42,6 +43,7 @@ struct MobileDownloadsSettingsView: View {
                                 }
                                 Spacer()
                                 Button(L("Adresse kopieren")) { copy(address.url, feedback: L("Adresse kopiert.")) }
+                                    .appTooltip(L("Adresse kopieren") + ", " + address.interfaceName)
                                     .accessibilityLabel(L("Adresse kopieren") + ", " + address.interfaceName)
                             }
                         }
@@ -54,12 +56,15 @@ struct MobileDownloadsSettingsView: View {
                         Text(L("Gib beim Hinzufügen des Kurzbefehls die Mac-Adresse und den Zugangscode einmal ein. Danach kannst du NZB-Dateien oder NZBlnk-Links über „Teilen“ an den Downloader senden."))
                         if let releases = URL(string: "https://github.com/Schrotty74/NZBPort-Downloader/releases") {
                             Link(L("GitHub-Releases öffnen"), destination: releases)
+                                .appTooltip(L("GitHub-Releases öffnen"))
                         }
                         HStack {
                             Button(showsCode ? L("Zugangscode ausblenden") : L("Zugangscode anzeigen")) {
                                 showsCode.toggle()
                             }
+                            .appTooltip(showsCode ? L("Zugangscode ausblenden") : L("Zugangscode anzeigen"))
                             Button(L("Zugangscode kopieren")) { copy(access.code, feedback: L("Zugangscode kopiert.")) }
+                                .appTooltip(L("Zugangscode kopieren"))
                         }
                         if showsCode { Text(access.code).monospaced().textSelection(.enabled) }
                     }

@@ -131,3 +131,51 @@ func directDownloadTriesNextProviderAfterUnusableNZB(_ unusable: String) async t
     #expect(try passwordMetadata(in: file.data) == ["archive"])
     #expect(await transport.captured().last?.url?.host == "www.nzbking.com")
 }
+
+@Test func directSearchFollowsItsPositionAndContinuesAfterFailure() async throws {
+    let data = Data(#"<nzb><file><segments><segment number="1">example@invalid</segment></segments></file></nzb>"#.utf8)
+    let link = try NZBLink("nzblnk:?h=fixture&g=a.b.fixture&d=04.12.2026")
+    var preferences = IndexerPreferences()
+    preferences.setEnabled(true, for: .directSearch)
+    let directSearch: NZBResolver.DirectSearch = { link in
+        try NZBExport.file(data: data, title: link.title)
+    }
+
+    let last = ExportTransport([indexResult(), HTTPResult(data: data, status: 200)])
+    _ = try await NZBResolver(transport: last, preferences: preferences, directSearch: { _ in
+        Issue.record("The direct search ran after an earlier provider succeeded.")
+        return try await directSearch(link)
+    }).fileForDirectDownload(link)
+    #expect(await last.captured().count == 2)
+
+    while preferences.order.first != .directSearch {
+        preferences.move(.directSearch, by: -1)
+    }
+    let first = ExportTransport([])
+    _ = try await NZBResolver(transport: first, preferences: preferences, directSearch: directSearch)
+        .fileForDirectDownload(link)
+    #expect(await first.captured().isEmpty)
+
+    let fallback = ExportTransport([indexResult(), HTTPResult(data: data, status: 200)])
+    _ = try await NZBResolver(transport: fallback, preferences: preferences, directSearch: { _ in
+        #expect(await fallback.captured().isEmpty)
+        throw URLError(.badServerResponse)
+    }).fileForDirectDownload(link)
+    #expect(await fallback.captured().count == 2)
+}
+
+@Test func alternateSearchSkipsTheOriginalIndexerAndChecksTheCandidate() async throws {
+    let xml = Data(#"<nzb><file subject='"example.bin"'><segments><segment number="1">example@invalid</segment></segments></file></nzb>"#.utf8)
+    let transport = ExportTransport([
+        HTTPResult(data: Data(#"<a href="/nzb:fixture">Download</a>"#.utf8), status: 200),
+        HTTPResult(data: xml, status: 200)
+    ])
+    let resolver = NZBResolver(transport: transport)
+    let file = try await resolver.fileForDirectDownload(NZBLink("nzblnk:?h=fixture&t=Example"),
+                                                         excluding: "NZBIndex") { candidate in
+        #expect(candidate.searchProvider == "NZBKing")
+        #expect(candidate.data == xml)
+    }
+    #expect(file.searchProvider == "NZBKing")
+    #expect(await transport.captured().allSatisfy { $0.url?.host == "www.nzbking.com" })
+}

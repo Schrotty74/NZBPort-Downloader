@@ -59,11 +59,15 @@ struct UsenetSettings: Codable {
     var queuePaused = false
     var resumeAfterQueuePause: UUID?
     var automaticallyCategorizes = true
+    var allowsCorrectedReleases = true
     var addsDownloadsPaused = false
     var asksAboutMultipleFollowUpNZBs = true
     var keepsNFOFiles = false
     var trashesImportedNZBs = false
     var archiveExtractionMode: ArchiveExtractionMode = .sevenZip
+    var onlyPostProcessesVerifiedJobs = true
+    var alwaysDownloadsPAR2 = false
+    var checksAvailabilityBeforeDownload = false
     var extensionFilter = DownloadExtensionFilter()
     var replacesFolderDots = false
     var sorting = DownloadSorting()
@@ -118,11 +122,15 @@ struct UsenetSettings: Codable {
         queuePaused = try values.decodeIfPresent(Bool.self, forKey: .queuePaused) ?? false
         resumeAfterQueuePause = try values.decodeIfPresent(UUID.self, forKey: .resumeAfterQueuePause)
         automaticallyCategorizes = try values.decodeIfPresent(Bool.self, forKey: .automaticallyCategorizes) ?? true
+        allowsCorrectedReleases = try values.decodeIfPresent(Bool.self, forKey: .allowsCorrectedReleases) ?? true
         addsDownloadsPaused = try values.decodeIfPresent(Bool.self, forKey: .addsDownloadsPaused) ?? false
         asksAboutMultipleFollowUpNZBs = try values.decodeIfPresent(Bool.self, forKey: .asksAboutMultipleFollowUpNZBs) ?? true
         keepsNFOFiles = try values.decodeIfPresent(Bool.self, forKey: .keepsNFOFiles) ?? false
         trashesImportedNZBs = try values.decodeIfPresent(Bool.self, forKey: .trashesImportedNZBs) ?? false
         archiveExtractionMode = try values.decodeIfPresent(ArchiveExtractionMode.self, forKey: .archiveExtractionMode) ?? .sevenZip
+        onlyPostProcessesVerifiedJobs = try values.decodeIfPresent(Bool.self, forKey: .onlyPostProcessesVerifiedJobs) ?? true
+        alwaysDownloadsPAR2 = try values.decodeIfPresent(Bool.self, forKey: .alwaysDownloadsPAR2) ?? false
+        checksAvailabilityBeforeDownload = try values.decodeIfPresent(Bool.self, forKey: .checksAvailabilityBeforeDownload) ?? false
         extensionFilter = try values.decodeIfPresent(DownloadExtensionFilter.self, forKey: .extensionFilter) ?? .init()
         replacesFolderDots = try values.decodeIfPresent(Bool.self, forKey: .replacesFolderDots) ?? false
         sorting = try values.decodeIfPresent(DownloadSorting.self, forKey: .sorting) ?? .init()
@@ -141,7 +149,7 @@ struct UsenetSettings: Codable {
         }
     }
 
-    private enum CodingKeys: String, CodingKey { case servers, destination, categoryFolders, automaticallyCategorizes, addsDownloadsPaused, keepsNFOFiles, trashesImportedNZBs, archiveExtractionMode, extensionFilter, replacesFolderDots, sorting, indexers
+    private enum CodingKeys: String, CodingKey { case servers, destination, categoryFolders, automaticallyCategorizes, allowsCorrectedReleases, addsDownloadsPaused, keepsNFOFiles, trashesImportedNZBs, archiveExtractionMode, onlyPostProcessesVerifiedJobs, alwaysDownloadsPAR2, checksAvailabilityBeforeDownload, extensionFilter, replacesFolderDots, sorting, indexers
         case standardCategories, customCategories, hiddenCategories, categoryFavorites, categoryRules, categoryMappings, queuePaused, resumeAfterQueuePause, asksAboutMultipleFollowUpNZBs }
     private enum LegacyKeys: String, CodingKey { case host, port, username, password }
 }
@@ -173,6 +181,26 @@ struct DirectIndexerSettings: Codable, Equatable {
     var easynewsUsername = ""
     var easynewsPassword = ""
 
+    private enum CodingKeys: String, CodingKey {
+        case preferences, apiKeys, easynewsUsername, easynewsPassword
+    }
+
+    private enum LegacyCodingKeys: String, CodingKey { case directSearchEnabled }
+
+    init() {}
+
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        preferences = try values.decodeIfPresent(IndexerPreferences.self, forKey: .preferences) ?? .init()
+        apiKeys = try values.decodeIfPresent([String: String].self, forKey: .apiKeys) ?? [:]
+        easynewsUsername = try values.decodeIfPresent(String.self, forKey: .easynewsUsername) ?? ""
+        easynewsPassword = try values.decodeIfPresent(String.self, forKey: .easynewsPassword) ?? ""
+        let legacy = try decoder.container(keyedBy: LegacyCodingKeys.self)
+        if let enabled = try legacy.decodeIfPresent(Bool.self, forKey: .directSearchEnabled) {
+            preferences.setEnabled(enabled, for: .directSearch)
+        }
+    }
+
     static func needsAPIKey(_ indexer: IndexerPreferences.Indexer) -> Bool {
         NewznabClient.Service.allCases.contains { $0.indexer == indexer }
     }
@@ -188,7 +216,7 @@ struct DirectIndexerSettings: Codable, Equatable {
 
     mutating func configureForOnboarding(_ selected: Set<IndexerPreferences.Indexer>,
                                          keepingSavedCredentials saved: Self) {
-        for indexer in preferences.order {
+        for indexer in preferences.order where indexer != .directSearch {
             preferences.setEnabled(selected.contains(indexer), for: indexer)
             if !selected.contains(indexer) {
                 apiKeys[indexer.rawValue] = saved.apiKeys[indexer.rawValue]
@@ -200,7 +228,7 @@ struct DirectIndexerSettings: Codable, Equatable {
         }
     }
 
-    func resolver() -> NZBResolver {
+    func resolver(directSearch: NZBResolver.DirectSearch?) -> NZBResolver {
         let clients = NewznabClient.Service.allCases.compactMap { service -> NewznabClient? in
             guard let key = apiKeys[service.indexer.rawValue]?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !key.isEmpty else { return nil }
@@ -208,6 +236,7 @@ struct DirectIndexerSettings: Codable, Equatable {
         }
         let easynews = EasynewsClient(username: easynewsUsername.trimmingCharacters(in: .whitespacesAndNewlines),
                                       password: easynewsPassword)
-        return NZBResolver(newznabClients: clients, preferences: preferences, easynews: easynews)
+        return NZBResolver(newznabClients: clients, preferences: preferences, easynews: easynews,
+                           directSearch: directSearch)
     }
 }

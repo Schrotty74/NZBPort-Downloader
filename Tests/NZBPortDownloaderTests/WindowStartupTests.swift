@@ -168,6 +168,44 @@ func settingsPagesUseTheMainWindowAndReserveRoomForNavigation(panel: DownloaderP
     }
 }
 
+@MainActor @Test func transferProgressSwitchesFromActivityToMeasuredProgress() throws {
+    _ = NSApplication.shared.setActivationPolicy(.prohibited)
+    var transfer = DirectDownloadsModel.Transfer()
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 40),
+                          styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+
+    let host = NSHostingView(rootView: DownloadTransferProgressView(transfer: transfer))
+    host.sizingOptions = []
+    window.contentView = host
+
+    func progressIndicator(in view: NSView) -> NSProgressIndicator? {
+        if let indicator = view as? NSProgressIndicator { return indicator }
+        return view.subviews.lazy.compactMap { progressIndicator(in: $0) }.first
+    }
+
+    host.layoutSubtreeIfNeeded()
+    let waiting = try #require(progressIndicator(in: host))
+    #expect(waiting.isIndeterminate)
+
+    transfer.totalSegments = 36_141
+    transfer.completedSegments = 3_989
+    host.rootView = DownloadTransferProgressView(transfer: transfer)
+    host.layoutSubtreeIfNeeded()
+    let downloading = try #require(progressIndicator(in: host))
+    #expect(downloading !== waiting)
+    #expect(!downloading.isIndeterminate)
+    #expect(abs(downloading.doubleValue / downloading.maxValue - 3_989.0 / 36_141) < 0.001)
+
+    transfer.completedSegments = 18_000
+    host.rootView = DownloadTransferProgressView(transfer: transfer)
+    host.layoutSubtreeIfNeeded()
+    let later = try #require(progressIndicator(in: host))
+    #expect(!later.isIndeterminate)
+    #expect(abs(later.doubleValue / later.maxValue - 18_000.0 / 36_141) < 0.001)
+}
+
 @MainActor @Test func changingDownloadTextKeepsCompactRowsTheSameHeight() {
     _ = NSApplication.shared.setActivationPolicy(.prohibited)
 
@@ -428,4 +466,126 @@ func completionNotificationsFollowPermissionAndPersist(granted: Bool) async thro
     let scrollerFrame = host.convert(scroller.bounds, from: scroller)
     #expect(scrollerFrame.width > 0)
     #expect(abs(scrollerFrame.maxX - host.bounds.maxX) < 2)
+}
+
+@MainActor @Test func windowOptionsUseNativeTooltipsWithoutAlteringOtherMenus() {
+    let menu = NSMenu()
+    let descriptors = WindowOptionsEntry.allCases
+    for descriptor in descriptors {
+        if descriptor == .settings { menu.addItem(.separator()) }
+        menu.addItem(NSMenuItem(title: descriptor.title, action: nil, keyEquivalent: ""))
+    }
+    let items = menu.items.filter { !$0.isSeparatorItem }
+    let submenu = NSMenu()
+    items[4].submenu = submenu
+    let submenuItem = NSMenuItem(title: "Existing", action: nil, keyEquivalent: "")
+    submenuItem.toolTip = "Already set"
+    submenu.addItem(submenuItem)
+
+    WindowOptionsEntry.applyPresentation(to: menu, enabled: true)
+    #expect(items.compactMap(\.toolTip) == descriptors.map(\.tooltip))
+    #expect(items.allSatisfy { $0.image != nil })
+    if #available(macOS 27, *) {
+        #expect(items.allSatisfy { $0.preferredImageVisibility == .visible })
+    }
+    #expect(items[4].submenu === submenu)
+
+    WindowOptionsEntry.applyPresentation(to: menu, enabled: false)
+    #expect(items.allSatisfy { $0.toolTip == nil })
+    #expect(submenuItem.toolTip == "Already set")
+
+    items[0].title = "Different menu"
+    items[0].toolTip = "Different help"
+    WindowOptionsEntry.applyPresentation(to: menu, enabled: false)
+    #expect(items[0].toolTip == "Different help")
+}
+
+@MainActor @Test func hostedSettingsMenuGroupsCheckboxesAndSetsSectionSymbols() throws {
+    _ = NSApplication.shared.setActivationPolicy(.prohibited)
+    let suite = "NZBPortDownloader.SettingsMenu.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    let menu = NSHostingMenu(rootView: DownloaderSettingsMenu(
+        model: DirectDownloadsModel(defaults: defaults, directory: root),
+        watcher: WatchedNZBFolderMonitor(defaults: defaults),
+        history: DownloadHistoryController(root: root, defaults: defaults),
+        appearance: AppearanceSettings(defaults: defaults),
+        language: LanguageSettings(defaults: defaults),
+        loginItem: LoginItemSettings(),
+        open: { _ in }
+    ))
+    menu.update()
+    let switchItem = try #require(menu.items.first { $0.title == L("Schalter") })
+    let switchMenu = try #require(switchItem.submenu)
+    switchMenu.update()
+    let toggles = [
+        L("Neue Downloads pausiert hinzufügen"), L("Korrigierte Releases zulassen"),
+        L("Bei mehreren Folge-NZBs nachfragen"), L("Punkte in Ordnernamen ersetzen"),
+        L("Mitteilungen bei Abschluss und Fehler"), L("Beim Anmelden starten"),
+        L("Übernommene NZB-Dateien in den Papierkorb legen"), L("Tooltips anzeigen")
+    ]
+    #expect(Set(toggles).isSubset(of: switchMenu.items.map(\.title)))
+    #expect(Set(toggles).isDisjoint(with: menu.items.map(\.title)))
+    DownloaderSettingsMenu.applySymbols(to: menu)
+    #expect(menu.items.filter { !$0.isSeparatorItem }.allSatisfy { $0.image != nil })
+    if #available(macOS 27, *) {
+        #expect(switchItem.preferredImageVisibility == .visible)
+    }
+}
+
+@MainActor @Test func downloadFileListFitsMeasuredFilenamesAndTheLastColumn() async throws {
+    _ = NSApplication.shared.setActivationPolicy(.prohibited)
+    let suite = "NZBPortDownloader.FileListSize.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    let screen = try #require(NSScreen.main)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: root)
+    }
+    let store = DirectDownloadStore(root: root)
+    let model = DirectDownloadsModel(defaults: defaults, directory: root)
+    let filename = "Example.Release.2026.German.ML.EAC3.2160p.DV.HDR.WEB.H265-Group.vol127+075.par2"
+    let job = DirectDownloadJob(title: "Example", destination: root)
+    try store.saveManifest(Data("""
+        <nzb><file subject='&quot;\(filename)&quot; yEnc'>
+        <segments><segment number='1' bytes='1024'>a@example.invalid</segment></segments>
+        </file></nzb>
+        """.utf8), for: job)
+    model.inspectedJob = job
+    let window = DownloadFileListView(
+        model: model, appearance: AppearanceSettings(defaults: defaults), language: LanguageSettings(defaults: defaults)
+    ).makeWindow()
+    defer { window.close() }
+    let host = try #require(window.contentView)
+
+    for _ in 0..<20 {
+        host.layoutSubtreeIfNeeded()
+        if scrollView(in: host)?.documentView is NSTableView { break }
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    host.layoutSubtreeIfNeeded()
+    let scroll = try #require(scrollView(in: host))
+    let table = try #require(scroll.documentView as? NSTableView)
+    let nameWidth = FileListSizing.measuredFilename([filename])
+    let expected = FileListSizing.preferredWidth(for: nameWidth, on: screen.visibleFrame.width)
+    #expect(abs(window.frame.width - expected) <= 1)
+    #expect(table.numberOfColumns == 5)
+    let short = FileListSizing.measuredFilename(["short.mkv"])
+    #expect(FileListSizing.preferredWidth(for: short, on: 1600)
+            < FileListSizing.preferredWidth(for: nameWidth, on: 1600))
+    #expect(table.frame.width <= scroll.contentView.bounds.width + 1)
+    #expect(table.rect(ofColumn: 4).maxX <= scroll.contentView.bounds.width + 1)
+    if expected >= FileListSizing.fixedWidth + nameWidth {
+        #expect(table.tableColumns[0].width >= nameWidth - 1)
+    }
+
+    window.setContentSize(NSSize(width: min(660, screen.visibleFrame.width - 24), height: 520))
+    host.layoutSubtreeIfNeeded()
+    try await Task.sleep(for: .milliseconds(50))
+    host.layoutSubtreeIfNeeded()
+    #expect(table.rect(ofColumn: 4).maxX <= scroll.contentView.bounds.width + 1)
 }

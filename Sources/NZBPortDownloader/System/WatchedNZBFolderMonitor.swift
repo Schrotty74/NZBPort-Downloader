@@ -154,7 +154,7 @@ struct WatchedNZBSource: Sendable {
     }
 }
 
-private struct WatchedNZBFolderScanner {
+struct WatchedNZBFolderScanner {
     private struct Stamp: Equatable {
         let size: Int
         let modified: Date?
@@ -167,9 +167,8 @@ private struct WatchedNZBFolderScanner {
 
     init(folder: URL) throws {
         self.folder = folder
-        let initial = try Self.snapshot(folder)
-        handled = initial
-        previous = initial
+        handled = [:]
+        previous = try Self.snapshot(folder)
     }
 
     mutating func poll() throws -> [WatchedNZBFile] {
@@ -184,7 +183,8 @@ private struct WatchedNZBFolderScanner {
                   let read = try? WatchedNZBSource.read(url, size: stamp.size),
                   Self.stamp(url) == stamp else { continue }
             handled[url] = stamp
-            guard let file = try? NZBFile(data: read.bytes, filename: url.lastPathComponent) else { continue }
+            guard let file = try? NZBFile(data: read.bytes, filename: url.lastPathComponent, requiresFiles: true),
+                  (try? DirectNZB(data: read.bytes)) != nil else { continue }
             remaining -= read.bytes.count
             accepted.append(WatchedNZBFile(file: file, source: WatchedNZBSource(
                 folder: folder, url: url, device: read.device, inode: read.inode

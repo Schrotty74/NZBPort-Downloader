@@ -204,6 +204,10 @@ enum MobileDownloadsAPI {
         let name: String
     }
 
+    private struct TitleInput: Decodable {
+        let title: String
+    }
+
     private struct ProcessingChoice: Decodable {
         let mode: DirectDownloadJob.ProcessingMode
     }
@@ -224,6 +228,7 @@ enum MobileDownloadsAPI {
     private struct LinkInput: Decodable {
         let link: String
         let category: String?
+        let allowDuplicate: Bool?
     }
 
     private struct CategoryInput: Decodable {
@@ -335,6 +340,15 @@ enum MobileDownloadsAPI {
             }
         case "category" where row.canChangeCategory:
             return changeCategory(of: id, body: request.body, downloads: downloads)
+        case "title" where row.canChangeCategory:
+            guard request.body.count <= 4096,
+                  let input = try? JSONDecoder().decode(TitleInput.self, from: request.body),
+                  DirectDownloadJob.validatedTitle(input.title) != nil else {
+                return .message(.badRequest, L("Gib einen gültigen Auftragsnamen ein."))
+            }
+            guard downloads.renameDownload(id, to: input.title) else {
+                return .message(.internalError, L("Der Auftrag konnte nicht geändert werden."))
+            }
         case "processing" where row.canChangeProcessing:
             guard request.body.count <= 1024,
                   let input = try? JSONDecoder().decode(ProcessingChoice.self, from: request.body) else {
@@ -364,7 +378,7 @@ enum MobileDownloadsAPI {
                 return .message(.conflict, L("Der Auftrag konnte nicht entfernt werden."))
             }
             return .message(.ok, L("Auftrag entfernt."))
-        case "pause", "resume", "category", "processing", "follow-up", "remove":
+        case "pause", "resume", "category", "title", "processing", "follow-up", "remove":
             return .message(.conflict, L("Der Auftrag lässt sich momentan nicht ändern."))
         default:
             return .message(.notFound, L("Die angeforderte Seite existiert nicht."))
@@ -392,15 +406,24 @@ enum MobileDownloadsAPI {
             .trimmingCharacters(in: .whitespaces).lowercased()
         let source: DirectIntake.Source
         let category: String?
+        let isPostDetails: Bool
+        let allowDuplicate: Bool
         switch contentType {
         case "application/json":
-            guard request.body.count <= 16_384, let input = try? JSONDecoder().decode(LinkInput.self, from: request.body),
-                  let link = try? NZBLink(input.link) else {
-                return .message(.unprocessable, L("Gib einen gültigen NZBlnk ein."))
+            guard request.body.count <= 16_384, let input = try? JSONDecoder().decode(LinkInput.self, from: request.body) else {
+                return .message(.unprocessable, L("Füge einen NZBlnk oder Usenet-Angaben mit Header und Gruppe ein."))
             }
-            source = .link(link)
+            let link = try? NZBLink(input.link)
+            guard let parsed = link ?? (try? NZBLink(postDetails: input.link)) else {
+                return .message(.unprocessable, L("Füge einen NZBlnk oder Usenet-Angaben mit Header und Gruppe ein."))
+            }
+            source = .link(parsed)
             category = input.category
+            isPostDetails = link == nil
+            allowDuplicate = input.allowDuplicate == true
         case "application/octet-stream", "application/x-nzb", "application/xml", "text/xml":
+            isPostDetails = false
+            allowDuplicate = query.contains { $0.name == "allowDuplicate" && $0.value == "true" }
             guard let filename = query.first(where: { $0.name == "filename" })?.value,
                   filename.utf8.count <= 255 else {
                 return .message(.badRequest, L("Wähle eine NZB-Datei."))
@@ -422,14 +445,15 @@ enum MobileDownloadsAPI {
         }
 
         do {
-            try await downloads.importFromMobile(source, categoryID: category)
-            return .message(.created, L("Auftrag hinzugefügt."))
+            try await downloads.importFromMobile(source, categoryID: category,
+                                                 isPostDetails: isPostDetails, allowDuplicate: allowDuplicate)
+            return .message(.created, isPostDetails ? L("Auftrag pausiert hinzugefügt.") : L("Auftrag hinzugefügt."))
         } catch DirectDownloadsModel.MobileImportProblem.categoryRequired {
             return .message(.unprocessable, L("Wähle eine Kategorie auf der Weboberfläche."))
         } catch DirectDownloadsModel.MobileImportProblem.invalidCategory {
             return .message(.unprocessable, L("Die gewählte Kategorie ist nicht verfügbar."))
-        } catch DirectDownloadsModel.MobileImportProblem.duplicate {
-            return .message(.conflict, L("Download bereits hinzugefügt"))
+        } catch DirectDownloadsModel.MobileImportProblem.duplicate(let reason) {
+            return .json(.conflict, ["code": "duplicateImport", "message": reason.message])
         } catch DirectDownloadsModel.MobileImportProblem.busy {
             return .message(.conflict, L("Schließe zuerst den laufenden Import ab."))
         } catch DirectDownloadsModel.MobileImportProblem.unavailable {

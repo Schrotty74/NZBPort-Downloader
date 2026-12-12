@@ -12,12 +12,13 @@ public struct IndexerPreferences: Codable, Equatable, Sendable {
         case nzbFinder = "NZBFinder"
         case videothek = "Videothek.io"
         case easynews = "Easynews"
+        case directSearch = "Direct Search"
 
         public var id: Self { self }
     }
 
     public private(set) var order = Indexer.allCases
-    public private(set) var disabled: Set<Indexer> = []
+    public private(set) var disabled: Set<Indexer> = [.directSearch]
 
     public init() {}
 
@@ -41,6 +42,7 @@ public struct IndexerPreferences: Codable, Equatable, Sendable {
             .filter { seen.insert($0).inserted }
         let savedDisabled = try values.decodeIfPresent([String].self, forKey: .disabled) ?? []
         disabled = Set(savedDisabled.compactMap(Indexer.init(rawValue:)))
+        if !savedOrder.contains(Indexer.directSearch.rawValue) { disabled.insert(.directSearch) }
     }
 
     public func encode(to encoder: any Encoder) throws {
