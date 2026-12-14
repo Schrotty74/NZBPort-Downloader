@@ -8,6 +8,13 @@ NZBPort Downloader ist ein eigenständiger Usenet-Downloader für Macs mit Apple
 
 In der Einführung kannst du mehrere Usenet-Server, mehrere Suchdienste und ihre Zugangsdaten einrichten. Danach wählst du Farbschema, Farbthema und Fensterhintergrund. Du kannst die Einführung überspringen und alles später in den Einstellungen ändern.
 
+## Screenshots
+
+<a href="screenshots/direct-downloads.png"><img src="screenshots/direct-downloads-preview.webp" alt="Direktdownloads" width="46%"></a>
+<a href="screenshots/search-providers.png"><img src="screenshots/search-providers-preview.webp" alt="Suchdienste" width="46%"></a>
+<a href="screenshots/download-history.png"><img src="screenshots/download-history-preview.webp" alt="Downloadverlauf" width="46%"></a>
+<a href="screenshots/categories.png"><img src="screenshots/categories-preview.webp" alt="Kategorien" width="46%"></a>
+
 ## Die zehn wichtigsten Funktionen
 
 1. Direkte Usenet-Downloads über verschlüsselte NNTP-Verbindungen.

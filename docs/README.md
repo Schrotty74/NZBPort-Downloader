@@ -8,6 +8,13 @@ NZBPort Downloader is a standalone Usenet and NZB downloader for Macs with Apple
 
 The setup guide lets you add more than one Usenet server, select several search providers and enter their credentials, then choose the color scheme, color theme and window background. You can skip the guide and change these settings later.
 
+## Screenshots
+
+<a href="screenshots/direct-downloads.png"><img src="screenshots/direct-downloads-preview.webp" alt="Direct downloads" width="46%"></a>
+<a href="screenshots/search-providers.png"><img src="screenshots/search-providers-preview.webp" alt="Search providers" width="46%"></a>
+<a href="screenshots/download-history.png"><img src="screenshots/download-history-preview.webp" alt="Download history" width="46%"></a>
+<a href="screenshots/categories.png"><img src="screenshots/categories-preview.webp" alt="Categories" width="46%"></a>
+
 ## Ten key features
 
 1. Direct Usenet downloads over encrypted NNTP connections.
