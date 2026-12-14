@@ -65,3 +65,7 @@ Das Skript lädt die festgelegten Versionen von 7-Zip, UnRAR und PAR2 und prüft
 ## Lizenz
 
 [GNU General Public License v3.0](../LICENSE)
+
+## Repo-Aktivität
+
+![Repository-Aktivität auf GitHub](https://repobeats.axiom.co/api/embed/81ef4060e545776fd02b26948f9b26c1052c0c8a.svg)
