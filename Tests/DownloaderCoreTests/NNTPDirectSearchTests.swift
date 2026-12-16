@@ -114,10 +114,49 @@ func cancellingDirectSearchStopsHelperBeforeReleasingItsConnection() async throw
         try await Task.sleep(for: .milliseconds(20))
     }
     let processID = try #require(pid)
+    let held = try await budget.acquireAvailable(serverIndex: 0, upTo: 1)
+    #expect(held.isEmpty)
+    for lease in held { await lease.release() }
+    let nextDownload = Task {
+        let lease = try await budget.acquire(serverIndex: 0, isLookahead: false, generation: 0)
+        let processStillAlive = kill(processID, 0) == 0
+        await lease.release()
+        return processStillAlive
+    }
+    defer { nextDownload.cancel() }
     task.cancel()
     await #expect(throws: CancellationError.self) { try await task.value }
-    #expect(kill(processID, 0) == -1)
-    let available = try await budget.acquireAvailable(serverIndex: 0, upTo: 1)
-    #expect(available.count == 1)
-    for lease in available { await lease.release() }
+    #expect(try await nextDownload.value == false)
+}
+
+@Test(.timeLimit(.minutes(2)))
+func directSearchAcceptsHelperResultAfter90Seconds() async throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try fm.createDirectory(at: root, withIntermediateDirectories: false)
+    defer { try? fm.removeItem(at: root) }
+
+    let helper = root.appendingPathComponent("helper")
+    let nzb = Data("""
+        <nzb>
+          <file subject='"example.txt" yEnc'><segments><segment number="1" bytes="3">part@example.invalid</segment></segments></file>
+        </nzb>
+        """.utf8).base64EncodedString()
+    let script = """
+        #!/bin/sh
+        /bin/cat >/dev/null
+        /bin/sleep 92
+        printf '%s' '{"status":"found","nzb":"\(nzb)"}'
+        """
+    try Data(script.utf8).write(to: helper)
+    try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper.path)
+
+    let server = try NNTPServer(host: "example.invalid")
+    let budget = DownloadConnectionBudget(serverLimits: [1])
+    let link = try NZBLink("nzblnk:?h=example&g=alt.binaries.example")
+    let start = ContinuousClock.now
+    let file = try await NNTPDirectSearch.find(link, servers: [.init(server: server, connections: 1)],
+                                               budget: budget, helper: helper)
+    #expect(start.duration(to: .now) > .seconds(90))
+    #expect(try DirectNZB(data: file.data).files.first?.suggestedFilename == "example.txt")
 }

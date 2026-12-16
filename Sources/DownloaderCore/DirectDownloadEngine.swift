@@ -515,9 +515,11 @@ public struct DirectDownloadEngine: Sendable {
                     for (index, file) in manifest.files.enumerated() where !omitted.contains(index) {
                         try Task.checkCancellation()
                         if let writer {
-                            try await writer.complete(file: index, manifest: file, in: staging)
+                            try await writer.complete(file: index, manifest: file, in: staging,
+                                                      useNZBParityName: repairTool != nil)
                         } else {
-                            try stageCachedFile(file, index: index, cache: cache, staging: staging, names: &names)
+                            try stageCachedFile(file, index: index, cache: cache, staging: staging,
+                                                names: &names, useNZBParityName: repairTool != nil)
                         }
                     }
                     if verifiesBeforeProcessing, hasPayload, let repairTool {
@@ -798,12 +800,12 @@ public struct DirectDownloadEngine: Sendable {
     }
 
     private func stageCachedFile(_ file: DirectNZB.File, index: Int, cache: URL, staging: URL,
-                                 names: inout Set<String>) throws {
+                                 names: inout Set<String>, useNZBParityName: Bool) throws {
         let fm = FileManager.default
         try Task.checkCancellation()
         guard let first = file.segments.first else { throw Self.incomplete }
         let part = try SegmentWork(file: index, segment: first, cache: cache).read()
-        let safeName = file.outputFilename(from: part.filename)
+        let safeName = file.outputFilename(from: part.filename, useNZBParityName: useNZBParityName)
         guard !safeName.isEmpty, safeName != ".", safeName != "..", !safeName.contains("/"), !safeName.contains("\\"),
               names.insert(safeName.precomposedStringWithCanonicalMapping.lowercased()).inserted else {
             throw RelayError.message("The download includes an invalid or duplicate filename.")
@@ -853,9 +855,10 @@ public struct DirectDownloadEngine: Sendable {
         func stageFile(_ index: Int) async throws {
             let file = manifest.files[index]
             if let writer {
-                try await writer.complete(file: index, manifest: file, in: staging, copy: true)
+                try await writer.complete(file: index, manifest: file, in: staging, copy: true, useNZBParityName: true)
             } else {
-                try stageCachedFile(file, index: index, cache: cache, staging: staging, names: &names)
+                try stageCachedFile(file, index: index, cache: cache, staging: staging, names: &names,
+                                    useNZBParityName: true)
             }
         }
         for (index, file) in manifest.files.enumerated() where !skipping.contains(index) {

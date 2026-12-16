@@ -543,7 +543,8 @@
 
 "Verwendet dieses Werkzeug zum Entpacken." = "Uses this tool to extract archives.";
 
-"Entpackt geeignete RAR-Dateien bereits während des Downloads." = "Starts extracting supported RAR archives during the download.";
+"Entpackt geeignete RAR-Archive während des Downloads. Ist die Prüfung vor der Nachbearbeitung aktiv, wartet UnRAR bei PAR2-Dateien auf die Prüfung." = "Extracts supported RAR archives during the download. When verification before post-processing is enabled, UnRAR waits for the PAR2 check.";
+"Ist „Nur überprüfte Aufträge nachbearbeiten“ aktiv und enthält die NZB PAR2-Dateien, prüft die App das Archiv nach dem Download und entpackt es anschließend." = "If “Post-process only verified jobs” is enabled and the NZB includes PAR2 files, the app verifies the archive after downloading it and then starts extraction.";
 
 "Wendet diese Vorlage auf die Kategorie an." = "Uses this template for the category.";
 
@@ -601,3 +602,12 @@
 
 "Schalter" = "Toggles";
 "Schaltet einzelne App-Funktionen ein oder aus." = "Turns individual app features on or off.";
+"Download hinzufügen" = "Add Download";
+"Übernehmen" = "Submit";
+"Standard-Downloadordner" = "Default Download Folder";
+"Die Warteschlange ist leer." = "The queue is empty.";
+"Hilfe" = "Help";
+"Handbuch öffnen" = "Open User Guide";
+"Indexer" = "Indexer";
+"Usenet-Suchdienst" = "Usenet search service";
+"NZBlnk oder direkter NZB-Link" = "NZBlnk or direct NZB link";

@@ -45,6 +45,10 @@ struct DirectIndexerSettingsView: View {
                             set: { draft.preferences.setEnabled($0, for: indexer) }
                         ))
                         .appTooltip(L("\(name)"))
+                        if indexer != .directSearch {
+                            Text(indexer == .easynews ? L("Usenet-Suchdienst") : L("Indexer"))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                         Spacer(minLength: 8)
                         if indexer == .easynews || DirectIndexerSettings.needsAPIKey(indexer) {
                             Button {

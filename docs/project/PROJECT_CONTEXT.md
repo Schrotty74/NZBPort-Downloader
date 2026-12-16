@@ -4,11 +4,18 @@
 
 ## Current release
 
-The standalone macOS downloader has its own bundle identifier, settings, queue and persistent segment cache. The first public beta is [0.1.0 Beta 1, Build 31](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.1). Beta 2 is [0.1.0-beta.2, Build 44](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.2). Beta 3 was [0.1.0 Beta 3, Build 84](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.3). The current public beta is [0.1.0 Beta 4, Build 108](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.4).
+The standalone macOS downloader has its own bundle identifier, settings, queue and persistent segment cache. The first public beta is [0.1.0 Beta 1, Build 31](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.1). Beta 2 is [0.1.0-beta.2, Build 44](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.2). Beta 3 was [0.1.0 Beta 3, Build 84](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.3). Beta 4 was [0.1.0 Beta 4, Build 108](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.4). The current beta is [0.1.0 Beta 5, Build 110](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.5).
 
-The app downloads directly over NNTP/TLS and can use multiple active servers, with up to 15 connections per server. It accepts NZB files and NZBlnk links, including imports through a local home-network web interface. The optional iPhone shortcut sends an NZBlnk from the share sheet. A user confirmed the browser interface and NZBlnk shortcut transfer on an iPhone. The shortcut's NZB-file transfer from iPhone has not yet been confirmed.
+The app downloads directly over NNTP/TLS and can use multiple active servers, with up to 15 connections per server. The Mac app accepts NZB files, NZBlnk links and direct HTTPS links to NZB files. The local web interface also accepts NZB files and NZBlnk links. The optional iPhone shortcut sends an NZBlnk from the share sheet. A user confirmed the browser interface and NZBlnk shortcut transfer on an iPhone. The shortcut's NZB-file transfer from iPhone has not yet been confirmed.
 
 Settings can be exported to and restored from JSON. The backup includes mobile-access settings, categories, sorting templates and file filters. Credentials in backups are plain text, so backup files must remain private. The app can unpack with 7-Zip or UnRAR. Direct Unpack is an optional UnRAR setting for recognized multipart RAR archives. The NZB file list shows names, declared sizes, segment counts and recognized multipart RAR sets. Jobs support standard processing, download-only and download-with-repair modes; repair uses available PAR2 recovery files. The build bundles pinned 7-Zip, UnRAR and PAR2 helpers. The download history has its own resizable window and can be cleared without deleting downloaded files. The first-launch guide now runs in the main window and can be reopened from Settings. Built-in and custom categories can be renamed or removed. Category and default-folder views show paths only when the user has selected a custom destination.
+
+## Changes after Beta 4
+
+- The main window groups file selection and editable NZBlnk or HTTPS input in Add Download.
+- The Dock opens or restores the main window. The Help menu and main window link to the guide in the app’s language.
+- Search settings label indexers and Easynews. Direct search fetches up to 20,000 overviews per request and can run past 90 seconds per server.
+- PAR2 recovery sets retain their names when filenames are obfuscated. The Direct Unpack help explains when PAR2 verification delays extraction.
 
 ## Changes after Beta 3
 
@@ -44,6 +51,8 @@ Settings can be exported to and restored from JSON. The backup includes mobile-a
 | 44 | Replaced leftover NZBPort branding in the mobile page and search-service settings. Renamed internal Swift targets, resources and icon files to match NZBPort Downloader. |
 
 ## Validation history
+
+- Build 110 passed 152 Swift tests and eight Go tests. In a simulated NNTP search, the first group streamed overviews for 92 seconds before the second returned a complete NZB. The release build, app and helper signatures, DMG Applications link, ZIP and shortcut were checked.
 
 - Build 108 Beta 4 passed 146 Swift tests and five Go tests from a fresh release checkout. The signed direct-search helper returned a complete NZB in a live Newshosting test. The app and helper signatures, DMG Applications link, ZIP, shortcut payload and checksums were verified.
 

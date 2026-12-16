@@ -84,8 +84,10 @@ final class DirectDownloadsModel {
     @ObservationIgnored var completedReleaseTitles: () -> [String] = { [] }
     @ObservationIgnored var onSettingsChanged: (() -> Void)?
     private(set) var resolvingLink = false
+    private(set) var importingDirectNZB = false
     private(set) var canCancelDirectSearch = false
     @ObservationIgnored private(set) var linkTask: Task<Void, Never>?
+    @ObservationIgnored var downloadNZB: @Sendable (URL) async throws -> NZBFile = { try await NZBFile.download(from: $0) }
     @ObservationIgnored private let resolveLink: (@Sendable (NZBLink) async throws -> NZBFile)?
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -227,7 +229,7 @@ final class DirectDownloadsModel {
         }
     }
 
-    var canApplySettings: Bool { !isResetting && activeJob == nil && !resolvingLink && removingJob == nil }
+    var canApplySettings: Bool { !isResetting && activeJob == nil && !resolvingLink && !importingDirectNZB && removingJob == nil }
 
     func resetDownloadData() async -> Bool {
         guard canApplySettings else { return false }
@@ -314,22 +316,50 @@ final class DirectDownloadsModel {
         }
     }
 
-    func addLink(_ input: String, background: Bool = false) {
-        guard canUseQueue else { return }
-        do { queueIntake(DirectIntake(source: .link(try NZBLink(input)), background: background)) }
-        catch { reportIntakeError(error, background: background) }
+    func submitLinkDraft(_ draft: String) async -> Bool {
+        let input = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canUseQueue, !importingDirectNZB, !input.isEmpty else { return false }
+        if input.lowercased().hasPrefix("nzblnk:") { return addLink(input) }
+        guard let url = URL(string: input), url.scheme?.lowercased() == "https", url.host() != nil else {
+            reportIntakeError(RelayError.message("Enter an NZBlnk or a direct HTTPS link to an NZB file."), background: false)
+            return false
+        }
+        importingDirectNZB = true
+        defer { importingDirectNZB = false }
+        do {
+            let file = try await downloadNZB(url)
+            try Task.checkCancellation()
+            guard canUseQueue else { return false }
+            return queueIntake(DirectIntake(source: .file(file), background: false))
+        } catch {
+            if !Task.isCancelled { reportIntakeError(error, background: false) }
+            return false
+        }
     }
 
-    private func queueIntake(_ intake: DirectIntake) {
+    @discardableResult
+    func addLink(_ input: String, background: Bool = false) -> Bool {
+        guard canUseQueue else { return false }
+        do {
+            return queueIntake(DirectIntake(source: .link(try NZBLink(input)), background: background))
+        } catch {
+            reportIntakeError(error, background: background)
+            return false
+        }
+    }
+
+    @discardableResult
+    private func queueIntake(_ intake: DirectIntake) -> Bool {
         let buffered = pendingIntakes + [categorySelection, currentIntake, duplicateIntake].compactMap { $0 }
         let bytes = buffered.reduce(0) { $0 + byteCount($1) }
         guard bytes + byteCount(intake) <= 64 * 1024 * 1024 else {
             reportIntakeError(RelayError.message("The pending NZB files exceed 64 MiB."), background: intake.background)
-            return
+            return false
         }
         pendingIntakes.append(intake)
         notice = nil
         processNextIntake()
+        return true
     }
 
     private func byteCount(_ intake: DirectIntake) -> Int {

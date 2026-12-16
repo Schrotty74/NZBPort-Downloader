@@ -35,6 +35,11 @@ func L(_ value: String.LocalizationValue) -> String {
 }
 
 extension AppLanguage {
+    var userGuideURL: URL {
+        let file = self == .german ? "NZBPort-Downloader-Handbuch-DE.pdf" : "NZBPort-Downloader-User-Guide-EN.pdf"
+        return URL(string: "https://github.com/Schrotty74/NZBPort-Downloader/blob/main/docs/\(file)")!
+    }
+
     var title: String {
         switch self {
         case .system: L("System")

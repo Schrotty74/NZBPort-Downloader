@@ -85,6 +85,7 @@ enum WindowOptionsEntry: CaseIterable {
         let options = allCases
         guard entries.map(\.title) == options.map(\.title) else { return }
         for (item, option) in zip(entries, options) {
+            item.indentationLevel = 0
             item.setAppMenuSymbol(option.symbol)
             item.toolTip = enabled ? option.tooltip : nil
         }

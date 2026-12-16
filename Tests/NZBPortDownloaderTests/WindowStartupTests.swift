@@ -478,6 +478,7 @@ func completionNotificationsFollowPermissionAndPersist(granted: Bool) async thro
     let items = menu.items.filter { !$0.isSeparatorItem }
     let submenu = NSMenu()
     items[4].submenu = submenu
+    items[4].indentationLevel = 1
     let submenuItem = NSMenuItem(title: "Existing", action: nil, keyEquivalent: "")
     submenuItem.toolTip = "Already set"
     submenu.addItem(submenuItem)
@@ -489,6 +490,7 @@ func completionNotificationsFollowPermissionAndPersist(granted: Bool) async thro
         #expect(items.allSatisfy { $0.preferredImageVisibility == .visible })
     }
     #expect(items[4].submenu === submenu)
+    #expect(items.allSatisfy { $0.indentationLevel == 0 })
 
     WindowOptionsEntry.applyPresentation(to: menu, enabled: false)
     #expect(items.allSatisfy { $0.toolTip == nil })
@@ -588,4 +590,18 @@ func completionNotificationsFollowPermissionAndPersist(granted: Bool) async thro
     try await Task.sleep(for: .milliseconds(50))
     host.layoutSubtreeIfNeeded()
     #expect(table.rect(ofColumn: 4).maxX <= scroll.contentView.bounds.width + 1)
+}
+
+@Test(arguments: [
+    (AppLanguage.german, "NZBPort-Downloader-Handbuch-DE.pdf", "Handbuch öffnen", "Usenet-Suchdienst"),
+    (.english, "NZBPort-Downloader-User-Guide-EN.pdf", "Open User Guide", "Usenet search service")
+])
+func downloadGuideAndServiceLabelsUseTheAppLanguage(language: AppLanguage, filename: String,
+                                                     guideTitle: String, easynewsLabel: String) {
+    let guide = language.userGuideURL
+    #expect(guide.host == "github.com")
+    #expect(guide.path == "/Schrotty74/NZBPort-Downloader/blob/main/docs/\(filename)")
+    #expect(Localization.string("Handbuch öffnen", language: language) == guideTitle)
+    #expect(Localization.string("Usenet-Suchdienst", language: language) == easynewsLabel)
+    #expect(Localization.string("Indexer", language: language) == "Indexer")
 }

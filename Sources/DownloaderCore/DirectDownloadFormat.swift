@@ -31,8 +31,9 @@ public struct DirectNZB: Sendable {
             self.declaredBytes = declaredBytes
         }
 
-        func outputFilename(from encodedName: String, namesVary: Bool = false) -> String {
-            if namesVary || URL(fileURLWithPath: encodedName).pathExtension.isEmpty {
+        func outputFilename(from encodedName: String, namesVary: Bool = false, useNZBParityName: Bool = false) -> String {
+            // PAR2 tools find the other volumes by name. Their yEnc names can be obfuscated independently.
+            if (useNZBParityName && isPAR2) || namesVary || URL(fileURLWithPath: encodedName).pathExtension.isEmpty {
                 return suggestedFilename ?? encodedName
             }
             return encodedName

@@ -16,7 +16,7 @@ import Testing
     ("Fixture.Crossweb", .misc),
     ("Fixture.PS50", .misc)
 ])
-func detectsReleaseTypesLikeUserscript(title: String, kind: CategoryRecognition.Kind) {
+func detectsReleaseTypesFromTitle(title: String, kind: CategoryRecognition.Kind) {
     #expect(CategoryRecognition.Kind.detect(in: title) == kind)
 }
 

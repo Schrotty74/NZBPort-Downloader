@@ -114,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showWindow()
-        return true
+        return false
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -501,7 +501,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         fileMenu.addItem(withTitle: L("Fenster schließen"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
             .toolTip = AppTooltips.text(L("Schließt das aktive Fenster."))
         fileItem.submenu = fileMenu
+
+        let helpItem = NSMenuItem()
+        let helpMenu = NSMenu(title: L("Hilfe"))
+        let guide = NSMenuItem(title: L("Handbuch öffnen"), action: #selector(openUserGuide), keyEquivalent: "")
+        guide.target = self
+        guide.setAppMenuSymbol("book")
+        helpMenu.addItem(guide)
+        helpItem.submenu = helpMenu
+        menu.addItem(helpItem)
         NSApplication.shared.mainMenu = menu
+        NSApplication.shared.helpMenu = helpMenu
+    }
+
+    @objc private func openUserGuide() {
+        NSWorkspace.shared.open(language.effectiveLanguage.userGuideURL)
     }
 }
 
@@ -543,7 +557,7 @@ enum NZBPortDownloaderMain {
     @MainActor static func main() {
         let application = NSApplication.shared
         let delegate = AppDelegate()
-        application.setActivationPolicy(.accessory)
+        application.setActivationPolicy(.regular)
         application.delegate = delegate
         withExtendedLifetime(delegate) { application.run() }
     }

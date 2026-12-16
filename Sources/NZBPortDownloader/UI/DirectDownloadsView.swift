@@ -3,7 +3,9 @@ import DownloaderCore
 
 struct DirectDownloadsView: View {
     @Bindable var model: DirectDownloadsModel
+    let userGuideURL: URL
     let openFileList: (DirectDownloadJob) -> Void
+    @State private var linkDraft = ""
     @State private var showsServer = false
     @State private var editing: UsenetServerProfile?
     @State private var removing: UsenetServerProfile?
@@ -17,17 +19,21 @@ struct DirectDownloadsView: View {
             HStack {
                 Text(L("Direktdownloads")).font(RelayTheme.pageTitleFont)
                 Spacer()
-                Button(L("NZB-Dateien öffnen …"), systemImage: "doc.badge.plus") { model.chooseFiles() }
-                    .relayPrimaryAction()
-                    .disabled(!model.canUseQueue)
-                    .appTooltip(L("NZB-Dateien öffnen …"))
+                Link(destination: userGuideURL) {
+                    Label(L("Handbuch öffnen"), systemImage: "book")
+                }
+                .appTooltip(L("Handbuch öffnen"))
             }
+
+            addDownload
 
             DisclosureGroup(isExpanded: $showsServer) {
                 serverList.padding(.top, 8)
             } label: {
                 Text(L("Usenet-Server")).appTooltip(L("Blendet die eingerichteten Usenet-Server ein oder aus."))
             }
+
+            defaultDownloadFolder
 
             if model.settings.queuePaused || !pendingJobs.isEmpty {
                 DownloadQueueControls(isPaused: model.settings.queuePaused,
@@ -38,7 +44,7 @@ struct DirectDownloadsView: View {
             }
 
             if pendingJobs.isEmpty {
-                Text(L("Öffne eine NZB-Datei, um sie der Warteschlange hinzuzufügen."))
+                Text(L("Die Warteschlange ist leer."))
                     .foregroundStyle(.secondary)
             } else {
                 VStack(spacing: 0) {
@@ -82,6 +88,38 @@ struct DirectDownloadsView: View {
                 .appTooltip(L("Abbrechen"))
         } message: { _ in
             Text(L("Der Auftrag und seine temporären Dateien werden gelöscht."))
+        }
+    }
+
+    private var addDownload: some View {
+        GroupBox(L("Download hinzufügen")) {
+            VStack(alignment: .leading, spacing: 8) {
+                Button(L("NZB-Dateien öffnen …"), systemImage: "doc.badge.plus") { model.chooseFiles() }
+                    .relayPrimaryAction()
+                    .disabled(!model.canUseQueue)
+                    .appTooltip(L("NZB-Dateien öffnen …"))
+                HStack(spacing: 8) {
+                    TextField(L("NZBlnk oder direkter NZB-Link"), text: $linkDraft)
+                        .textFieldStyle(.roundedBorder)
+                        .autocorrectionDisabled()
+                        .onSubmit(submitLink)
+                    if model.importingDirectNZB {
+                        ProgressView().controlSize(.small)
+                    }
+                    Button(L("Übernehmen"), action: submitLink)
+                        .disabled(model.importingDirectNZB || linkDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .appTooltip(L("Übernehmen"))
+                }
+                .disabled(!model.canUseQueue)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func submitLink() {
+        Task {
+            let submitted = linkDraft
+            if await model.submitLinkDraft(submitted), linkDraft == submitted { linkDraft = "" }
         }
     }
 
@@ -138,14 +176,20 @@ struct DirectDownloadsView: View {
             }
             Button(L("Server hinzufügen …"), systemImage: "plus") { editing = UsenetServerProfile() }
                 .appTooltip(L("Server hinzufügen …"))
-            Divider()
-            HStack {
-                Text(model.settings.customDestination?.path(percentEncoded: false) ?? L("Standardordner"))
-                    .truncationMode(.middle).lineLimit(1).foregroundStyle(.secondary)
-                Spacer()
-                Button(L("Zielordner wählen …")) { model.chooseDestination() }
-                    .appTooltip(L("Zielordner wählen …"))
+        }
+    }
+
+    private var defaultDownloadFolder: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L("Standard-Downloadordner"))
+                if let path = model.settings.customDestination?.path(percentEncoded: false) {
+                    Text(path).truncationMode(.middle).lineLimit(1).foregroundStyle(.secondary)
+                }
             }
+            Spacer()
+            Button(L("Zielordner wählen …")) { model.chooseDestination() }
+                .appTooltip(L("Zielordner wählen …"))
         }
     }
 

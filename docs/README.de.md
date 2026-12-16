@@ -2,9 +2,9 @@
 
 # NZBPort Downloader für macOS
 
-[English](README.md) · [Beta 4 herunterladen](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.4) · [Handy-Zugriff einrichten](MOBILE.de.md) · [Import-API](API.de.md) · [Handbuch (PDF)](NZBPort-Downloader-Handbuch-DE.pdf)
+[English](README.md) · [Beta 5 herunterladen](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.5) · [Handy-Zugriff einrichten](MOBILE.de.md) · [Import-API](API.de.md) · [Handbuch (PDF)](NZBPort-Downloader-Handbuch-DE.pdf)
 
-NZBPort Downloader ist ein eigenständiger Usenet-Downloader für Macs mit Apple Silicon. Du kannst NZB-Dateien und NZBlnk-Links öffnen und Inhalte direkt über NNTP mit TLS laden. Unterbrochene Downloads lassen sich fortsetzen. Für Archive stehen 7-Zip und optional UnRAR zur Wahl. Über ein Handy im selben Heimnetz kannst du Downloads hinzufügen und die Warteschlange steuern. Beim ersten Start kannst du mehrere Server und Suchdienste einrichten und das Erscheinungsbild wählen.
+NZBPort Downloader ist ein eigenständiger Usenet-Downloader für Macs mit Apple Silicon. Du kannst NZB-Dateien, NZBlnk-Links und direkte HTTPS-Links zu NZB-Dateien öffnen und Inhalte direkt über NNTP mit TLS laden. Unterbrochene Downloads lassen sich fortsetzen. Für Archive stehen 7-Zip und optional UnRAR zur Wahl. Über ein Handy im selben Heimnetz kannst du Downloads hinzufügen und die Warteschlange steuern. Beim ersten Start kannst du mehrere Server und Suchdienste einrichten und das Erscheinungsbild wählen.
 
 In der Einführung kannst du mehrere Usenet-Server, mehrere Suchdienste und ihre Zugangsdaten einrichten. Danach wählst du Farbschema, Farbthema und Fensterhintergrund. Du kannst die Einführung überspringen und alles später in den Einstellungen ändern.
 
@@ -22,8 +22,8 @@ In der Einführung kannst du mehrere Usenet-Server, mehrere Suchdienste und ihre
 3. Überlappende Downloads und Nachbearbeitung. Der nächste Auftrag kann freie Verbindungen nutzen, während der aktuelle noch lädt, entpackt oder einsortiert wird.
 4. Fortsetzen mit Direct Write. Die App schreibt Teile direkt an ihre Position, prüft sie beim Fortsetzen und lädt fehlende oder beschädigte Teile erneut.
 5. Downloads vom Handy hinzufügen. Füge in der Weboberfläche einen NZBlnk ein, lade eine NZB-Datei hoch oder steuere die Warteschlange. Der optionale iPhone-Kurzbefehl übernimmt Links und Dateien aus dem Teilen-Menü.
-6. NZB- und NZBlnk-Import je nach Eingabe über Dateiauswahl, Drag-and-drop, Zwischenablage oder einen optional überwachten Ordner.
-7. Zehn Indexer und eine optionale Direktsuche auf dem Usenet-Server. Du kannst die Suchreihenfolge festlegen und einen NZBlnk oder kopierte Usenet-Angaben einfügen.
+6. NZB-Dateien, NZBlnk-Links und direkte HTTPS-NZB-Links im Hauptfenster hinzufügen. Je nach Eingabe kannst du auch Drag-and-drop, die Zwischenablage oder einen überwachten Ordner nutzen.
+7. Suchdienste und eine optionale Direktsuche auf dem Usenet-Server. Du kannst die Suchreihenfolge festlegen und einen NZBlnk oder kopierte Usenet-Angaben einfügen.
 8. Automatische Kategoriezuordnung für Serien, Filme und Spiele mit eigenen Regeln und Ordnern. Du kannst vorgefertigte und eigene Kategorien umbenennen oder entfernen und bei unklaren Titeln eine Kategorie wählen.
 9. Warteschlange und Verlauf mit Prioritäten, Pause und Fortsetzen, aktueller Geschwindigkeit sowie Schätzungen für Restgröße und Restzeit.
 10. Archive mit 7-Zip oder optional UnRAR entpacken. Mit UnRAR und aktiviertem Direct Unpack kann die App erkannte mehrteilige RAR-Archive schon während des Downloads entpacken. Erkannte Filme und Serienfolgen benennt sie um und sortiert sie ein. Direct Unpack kann deinen Mac stärker belasten, weil Download und Entpacken gleichzeitig laufen.

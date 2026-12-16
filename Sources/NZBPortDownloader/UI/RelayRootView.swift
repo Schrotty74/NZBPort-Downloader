@@ -90,9 +90,11 @@ struct RelayRootView: View {
             Button(WindowOptionsEntry.history.title, systemImage: WindowOptionsEntry.history.symbol, action: openHistory)
                 .appTooltip(WindowOptionsEntry.history.tooltip)
             Divider()
-            Menu(WindowOptionsEntry.settings.title, systemImage: WindowOptionsEntry.settings.symbol) {
+            Menu {
                 DownloaderSettingsMenu(model: model, watcher: watcher, history: history, appearance: appearance,
                                        language: language, loginItem: loginItem, open: openPanel)
+            } label: {
+                Text(WindowOptionsEntry.settings.title)
             }
             .appTooltip(WindowOptionsEntry.settings.tooltip)
             Button(WindowOptionsEntry.about.title, systemImage: WindowOptionsEntry.about.symbol) { openPanel(.about) }
@@ -162,7 +164,8 @@ struct RelayRootView: View {
                         }
                     }
                 }
-                DirectDownloadsView(model: model, openFileList: openFileList)
+                DirectDownloadsView(model: model, userGuideURL: language.effectiveLanguage.userGuideURL,
+                                    openFileList: openFileList)
             }
             .padding(RelayTheme.pagePadding)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -879,7 +882,7 @@ private struct ArchiveExtractionSettingsView: View {
             ))
             .toggleStyle(.checkbox)
             .disabled(!model.settings.archiveExtractionMode.usesUnRAR)
-            .appTooltip(L("Entpackt geeignete RAR-Dateien bereits während des Downloads."))
+            .appTooltip(L("Entpackt geeignete RAR-Archive während des Downloads. Ist die Prüfung vor der Nachbearbeitung aktiv, wartet UnRAR bei PAR2-Dateien auf die Prüfung."))
 
             Button(L("Über Direct Unpack"), systemImage: "info.circle") {
                 showsDirectUnpackInfo.toggle()
@@ -888,7 +891,10 @@ private struct ArchiveExtractionSettingsView: View {
             .buttonStyle(.borderless)
             .appTooltip(L("Über Direct Unpack"))
             .popover(isPresented: $showsDirectUnpackInfo) {
-                Text(L("Direct Unpack startet UnRAR bei geeigneten mehrteiligen RAR-Archiven schon während des Downloads. Prozessor, Arbeitsspeicher und Laufwerk können dabei gleichzeitig stärker belastet werden."))
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(L("Direct Unpack startet UnRAR bei geeigneten mehrteiligen RAR-Archiven schon während des Downloads. Prozessor, Arbeitsspeicher und Laufwerk können dabei gleichzeitig stärker belastet werden."))
+                    Text(L("Ist „Nur überprüfte Aufträge nachbearbeiten“ aktiv und enthält die NZB PAR2-Dateien, prüft die App das Archiv nach dem Download und entpackt es anschließend."))
+                }
                     .frame(width: 280, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(16)

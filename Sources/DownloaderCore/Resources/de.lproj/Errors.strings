@@ -83,7 +83,6 @@
 
 "Direct search found more than one matching upload." = "Die Direktsuche hat mehrere passende Uploads gefunden.";
 
-"The direct search did not finish within 90 seconds for a Usenet server." = "Die Direktsuche auf einem Usenet-Server wurde nach 90 Sekunden beendet.";
 "The direct search reached the limit of article numbers it can check." = "Die Direktsuche hat die Höchstzahl prüfbarer Artikelnummern erreicht.";
 
 "Direct search requires a valid newsgroup." = "Für die Direktsuche fehlt eine gültige Usenet-Gruppe.";
@@ -96,3 +95,6 @@
 
 "Direct search could not read article overviews from the Usenet server." = "Die Direktsuche konnte die Artikelübersichten vom Usenet-Server nicht abrufen.";
 "The direct search helper is missing from this build of NZBPort Downloader." = "Das Hilfsprogramm für die Direktsuche fehlt in diesem Build von NZBPort Downloader.";
+"Enter an NZBlnk or a direct HTTPS link to an NZB file." = "Gib einen NZBlnk oder einen direkten HTTPS-Link zu einer NZB-Datei ein.";
+"Could not retrieve the NZB file from the link." = "Die NZB-Datei konnte über den Link nicht abgerufen werden.";
+"Could not retrieve the NZB file from the link (HTTP %lld)." = "Die NZB-Datei konnte über den Link nicht abgerufen werden (HTTP %lld).";

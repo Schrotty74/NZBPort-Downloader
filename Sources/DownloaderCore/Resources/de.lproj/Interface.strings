@@ -458,7 +458,8 @@
 
 "Verwendet dieses Werkzeug zum Entpacken." = "Verwendet dieses Werkzeug zum Entpacken.";
 
-"Entpackt geeignete RAR-Dateien bereits während des Downloads." = "Entpackt geeignete RAR-Dateien bereits während des Downloads.";
+"Entpackt geeignete RAR-Archive während des Downloads. Ist die Prüfung vor der Nachbearbeitung aktiv, wartet UnRAR bei PAR2-Dateien auf die Prüfung." = "Entpackt geeignete RAR-Archive während des Downloads. Ist die Prüfung vor der Nachbearbeitung aktiv, wartet UnRAR bei PAR2-Dateien auf die Prüfung.";
+"Ist „Nur überprüfte Aufträge nachbearbeiten“ aktiv und enthält die NZB PAR2-Dateien, prüft die App das Archiv nach dem Download und entpackt es anschließend." = "Ist „Nur überprüfte Aufträge nachbearbeiten“ aktiv und enthält die NZB PAR2-Dateien, prüft die App das Archiv nach dem Download und entpackt es anschließend.";
 
 "Wendet diese Vorlage auf die Kategorie an." = "Wendet diese Vorlage auf die Kategorie an.";
 
@@ -516,3 +517,12 @@
 
 "Schalter" = "Schalter";
 "Schaltet einzelne App-Funktionen ein oder aus." = "Schaltet einzelne App-Funktionen ein oder aus.";
+"Download hinzufügen" = "Download hinzufügen";
+"Übernehmen" = "Übernehmen";
+"Standard-Downloadordner" = "Standard-Downloadordner";
+"Die Warteschlange ist leer." = "Die Warteschlange ist leer.";
+"Hilfe" = "Hilfe";
+"Handbuch öffnen" = "Handbuch öffnen";
+"Indexer" = "Indexer";
+"Usenet-Suchdienst" = "Usenet-Suchdienst";
+"NZBlnk oder direkter NZB-Link" = "NZBlnk oder direkter NZB-Link";

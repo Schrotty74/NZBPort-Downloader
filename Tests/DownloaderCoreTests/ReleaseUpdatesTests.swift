@@ -57,7 +57,7 @@ private func release(_ tag: String, prerelease: Bool = false, draft: Bool = fals
         release("v0.2.0", url: "https://evil.example/Schrotty74/NZBPort-Downloader/releases/tag/v0.2.0"),
         release("v0.3.0", url: "https://github.com.attacker.invalid/Schrotty74/NZBPort-Downloader/releases/tag/v0.3.0"),
         release("v0.4.0", url: "https://user@github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.4.0"),
-        release("v0.5.0", url: "https://github.com/Schrotty74/NZBPort/releases/tag/v0.5.0")
+        release("v0.5.0", url: "https://github.com/example/other-app/releases/tag/v0.5.0")
     ]))
     let update = try await ReleaseUpdates(transport: transport).latest(currentVersion: "0.1.0", includePrereleases: true)
     #expect(update == nil)

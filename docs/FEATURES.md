@@ -4,10 +4,10 @@
 
 ## Import and search
 
-- Open local NZB files or pass an NZBlnk link to the app. You can choose NZBPort Downloader as the default app for NZBlnk links in its settings.
+- Open local NZB files or enter an NZBlnk or direct HTTPS NZB link in the main window. Direct links must return a valid NZB file. You can choose NZBPort Downloader as the default app for NZBlnk links in its settings.
 - The watched folder imports complete NZB files already present when monitoring starts and picks up files added later. Successful imports with the original still present are remembered across restarts. You can opt to move the original NZB to the Trash after import.
-- Search NZBIndex, NZBKing, BinSearch, Treasure Maps, NewzBay, NinjaCentral, DrunkenSlug, NZBFinder, Videothek.io and Easynews. Set their order and turn each provider on or off. The app searches enabled providers in order and skips those that require credentials you have yet to enter.
-- Paste a Usenet post with a header and at least one group. An archive password, release name and upload date are optional. Put **Direct Usenet search** in your preferred position in the search order to build an NZB from the configured Usenet servers. Without a date, it checks up to 500,000 recent article numbers per group.
+- Search NZBIndex, NZBKing, BinSearch, Treasure Maps, NewzBay, NinjaCentral, DrunkenSlug, NZBFinder, Videothek.io and Easynews. Set their order and turn each provider on or off. The app searches enabled providers in order and skips those that require credentials you have yet to enter. The settings distinguish indexers from the Easynews Usenet search service.
+- Paste a Usenet post with a header and at least one group. An archive password, release name and upload date are optional. Put **Direct Usenet search** in your preferred position in the search order to build an NZB from the configured Usenet servers. Without a date, it checks up to 500,000 recent article numbers per group. It requests overview data in blocks of up to 20,000 articles. You can cancel an active search.
 - Test supported providers with a sample NZBlnk. Easynews has a built-in test search. You can also save an NZB file from a regular search.
 
 ## Categories and destinations
@@ -19,7 +19,7 @@
 ## Queue and completed files
 
 - Direct Write stores each segment at its offset in the working file. The persistent cache verifies downloaded segments when a job resumes and fetches missing or damaged parts again.
-- Choose 7-Zip or UnRAR under **Settings → Archive extraction**. 7-Zip remains the default and handles formats such as ZIP and 7z. With UnRAR selected, Direct Unpack can start extracting recognized multipart RAR archives as their verified parts arrive. If PAR2 verification is required, extraction waits for verification or repair. Direct Unpack can increase system load because downloading and extraction happen at the same time. The NZB file list shows archive members, declared sizes and segment counts, whether a multipart RAR set was recognized, when Direct Unpack is running, and the download progress and active connections per file.
+- Choose 7-Zip or UnRAR under **Settings → Archive extraction**. 7-Zip remains the default and handles formats such as ZIP and 7z. With UnRAR selected, Direct Unpack can start extracting recognized multipart RAR archives as their verified parts arrive. If PAR2 verification is required, extraction waits for verification or repair. The Direct Unpack information in settings explains this dependency. Direct Unpack can increase system load because downloading and extraction happen at the same time. The NZB file list shows archive members, declared sizes and segment counts, whether a multipart RAR set was recognized, when Direct Unpack is running, and the download progress and active connections per file.
 - Choose a processing mode for each queued job: standard verification and extraction, download only, or download with PAR2 repair. In standard mode, verification uses the first available PAR2 file and fetches more recovery data as needed. The optional availability check before downloading is off by default. Extension allowlists or blocklists and unwanted-file patterns can control which extracted files are kept. These filters do not run in download-only mode. Custom movie and TV sorting templates can use the documented placeholders and apply to selected categories.
 
 - Add new jobs in a paused state if you want to review the queue before downloading. Pause or resume individual jobs or the entire queue. Remove unfinished jobs with confirmation.
@@ -44,3 +44,5 @@
 - The interface is available in English and German and can follow the system language. Choose a color theme and follow the system appearance or select light or dark mode.
 - Export settings to a JSON backup, preview an import before restoring it, or reset preferences. Backups include categories, sorting templates, file filters, the mobile access configuration and other app settings. The app stores server and search credentials locally. Backup files can contain those credentials in plain text, so keep the files private.
 - Reset only the configuration or reset the app to return to first launch. A full reset clears the queue, history and cache. Finished downloads stay on disk.
+
+The app also appears in the Dock. Use **Help → Open User Guide** or the guide link in the main window to open the PDF in the selected language.

@@ -340,7 +340,8 @@ func par2VerifiesCompletePayloadAndRepairsWhenPossible(directWrite: Bool) async 
         recoveryIDs.insert(id)
         if recovery.lastPathComponent == "setup.par2" { indexID = id }
         files.append("<file subject='&quot;\(recovery.lastPathComponent)&quot;'><segments><segment number='1' bytes='\(bytes.count)'>\(id)</segment></segments></file>")
-        articles[id] = [Data("=ybegin line=128 size=\(bytes.count) name=\(recovery.lastPathComponent)".utf8)]
+        let encodedName = "obfuscated-\(index).par2"
+        articles[id] = [Data("=ybegin line=128 size=\(bytes.count) name=\(encodedName)".utf8)]
             + encode(bytes) + [Data("=yend size=\(bytes.count)".utf8)]
     }
     var job = DirectDownloadJob(title: "Example", destination: root.appendingPathComponent("Output"))

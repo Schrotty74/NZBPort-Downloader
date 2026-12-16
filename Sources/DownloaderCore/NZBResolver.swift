@@ -157,6 +157,7 @@ public actor NZBResolver {
         let providers = self.providers.filter { $0.name != excludedProvider }
         guard !providers.isEmpty else { throw RelayError.message("No search services are enabled and configured.") }
         var failures: [String] = []
+        var directSearchFailure: NNTPDirectSearch.SearchError?
         for provider in providers {
             try Task.checkCancellation()
             await onAttempt?(provider.name)
@@ -170,9 +171,14 @@ public actor NZBResolver {
             catch let error as URLError where error.code == .cancelled { throw CancellationError() }
             catch {
                 if providers.count == 1, case .directSearch = provider { throw error }
+                if case .directSearch = provider,
+                   let searchError = error as? NNTPDirectSearch.SearchError, searchError == .serverError {
+                    directSearchFailure = searchError
+                }
                 failures.append(provider.name + ": " + error.localizedDescription)
             }
         }
+        if let directSearchFailure { throw directSearchFailure }
         throw RelayError.message("No NZB was found by any search service.\n\(failures.joined(separator: "\n"))")
     }
 }

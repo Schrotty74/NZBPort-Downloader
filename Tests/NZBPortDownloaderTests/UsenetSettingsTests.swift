@@ -842,3 +842,67 @@ func directSearchMigratesBuild94SettingsAndPersistsItsPosition(_ legacyEnabled: 
     try reloadedHistory.clearHistory()
     #expect(try await conflict(correctedMovie) == nil)
 }
+
+@MainActor @Test func downloadLinkDraftValidatesAndSubmitsOnlyOnce() async throws {
+    let name = "NZBPortDownloader.LinkDraftTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer {
+        defaults.removePersistentDomain(forName: name)
+        try? FileManager.default.removeItem(at: root)
+    }
+    let model = DirectDownloadsModel(defaults: defaults, directory: root) { link in
+        let nzb = Data(#"<nzb><file><segments><segment number="1">fixture@example.invalid</segment></segments></file></nzb>"#.utf8)
+        return try NZBFile(data: nzb, filename: "\(link.title).nzb")
+    }
+    model.setAddsDownloadsPaused(true)
+    model.setAutomaticCategories(false)
+
+    #expect(await model.submitLinkDraft("not an NZBlnk") == false)
+    #expect(model.notice?.isError == true)
+    #expect(model.categorySelection == nil)
+
+    let valid = "nzblnk:?h=fixture&t=Example"
+    #expect(model.categorySelection == nil)
+    #expect(model.jobs.isEmpty)
+    #expect(await model.submitLinkDraft(valid))
+    let intake = try #require(model.categorySelection)
+    #expect(await model.submitLinkDraft("") == false)
+    #expect(model.categorySelection?.id == intake.id)
+    #expect(model.pendingIntakes.isEmpty)
+    model.selectStandardFolder(for: intake)
+    await model.linkTask?.value
+    #expect(model.jobs.map(\.title) == ["Example"])
+    #expect(model.jobs.first?.state == .paused)
+    #expect(defaults.dictionaryRepresentation().values.compactMap { $0 as? String }.contains(valid) == false)
+}
+
+@MainActor @Test func downloadLinkDraftImportsAnHTTPSNZBOnlyOnceWhileFetching() async throws {
+    let name = "NZBPortDownloader.DirectURLTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer {
+        defaults.removePersistentDomain(forName: name)
+        try? FileManager.default.removeItem(at: root)
+    }
+    let input = "https://files.example.invalid/getnzb/fixture?r=example-token"
+    let model = DirectDownloadsModel(defaults: defaults, directory: root)
+    model.downloadNZB = { url in
+        #expect(url.absoluteString == input)
+        try await Task.sleep(for: .milliseconds(50))
+        let nzb = Data(#"<nzb><file><segments><segment number="1">fixture@example.invalid</segment></segments></file></nzb>"#.utf8)
+        return try NZBFile(data: nzb, filename: "Example.nzb")
+    }
+    model.setAddsDownloadsPaused(true)
+    model.setAutomaticCategories(false)
+    let first = Task { await model.submitLinkDraft(input) }
+    for _ in 0..<20 where !model.importingDirectNZB { try await Task.sleep(for: .milliseconds(2)) }
+    try #require(model.importingDirectNZB)
+    #expect(await model.submitLinkDraft(input) == false)
+    #expect(await first.value)
+    #expect(model.pendingIntakes.isEmpty)
+    let intake = try #require(model.categorySelection)
+    model.selectStandardFolder(for: intake)
+    await model.linkTask?.value
+    #expect(model.jobs.map(\.title) == ["Example"])
+}

@@ -164,6 +164,23 @@ func directDownloadTriesNextProviderAfterUnusableNZB(_ unusable: String) async t
     #expect(await fallback.captured().count == 2)
 }
 
+@Test func directSearchServerErrorIsPreservedAfterAnIndexerMiss() async throws {
+    let link = try NZBLink("nzblnk:?h=fixture&g=a.b.fixture")
+    var preferences = IndexerPreferences()
+    preferences.setEnabled(true, for: .directSearch)
+    preferences.setEnabled(false, for: .nzbKing)
+    preferences.setEnabled(false, for: .binSearch)
+    let transport = ExportTransport([HTTPResult(data: Data(), status: 404)])
+    let resolver = NZBResolver(transport: transport, preferences: preferences, directSearch: { _ in
+        throw NNTPDirectSearch.SearchError.serverError
+    })
+
+    await #expect(throws: NNTPDirectSearch.SearchError.serverError) {
+        try await resolver.fileForDirectDownload(link)
+    }
+    #expect(await transport.captured().count == 1)
+}
+
 @Test func alternateSearchSkipsTheOriginalIndexerAndChecksTheCandidate() async throws {
     let xml = Data(#"<nzb><file subject='"example.bin"'><segments><segment number="1">example@invalid</segment></segments></file></nzb>"#.utf8)
     let transport = ExportTransport([

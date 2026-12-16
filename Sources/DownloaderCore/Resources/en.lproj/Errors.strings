@@ -66,7 +66,6 @@
 
 "Direct search found more than one matching upload." = "Direct search found more than one matching upload.";
 
-"The direct search did not finish within 90 seconds for a Usenet server." = "The direct search did not finish within 90 seconds for a Usenet server.";
 "The direct search reached the limit of article numbers it can check." = "The direct search reached the limit of article numbers it can check.";
 
 "Direct search requires a valid newsgroup." = "Direct search requires a valid newsgroup.";
@@ -79,3 +78,6 @@
 
 "Direct search could not read article overviews from the Usenet server." = "Direct search could not read article overviews from the Usenet server.";
 "The direct search helper is missing from this build of NZBPort Downloader." = "The direct search helper is missing from this build of NZBPort Downloader.";
+"Enter an NZBlnk or a direct HTTPS link to an NZB file." = "Enter an NZBlnk or a direct HTTPS link to an NZB file.";
+"Could not retrieve the NZB file from the link." = "Could not retrieve the NZB file from the link.";
+"Could not retrieve the NZB file from the link (HTTP %lld)." = "Could not retrieve the NZB file from the link (HTTP %lld).";

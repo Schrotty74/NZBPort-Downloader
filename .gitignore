@@ -20,7 +20,7 @@
 *.p12
 *.key
 
-# Public Downloader documentation. Internal notes and old NZBPort files stay local.
+# Public Downloader documentation. Internal project files stay local.
 !/AGENTS.md
 !/docs/
 /docs/*

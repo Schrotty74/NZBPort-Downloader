@@ -21,6 +21,70 @@ public struct NZBFile: Sendable, Identifiable {
         try self.init(validating: data, filename: filename, requiresFiles: requiresFiles)
     }
 
+    public static func download(from url: URL) async throws -> NZBFile {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.urlCredentialStorage = nil
+        config.httpShouldSetCookies = false
+        config.timeoutIntervalForResource = 60
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        return try await download(from: url, session: session)
+    }
+
+    static func download(from url: URL, session: URLSession) async throws -> NZBFile {
+        guard isHTTPSDownloadURL(url) else {
+            throw RelayError.message("Enter an NZBlnk or a direct HTTPS link to an NZB file.")
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 25)
+        request.setValue("application/x-nzb, application/xml, text/xml, */*;q=0.1", forHTTPHeaderField: "Accept")
+        let bytes: URLSession.AsyncBytes
+        let response: URLResponse
+        do {
+            (bytes, response) = try await session.bytes(for: request, delegate: NZBDownloadRedirectDelegate())
+        } catch {
+            try Task.checkCancellation()
+            throw RelayError.message("Could not retrieve the NZB file from the link.")
+        }
+        defer { bytes.task.cancel() }
+        guard let http = response as? HTTPURLResponse else {
+            throw RelayError.message("The service did not return an HTTP response.")
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw RelayError.message("Could not retrieve the NZB file from the link (HTTP \(http.statusCode)).")
+        }
+        let limit = 16 * 1024 * 1024
+        guard http.expectedContentLength <= limit else {
+            throw RelayError.message("Choose an NZB file smaller than 16 MiB.")
+        }
+        var data = Data()
+        do {
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count > limit { break }
+            }
+        } catch {
+            try Task.checkCancellation()
+            throw RelayError.message("Could not retrieve the NZB file from the link.")
+        }
+        try Task.checkCancellation()
+        guard data.count <= limit else {
+            throw RelayError.message("Choose an NZB file smaller than 16 MiB.")
+        }
+        let filename = [http.suggestedFilename, http.url?.lastPathComponent, url.lastPathComponent]
+            .compactMap { $0 }
+            .first { $0.lowercased().hasSuffix(".nzb") } ?? "Download.nzb"
+        let file = try NZBFile(data: data, filename: filename, requiresFiles: true)
+        _ = try DirectNZB(data: file.data)
+        return file
+    }
+
+    fileprivate static func isHTTPSDownloadURL(_ url: URL) -> Bool {
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return false }
+        return parts.scheme?.lowercased() == "https" && parts.host?.isEmpty == false
+            && parts.user == nil && parts.password == nil && parts.fragment == nil
+    }
+
     private init(validating data: Data, filename: String, requiresFiles: Bool = false) throws {
         guard data.count <= 16 * 1024 * 1024 else { throw RelayError.message("Choose an NZB file smaller than 16 MiB.") }
         let safeName = URL(fileURLWithPath: filename).lastPathComponent
@@ -75,5 +139,12 @@ private final class NZBXMLValidator: NSObject, XMLParserDelegate {
 
     func parser(_ parser: XMLParser, foundExternalEntityDeclarationWithName name: String, publicID: String?, systemID: String?) {
         parser.abortParsing()
+    }
+}
+
+private final class NZBDownloadRedirectDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(request.url.map(NZBFile.isHTTPSDownloadURL) == true ? request : nil)
     }
 }

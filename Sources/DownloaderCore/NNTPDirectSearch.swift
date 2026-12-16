@@ -50,19 +50,8 @@ public enum NNTPDirectSearch {
             guard let server = pool.configuredServer else { continue }
             let result: Result<NZBFile, any Error>
             do {
-                let data = try await withThrowingTaskGroup(of: Data.self) { tasks in
-                    tasks.addTask {
-                        try await search(link, server: server, index: index, connections: pool.connections,
-                                         budget: budget, helper: helper)
-                    }
-                    tasks.addTask {
-                        try await Task.sleep(for: .seconds(90))
-                        throw SearchError.timedOut
-                    }
-                    defer { tasks.cancelAll() }
-                    guard let reply = try await tasks.next() else { throw SearchError.serverError }
-                    return reply
-                }
+                let data = try await search(link, server: server, index: index, connections: pool.connections,
+                                            budget: budget, helper: helper)
                 let response = try JSONDecoder().decode(Response.self, from: data)
                 if let error = SearchError(rawValue: response.status) { throw error }
                 guard response.status == "found", let nzb = response.nzb else { throw SearchError.serverError }
@@ -78,7 +67,10 @@ public enum NNTPDirectSearch {
             case .failure(let error as SearchError) where error == .ambiguous: throw error
             case .failure(let error):
                 let next = error as? SearchError ?? .serverError
-                if next != .noCompleteMatch { failure = next }
+                if next == .noCompleteMatch || (next == .recentRangeExhausted && failure == .serverError) {
+                    continue
+                }
+                failure = next
             }
         }
         throw failure
@@ -140,8 +132,8 @@ public enum NNTPDirectSearch {
         } catch {
             if process.isRunning {
                 kill(process.processIdentifier, SIGKILL)
-                process.waitUntilExit()
             }
+            process.waitUntilExit()
             _ = await read.result
             throw error
         }
@@ -192,13 +184,12 @@ public enum NNTPDirectSearch {
     }
 
     enum SearchError: String, Error, LocalizedError {
-        case noCompleteMatch, ambiguous, timedOut, limitReached, recentRangeExhausted, serverError, missingHelper
+        case noCompleteMatch, ambiguous, limitReached, recentRangeExhausted, serverError, missingHelper
 
         var errorDescription: String? {
             let message: String.LocalizationValue = switch self {
             case .noCompleteMatch: "Direct search found no complete upload."
             case .ambiguous: "Direct search found more than one matching upload."
-            case .timedOut: "The direct search did not finish within 90 seconds for a Usenet server."
             case .limitReached: "The direct search reached the limit of article numbers it can check."
             case .recentRangeExhausted: "Direct search found no complete upload among the newest articles. An upload date can help find older uploads."
             case .serverError: "Direct search could not read article overviews from the Usenet server."

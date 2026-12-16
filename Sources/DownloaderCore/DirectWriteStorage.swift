@@ -71,7 +71,8 @@ actor DirectWriteStorage {
     func markDownloadFailed() { downloadFailed = true }
 
     @discardableResult
-    func complete(file: Int, manifest: DirectNZB.File, in staging: URL, copy: Bool = false) throws -> URL {
+    func complete(file: Int, manifest: DirectNZB.File, in staging: URL, copy: Bool = false,
+                  useNZBParityName: Bool = false) throws -> URL {
         guard let saved = receipts[file], let first = saved[1] else { throw Self.incomplete }
         var offset: Int64 = 0
         var fullCRC: UInt32?
@@ -99,7 +100,8 @@ actor DirectWriteStorage {
         try handle.synchronize()
 
         let fm = FileManager.default
-        let name = manifest.outputFilename(from: first.filename, namesVary: namesVary)
+        let name = manifest.outputFilename(from: first.filename, namesVary: namesVary,
+                                           useNZBParityName: useNZBParityName)
         guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\\"),
               publishedNames[staging, default: []].insert(name.precomposedStringWithCanonicalMapping.lowercased()).inserted else {
             throw RelayError.message("The download includes an invalid or duplicate filename.")

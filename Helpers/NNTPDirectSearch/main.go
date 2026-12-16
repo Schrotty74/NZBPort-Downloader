@@ -15,10 +15,12 @@ import (
 )
 
 const (
-	maxConnections = 15
-	articleBudget  = uint(2_000_000)
-	maxRecentRange = uint(500_000)
-	messageStep    = uint(5_000)
+	maxConnections           = 15
+	articleBudget            = uint(2_000_000)
+	maxRecentRange           = uint(500_000)
+	overviewStep             = uint(20_000)
+	recentBatchPerConnection = uint(5_000)
+	initialRecentBatch       = uint(20_000)
 )
 
 type request struct {
@@ -88,7 +90,7 @@ func run(input *os.File) response {
 	}()
 	if err := search.SetConfig(directsearch.DirectSearchConfig{
 		Connections:                uint(connections),
-		Step:                       messageStep,
+		Step:                       overviewStep,
 		OverviewTimeout:            10,
 		OverviewRetries:            3,
 		BoundariesScannerStep:      128,
@@ -98,7 +100,6 @@ func run(input *os.File) response {
 	}
 
 	failures := 0
-	completedScans := 0
 	budget := articleBudget
 	truncatedRecentRange := false
 	datedRangeLimit := false
@@ -134,7 +135,6 @@ func run(input *os.File) response {
 						continue
 					}
 					scanned = append(scanned, piece)
-					completedScans++
 					mergeCandidates(&groupCandidates, candidates)
 				}
 				if result := resolveMerged(groupCandidates); result.Status != "noCompleteMatch" {
@@ -163,9 +163,9 @@ func run(input *os.File) response {
 			if end < groupFirst {
 				break
 			}
-			parallelWidth := messageStep * uint(connections)
+			parallelWidth := recentBatchPerConnection * uint(connections)
 			if end == uint(last) {
-				parallelWidth = min(parallelWidth, 20_000)
+				parallelWidth = min(parallelWidth, initialRecentBatch)
 			}
 			width := min(parallelWidth, budget, end-groupFirst+1)
 			start := end - width + 1
@@ -175,7 +175,6 @@ func run(input *os.File) response {
 				failures++
 				break
 			}
-			completedScans++
 			mergeCandidates(&groupCandidates, candidates)
 			if result := resolveMerged(groupCandidates); result.Status != "noCompleteMatch" {
 				return result // Preserve first safely complete group wins.
@@ -190,7 +189,7 @@ func run(input *os.File) response {
 	if datedRangeLimit {
 		return response{Status: "limitReached"}
 	}
-	if completedScans == 0 && failures > 0 {
+	if failures > 0 {
 		return response{Status: "serverError"}
 	}
 	if req.Start == nil && budget == 0 {
