@@ -11,7 +11,8 @@ struct RelayBackground: View {
             Color(nsColor: colorTheme.windowColor)
         } else {
             ZStack {
-                NativeMaterial(material: RelayTheme.material(for: style))
+                NativeMaterial(material: RelayTheme.material(for: style),
+                               state: style == .translucent ? .active : .followsWindowActiveState)
                 Color(nsColor: colorTheme.windowColor).opacity(colorTheme == .standard ? 0 : 0.16)
             }
         }
@@ -20,14 +21,16 @@ struct RelayBackground: View {
 
 private struct NativeMaterial: NSViewRepresentable {
     let material: NSVisualEffectView.Material
+    let state: NSVisualEffectView.State
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.blendingMode = .behindWindow
-        view.state = .followsWindowActiveState
+        view.state = state
         view.material = material
         return view
     }
     func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        view.state = state
         view.material = material
     }
 }

@@ -2,7 +2,7 @@
 
 # NZBPort Downloader for macOS
 
-[Deutsch](README.de.md) · [Download Beta 5](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.5) · [iPhone setup](MOBILE.md) · [Import API](API.md) · [User guide (PDF)](NZBPort-Downloader-User-Guide-EN.pdf)
+[Deutsch](README.de.md) · [Download RC 1](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-rc.1) · [iPhone setup](MOBILE.md) · [Import API](API.md) · [User guide (PDF)](NZBPort-Downloader-User-Guide-EN.pdf)
 
 NZBPort Downloader is a standalone Usenet and NZB downloader for Macs with Apple Silicon. Open an NZB file, an NZBlnk link or a direct HTTPS link to an NZB file to download over NNTP with TLS. Resume interrupted downloads, choose 7-Zip or UnRAR for archive handling, and add downloads from a phone on the same home network. On first launch, a setup guide helps configure servers, search providers and the app’s appearance.
 

@@ -156,7 +156,7 @@ func settingsPagesUseTheMainWindowAndReserveRoomForNavigation(panel: DownloaderP
     if let compactLayout {
         #expect(panel == .archiveExtraction || panel == .backup)
         #expect(window.frame.width < originalFrame.width)
-        #expect(window.frame.height < (panel == .backup ? 265 : 200))
+        #expect(window.frame.height < (panel == .backup ? 265 : 225))
         #expect(window.frame.maxY == originalFrame.maxY)
         if panel == .backup {
             let document = try #require(scroll.documentView)
@@ -468,38 +468,27 @@ func completionNotificationsFollowPermissionAndPersist(granted: Bool) async thro
     #expect(abs(scrollerFrame.maxX - host.bounds.maxX) < 2)
 }
 
-@MainActor @Test func windowOptionsUseNativeTooltipsWithoutAlteringOtherMenus() {
-    let menu = NSMenu()
-    let descriptors = WindowOptionsEntry.allCases
-    for descriptor in descriptors {
-        if descriptor == .settings { menu.addItem(.separator()) }
-        menu.addItem(NSMenuItem(title: descriptor.title, action: nil, keyEquivalent: ""))
-    }
-    let items = menu.items.filter { !$0.isSeparatorItem }
+@MainActor @Test func windowOptionsUseUniformNativeMenuItemsAndTooltips() throws {
     let submenu = NSMenu()
-    items[4].submenu = submenu
-    items[4].indentationLevel = 1
     let submenuItem = NSMenuItem(title: "Existing", action: nil, keyEquivalent: "")
     submenuItem.toolTip = "Already set"
     submenu.addItem(submenuItem)
+    let options = WindowOptionsEntry.allCases
 
-    WindowOptionsEntry.applyPresentation(to: menu, enabled: true)
-    #expect(items.compactMap(\.toolTip) == descriptors.map(\.tooltip))
-    #expect(items.allSatisfy { $0.image != nil })
+    let menu = WindowOptionsEntry.makeMenu(settings: submenu, target: nil, action: nil, tooltips: true)
+    let items = menu.items.filter { !$0.isSeparatorItem }
+    #expect(items.map(\.title) == options.map(\.title))
+    #expect(items.compactMap(\.toolTip) == options.map(\.tooltip))
+    #expect(items.allSatisfy { $0.image != nil && $0.indentationLevel == 0 })
     if #available(macOS 27, *) {
         #expect(items.allSatisfy { $0.preferredImageVisibility == .visible })
     }
-    #expect(items[4].submenu === submenu)
-    #expect(items.allSatisfy { $0.indentationLevel == 0 })
-
-    WindowOptionsEntry.applyPresentation(to: menu, enabled: false)
-    #expect(items.allSatisfy { $0.toolTip == nil })
+    let settings = try #require(items.first { $0.submenu === submenu })
+    #expect(settings.title == WindowOptionsEntry.settings.title)
     #expect(submenuItem.toolTip == "Already set")
 
-    items[0].title = "Different menu"
-    items[0].toolTip = "Different help"
-    WindowOptionsEntry.applyPresentation(to: menu, enabled: false)
-    #expect(items[0].toolTip == "Different help")
+    let quietMenu = WindowOptionsEntry.makeMenu(settings: NSMenu(), target: nil, action: nil, tooltips: false)
+    #expect(quietMenu.items.allSatisfy { $0.toolTip == nil })
 }
 
 @MainActor @Test func hostedSettingsMenuGroupsCheckboxesAndSetsSectionSymbols() throws {
@@ -604,4 +593,30 @@ func downloadGuideAndServiceLabelsUseTheAppLanguage(language: AppLanguage, filen
     #expect(Localization.string("Handbuch öffnen", language: language) == guideTitle)
     #expect(Localization.string("Usenet-Suchdienst", language: language) == easynewsLabel)
     #expect(Localization.string("Indexer", language: language) == "Indexer")
+}
+
+@MainActor @Test func transparentBackgroundUpdatesVisualEffectState() throws {
+    func effectView(in view: NSView) -> NSVisualEffectView? {
+        if let effect = view as? NSVisualEffectView { return effect }
+        return view.subviews.lazy.compactMap { effectView(in: $0) }.first
+    }
+
+    let host = NSHostingView(rootView: RelayBackground(style: .translucent))
+    host.frame = NSRect(x: 0, y: 0, width: 300, height: 200)
+    host.layoutSubtreeIfNeeded()
+    let effect = try #require(effectView(in: host))
+    #expect(effect.state == .active)
+
+    host.rootView = RelayBackground(style: .system)
+    host.layoutSubtreeIfNeeded()
+    #expect(effectView(in: host) === effect)
+    #expect(effect.state == .followsWindowActiveState)
+
+    host.rootView = RelayBackground(style: .opaque)
+    host.layoutSubtreeIfNeeded()
+    #expect(effectView(in: host) == nil)
+
+    host.rootView = RelayBackground(style: .translucent)
+    host.layoutSubtreeIfNeeded()
+    #expect(effectView(in: host)?.state == .active)
 }

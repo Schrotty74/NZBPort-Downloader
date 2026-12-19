@@ -458,8 +458,9 @@
 
 "Verwendet dieses Werkzeug zum Entpacken." = "Verwendet dieses Werkzeug zum Entpacken.";
 
-"Entpackt geeignete RAR-Archive während des Downloads. Ist die Prüfung vor der Nachbearbeitung aktiv, wartet UnRAR bei PAR2-Dateien auf die Prüfung." = "Entpackt geeignete RAR-Archive während des Downloads. Ist die Prüfung vor der Nachbearbeitung aktiv, wartet UnRAR bei PAR2-Dateien auf die Prüfung.";
-"Ist „Nur überprüfte Aufträge nachbearbeiten“ aktiv und enthält die NZB PAR2-Dateien, prüft die App das Archiv nach dem Download und entpackt es anschließend." = "Ist „Nur überprüfte Aufträge nachbearbeiten“ aktiv und enthält die NZB PAR2-Dateien, prüft die App das Archiv nach dem Download und entpackt es anschließend.";
+"Entpackt geeignete RAR-Archive während des Downloads." = "Entpackt geeignete RAR-Archive während des Downloads.";
+"Mit „PAR2 schon während des Downloads prüfen“ gibt die App jeden RAR-Teil nach erfolgreicher PAR2-Prüfung an UnRAR weiter." = "Mit „PAR2 schon während des Downloads prüfen“ gibt die App jeden RAR-Teil nach erfolgreicher PAR2-Prüfung an UnRAR weiter.";
+"Ist nur „Nur überprüfte Aufträge nachbearbeiten“ aktiv oder scheitert die frühe PAR2-Prüfung, wartet UnRAR bei NZBs mit PAR2 auf die vollständige Prüfung oder Reparatur." = "Ist nur „Nur überprüfte Aufträge nachbearbeiten“ aktiv oder scheitert die frühe PAR2-Prüfung, wartet UnRAR bei NZBs mit PAR2 auf die vollständige Prüfung oder Reparatur.";
 
 "Wendet diese Vorlage auf die Kategorie an." = "Wendet diese Vorlage auf die Kategorie an.";
 
@@ -526,3 +527,6 @@
 "Indexer" = "Indexer";
 "Usenet-Suchdienst" = "Usenet-Suchdienst";
 "NZBlnk oder direkter NZB-Link" = "NZBlnk oder direkter NZB-Link";
+
+"PAR2 schon während des Downloads prüfen" = "PAR2 schon während des Downloads prüfen";
+"Prüft empfangene Teile frühzeitig mit PAR2. Falls das nicht möglich ist, erfolgt die Prüfung nach dem Download." = "Prüft empfangene Teile frühzeitig mit PAR2. Falls das nicht möglich ist, erfolgt die Prüfung nach dem Download.";

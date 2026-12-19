@@ -537,6 +537,10 @@ final class DirectDownloadsModel {
         changeSettings { $0.onlyPostProcessesVerifiedJobs = enabled }
     }
 
+    func setVerifiesPAR2DuringDownload(_ enabled: Bool) {
+        changeSettings { $0.verifiesPAR2DuringDownload = enabled }
+    }
+
     func setAlwaysDownloadsPAR2(_ enabled: Bool) {
         changeSettings { $0.alwaysDownloadsPAR2 = enabled }
     }
@@ -1052,6 +1056,7 @@ final class DirectDownloadsModel {
                         }
                         let runningJob = job
                         let onlyVerified = settings.onlyPostProcessesVerifiedJobs
+                        let verifiesPAR2DuringDownload = settings.verifiesPAR2DuringDownload
                         let alwaysDownloadsPAR2 = settings.alwaysDownloadsPAR2
                         let checksAvailability = settings.checksAvailabilityBeforeDownload
                         let run: @Sendable () async throws -> PreparedRARExtraction? = {
@@ -1061,6 +1066,7 @@ final class DirectDownloadsModel {
                                 alwaysDownloadsPAR2: alwaysDownloadsPAR2,
                                 checksAvailabilityBeforeDownload: checksAvailability,
                                 onlyPostProcessesVerifiedJobs: onlyVerified,
+                                verifiesPAR2DuringDownload: verifiesPAR2DuringDownload,
                                 onAvailabilityCheck: { checking in
                                     await self.updateProcessingPhase(checking ? .checkingAvailability : nil, for: id)
                                 },

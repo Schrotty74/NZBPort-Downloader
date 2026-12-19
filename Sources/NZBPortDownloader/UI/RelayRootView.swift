@@ -8,7 +8,7 @@ enum DownloaderPanel: String, CaseIterable {
 
     var compactContentSize: NSSize? {
         switch self {
-        case .archiveExtraction: NSSize(width: 380, height: 150)
+        case .archiveExtraction: NSSize(width: 380, height: 176)
         case .backup: NSSize(width: 400, height: 225)
         default: nil
         }
@@ -80,33 +80,24 @@ struct RelayRootView: View {
     }
 
     private var optionsMenu: some View {
-        Menu {
-            Button(WindowOptionsEntry.clipboard.title, systemImage: WindowOptionsEntry.clipboard.symbol) { model.pasteLink() }
-                .appTooltip(WindowOptionsEntry.clipboard.tooltip)
-            Button(WindowOptionsEntry.categories.title, systemImage: WindowOptionsEntry.categories.symbol) { openPanel(.categories) }
-                .appTooltip(WindowOptionsEntry.categories.tooltip)
-            Button(WindowOptionsEntry.indexers.title, systemImage: WindowOptionsEntry.indexers.symbol) { openPanel(.indexers) }
-                .appTooltip(WindowOptionsEntry.indexers.tooltip)
-            Button(WindowOptionsEntry.history.title, systemImage: WindowOptionsEntry.history.symbol, action: openHistory)
-                .appTooltip(WindowOptionsEntry.history.tooltip)
-            Divider()
-            Menu {
-                DownloaderSettingsMenu(model: model, watcher: watcher, history: history, appearance: appearance,
-                                       language: language, loginItem: loginItem, open: openPanel)
-            } label: {
-                Text(WindowOptionsEntry.settings.title)
+        WindowOptionsButton(tint: appearance.theme.accent) {
+            let menu = NSHostingMenu(rootView: DownloaderSettingsMenu(
+                model: model, watcher: watcher, history: history,
+                appearance: appearance, language: language, loginItem: loginItem, open: openPanel
+            ))
+            DownloaderSettingsMenu.applySymbols(to: menu)
+            return menu
+        } select: { option in
+            switch option {
+            case .clipboard: model.pasteLink()
+            case .categories: openPanel(.categories)
+            case .indexers: openPanel(.indexers)
+            case .history: openHistory()
+            case .about: openPanel(.about)
+            case .settings: break
             }
-            .appTooltip(WindowOptionsEntry.settings.tooltip)
-            Button(WindowOptionsEntry.about.title, systemImage: WindowOptionsEntry.about.symbol) { openPanel(.about) }
-                .appTooltip(WindowOptionsEntry.about.tooltip)
-        } label: {
-            Image(systemName: "gearshape")
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .appTooltip(L("App-Menü öffnen"))
-        .accessibilityLabel(L("App-Menü öffnen"))
+        .frame(width: 24, height: 24)
     }
 
     private var scrollContent: some View {
@@ -849,6 +840,12 @@ private struct ArchiveExtractionSettingsView: View {
             ))
             .toggleStyle(.checkbox)
             .appTooltip(L("Prüft nach dem Download mit PAR2, sofern vorhanden. Entpackt erst nach erfolgreicher Prüfung oder Reparatur."))
+            Toggle(L("PAR2 schon während des Downloads prüfen"), isOn: Binding(
+                get: { model.settings.verifiesPAR2DuringDownload },
+                set: { model.setVerifiesPAR2DuringDownload($0) }
+            ))
+            .toggleStyle(.checkbox)
+            .appTooltip(L("Prüft empfangene Teile frühzeitig mit PAR2. Falls das nicht möglich ist, erfolgt die Prüfung nach dem Download."))
             Toggle(L("Vor dem Download prüfen"), isOn: Binding(
                 get: { model.settings.checksAvailabilityBeforeDownload },
                 set: { model.setChecksAvailabilityBeforeDownload($0) }
@@ -882,7 +879,7 @@ private struct ArchiveExtractionSettingsView: View {
             ))
             .toggleStyle(.checkbox)
             .disabled(!model.settings.archiveExtractionMode.usesUnRAR)
-            .appTooltip(L("Entpackt geeignete RAR-Archive während des Downloads. Ist die Prüfung vor der Nachbearbeitung aktiv, wartet UnRAR bei PAR2-Dateien auf die Prüfung."))
+            .appTooltip(L("Entpackt geeignete RAR-Archive während des Downloads."))
 
             Button(L("Über Direct Unpack"), systemImage: "info.circle") {
                 showsDirectUnpackInfo.toggle()
@@ -893,7 +890,8 @@ private struct ArchiveExtractionSettingsView: View {
             .popover(isPresented: $showsDirectUnpackInfo) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(L("Direct Unpack startet UnRAR bei geeigneten mehrteiligen RAR-Archiven schon während des Downloads. Prozessor, Arbeitsspeicher und Laufwerk können dabei gleichzeitig stärker belastet werden."))
-                    Text(L("Ist „Nur überprüfte Aufträge nachbearbeiten“ aktiv und enthält die NZB PAR2-Dateien, prüft die App das Archiv nach dem Download und entpackt es anschließend."))
+                    Text(L("Mit „PAR2 schon während des Downloads prüfen“ gibt die App jeden RAR-Teil nach erfolgreicher PAR2-Prüfung an UnRAR weiter."))
+                    Text(L("Ist nur „Nur überprüfte Aufträge nachbearbeiten“ aktiv oder scheitert die frühe PAR2-Prüfung, wartet UnRAR bei NZBs mit PAR2 auf die vollständige Prüfung oder Reparatur."))
                 }
                     .frame(width: 280, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)

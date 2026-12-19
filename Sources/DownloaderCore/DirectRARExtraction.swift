@@ -50,6 +50,7 @@ enum DirectRARExtraction {
 
     static func prepare(volumes: [Volume], manifest: DirectNZB, writer: DirectWriteStorage, workspace: URL, tool: URL,
                         mayStart: @Sendable () async -> Bool,
+                        authorizeVolume: @Sendable (Int) async -> Bool? = { _ in true },
                         onStart: (@Sendable () async -> Void)?) async -> PreparedRARExtraction? {
         guard let first = volumes.first, FileManager.default.isExecutableFile(atPath: tool.path) else { return nil }
         let scratchPrefix = ".direct-unpack-"
@@ -64,8 +65,10 @@ enum DirectRARExtraction {
             let fm = FileManager.default
             while true {
                 if await writer.downloadFailed { return nil }
+                let authorized = await authorizeVolume(first.fileIndex)
+                if authorized == false { return nil }
                 if await writer.isComplete(file: first.fileIndex, manifest: manifest.files[first.fileIndex]),
-                   await mayStart() { break }
+                   authorized == true, await mayStart() { break }
                 if await writer.downloadFinished { return nil }
                 try await Task.sleep(for: .milliseconds(150))
             }
@@ -91,8 +94,13 @@ enum DirectRARExtraction {
                 while next < volumes.count, process.isRunning {
                     let volume = volumes[next]
                     if !stagedNext {
+                        let authorized = await authorizeVolume(volume.fileIndex)
+                        if authorized == false { return nil }
                         let file = manifest.files[volume.fileIndex]
-                        guard await writer.isComplete(file: volume.fileIndex, manifest: file) else { break }
+                        guard authorized == true, await writer.isComplete(file: volume.fileIndex, manifest: file) else {
+                            if await writer.downloadFinished { return nil }
+                            break
+                        }
                         _ = try await stage(volume, manifest: manifest, writer: writer, in: inputs)
                         stagedNext = true
                     }

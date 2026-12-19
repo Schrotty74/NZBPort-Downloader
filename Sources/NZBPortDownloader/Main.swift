@@ -359,7 +359,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     @objc private func windowMenuWillTrack(_ notification: Notification) {
         guard let menu = notification.object as? NSMenu else { return }
-        WindowOptionsEntry.applyPresentation(to: menu, enabled: AppTooltips.isEnabled())
         DownloaderSettingsMenu.applySymbols(to: menu)
         if let settings = menu.items.first(where: { $0.title == WindowOptionsEntry.settings.title })?.submenu {
             DownloaderSettingsMenu.applySymbols(to: settings)

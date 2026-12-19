@@ -42,7 +42,6 @@ extension NSMenuItem {
     }
 }
 
-/// The window's SwiftUI popup does not consistently forward help on its first level.
 @MainActor
 enum WindowOptionsEntry: CaseIterable {
     case clipboard, categories, indexers, history, settings, about
@@ -80,14 +79,64 @@ enum WindowOptionsEntry: CaseIterable {
         }
     }
 
-    static func applyPresentation(to menu: NSMenu, enabled: Bool) {
-        let entries = menu.items.filter { !$0.isSeparatorItem && !$0.isHidden }
-        let options = allCases
-        guard entries.map(\.title) == options.map(\.title) else { return }
-        for (item, option) in zip(entries, options) {
-            item.indentationLevel = 0
+    static func makeMenu(settings: NSMenu, target: AnyObject?, action: Selector?, tooltips: Bool) -> NSMenu {
+        let menu = NSMenu()
+        for option in allCases {
+            if option == .settings { menu.addItem(.separator()) }
+            let item = NSMenuItem(title: option.title, action: action, keyEquivalent: "")
             item.setAppMenuSymbol(option.symbol)
-            item.toolTip = enabled ? option.tooltip : nil
+            item.toolTip = tooltips ? option.tooltip : nil
+            if option == .settings {
+                item.action = nil
+                item.submenu = settings
+            } else {
+                item.target = target
+                item.representedObject = option
+            }
+            menu.addItem(item)
+        }
+        return menu
+    }
+}
+
+struct WindowOptionsButton: NSViewRepresentable {
+    let tint: Color
+    let makeSettingsMenu: () -> NSMenu
+    let select: (WindowOptionsEntry) -> Void
+    @AppStorage(AppTooltips.preferenceKey) private var tooltips = true
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSButton {
+        let label = L("App-Menü öffnen")
+        let icon = NSImage(systemSymbolName: "gearshape", accessibilityDescription: label) ?? NSImage()
+        let button = NSButton(image: icon, target: context.coordinator, action: #selector(Coordinator.openMenu(_:)))
+        button.isBordered = false
+        button.setAccessibilityLabel(label)
+        return button
+    }
+
+    func updateNSView(_ button: NSButton, context: Context) {
+        context.coordinator.parent = self
+        button.contentTintColor = NSColor(tint)
+        button.toolTip = tooltips ? L("App-Menü öffnen") : nil
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var parent: WindowOptionsButton
+
+        init(_ parent: WindowOptionsButton) { self.parent = parent }
+
+        @objc func openMenu(_ button: NSButton) {
+            let menu = WindowOptionsEntry.makeMenu(settings: parent.makeSettingsMenu(), target: self,
+                                                   action: #selector(selectItem(_:)), tooltips: parent.tooltips)
+            menu.popUp(positioning: nil, at: NSPoint(x: button.bounds.minX, y: button.bounds.minY), in: button)
+        }
+
+        @objc private func selectItem(_ item: NSMenuItem) {
+            guard let option = item.representedObject as? WindowOptionsEntry else { return }
+            parent.select(option)
         }
     }
 }

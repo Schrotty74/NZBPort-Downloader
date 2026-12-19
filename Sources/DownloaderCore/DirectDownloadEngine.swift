@@ -353,6 +353,7 @@ public struct DirectDownloadEngine: Sendable {
                                  lookaheadGeneration: UInt64 = 0, unrar: URL? = nil, par2: URL? = nil,
                                  alwaysDownloadsPAR2: Bool = false, checksAvailabilityBeforeDownload: Bool = false,
                                  onlyPostProcessesVerifiedJobs: Bool = false,
+                                 verifiesPAR2DuringDownload: Bool = false,
                                  onAvailabilityCheck: (@Sendable (Bool) async -> Void)? = nil,
                                  mayStartDirectUnpack: @escaping @Sendable () async -> Bool = { true },
                                  onDirectUnpackActivity: (@Sendable (Bool) async -> Void)? = nil,
@@ -394,7 +395,6 @@ public struct DirectDownloadEngine: Sendable {
         let writer = job.usesDirectWrite == true ? DirectWriteStorage(directory: cache) : nil
         let repairTool = job.effectiveProcessingMode == .downloadOnly ? nil : par2
         let parityFiles = Set(manifest.files.indices.filter { manifest.files[$0].isPAR2 })
-        let verifiesBeforeProcessing = onlyPostProcessesVerifiedJobs && job.effectiveProcessingMode == .standard
         let parityOrder = parityFiles.sorted { lhs, rhs in
             let left = manifest.files[lhs]
             let right = manifest.files[rhs]
@@ -405,23 +405,32 @@ public struct DirectDownloadEngine: Sendable {
             DirectPAR2.setName(manifest.files[index].suggestedFilename ?? "")
         }
         let hasPayload = parityFiles.count < manifest.files.count
+        let verifiesEarly = verifiesPAR2DuringDownload && hasPayload && !parityFiles.isEmpty
+            && job.effectiveProcessingMode != .downloadOnly
+        let verifiesBeforeProcessing = verifiesEarly
+            || (onlyPostProcessesVerifiedJobs && job.effectiveProcessingMode == .standard)
         let expectedSets = verifiesBeforeProcessing && hasPayload ? Set(paritySets.keys) : []
+        let initialParity = Set(paritySets.values.compactMap(\.first))
+        let indexFiles = verifiesEarly ? parityOrder.filter(initialParity.contains) : []
+        let progressive = verifiesEarly && repairTool != nil ? writer.map {
+            ProgressivePAR2Verification(manifest: manifest, writer: $0, indexFiles: indexFiles)
+        } : nil
         let skipped: Set<Int>
         if !alwaysDownloadsPAR2 && hasPayload {
-            let initialParity = expectedSets.isEmpty ? [] : paritySets.values.compactMap { $0.first }
-            skipped = parityFiles.subtracting(initialParity)
+            skipped = expectedSets.isEmpty ? parityFiles : parityFiles.subtracting(initialParity)
         } else {
             skipped = []
         }
-        let volumes = job.effectiveProcessingMode == .standard && expectedSets.isEmpty
+        let volumes = job.effectiveProcessingMode == .standard && (expectedSets.isEmpty || progressive != nil)
             && writer != nil && job.downloadWorkspace != nil && unrar != nil
             ? DirectRARExtraction.plan(for: manifest) : []
         let archiveFiles = volumes.map(\.fileIndex)
-        let archiveFileSet = Set(archiveFiles)
-        let orderedFiles = archiveFiles + manifest.files.indices.filter {
-            !archiveFileSet.contains($0) && !skipped.contains($0)
+        let priorityFiles = indexFiles + archiveFiles
+        let priorityFileSet = Set(priorityFiles)
+        let orderedFiles = priorityFiles + manifest.files.indices.filter {
+            !priorityFileSet.contains($0) && !skipped.contains($0)
         }
-        let prioritizedSegments = archiveFiles.reduce(0) { $0 + manifest.files[$1].segments.count }
+        let prioritizedSegments = priorityFiles.reduce(0) { $0 + manifest.files[$1].segments.count }
         func segments(of files: [Int]) -> [SegmentWork] {
             files.flatMap { index in
                 manifest.files[index].segments.map { SegmentWork(file: index, segment: $0, cache: cache) }
@@ -468,10 +477,14 @@ public struct DirectDownloadEngine: Sendable {
             }
             await onAvailabilityCheck?(false)
         }
+        async let earlyVerification: Void? = progressive?.run()
         async let preparedRAR: PreparedRARExtraction? = {
             guard !volumes.isEmpty, let writer, let unrar, let workspace = job.downloadWorkspace else { return nil }
             let prepared = await DirectRARExtraction.prepare(volumes: volumes, manifest: manifest, writer: writer, workspace: workspace, tool: unrar,
-                                                           mayStart: mayStartDirectUnpack, onStart: { await onDirectUnpackActivity?(true) })
+                                                           mayStart: mayStartDirectUnpack, authorizeVolume: { index in
+                guard let progressive else { return true }
+                return await progressive.confirmation(for: index)
+            }, onStart: { await onDirectUnpackActivity?(true) })
             await onDirectUnpackActivity?(false)
             return prepared
         }()
@@ -484,10 +497,14 @@ public struct DirectDownloadEngine: Sendable {
                                                  writer: writer, cache: cache, allowsRepair: repairTool != nil,
                                                  fileActivity: fileActivity)
             try Task.checkCancellation()
+            if verifiesEarly && repairTool == nil {
+                throw RelayError.message("The PAR2 helper is missing from this build of NZBPort Downloader.")
+            }
             let damaged = Set(missing.map { work[$0].file })
             let omitted = repairTool == nil ? skipped : skipped.union(damaged.intersection(parityFiles))
             let brokenPayload = damaged.subtracting(parityFiles)
             func recover(using tool: URL) async throws {
+                if verifiesEarly { await writer?.markDownloadFailed() }
                 try await assembleForRepair(
                     manifest, cache: cache, job: job, writer: writer, damaged: brokenPayload,
                     skipping: omitted, recovery: parityOrder.filter { skipped.contains($0) },
@@ -535,6 +552,7 @@ public struct DirectDownloadEngine: Sendable {
                 }
             }
             if let writer { await writer.markDownloadFinished() }
+            _ = await earlyVerification
             if repaired {
                 await preparedRAR?.discard()
                 return (job.downloadOutput, nil)
@@ -542,6 +560,7 @@ public struct DirectDownloadEngine: Sendable {
             return (job.downloadOutput, await preparedRAR)
         } catch {
             if let writer { await writer.markDownloadFailed() }
+            _ = await earlyVerification
             await preparedRAR?.discard()
             throw error
         }

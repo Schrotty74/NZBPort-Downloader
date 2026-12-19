@@ -3,6 +3,15 @@ import zlib
 
 /// Writes decoded articles to their final offsets, keeping only receipts for resumption.
 actor DirectWriteStorage {
+    struct VerificationInput: Sendable {
+        let url: URL
+        let size: Int64
+        let receiptCount: Int
+        let encodedName: String
+        let ranges: [Range<Int64>]
+        let hasOverlap: Bool
+    }
+
     private struct Receipt: Codable {
         let filename: String
         let offset: Int64
@@ -63,6 +72,24 @@ actor DirectWriteStorage {
 
     func isComplete(file: Int, manifest: DirectNZB.File) -> Bool {
         receipts[file]?.count == manifest.segments.count
+    }
+
+    func verificationInput(file: Int, after previousCount: Int) -> VerificationInput? {
+        guard let saved = receipts[file], saved.count > previousCount,
+              let first = saved[1] ?? saved.values.first else { return nil }
+        var ranges: [Range<Int64>] = []
+        var hasOverlap = false
+        for receipt in saved.values.sorted(by: { $0.offset < $1.offset }) {
+            let end = receipt.offset + Int64(receipt.count)
+            if let last = ranges.last, receipt.offset <= last.upperBound {
+                hasOverlap = hasOverlap || receipt.offset < last.upperBound
+                ranges[ranges.count - 1] = last.lowerBound..<max(last.upperBound, end)
+            } else {
+                ranges.append(receipt.offset..<end)
+            }
+        }
+        return VerificationInput(url: partialURL(file), size: first.totalSize, receiptCount: saved.count,
+                                 encodedName: first.filename, ranges: ranges, hasOverlap: hasOverlap)
     }
 
     func resetAssembly(in directory: URL) { publishedNames.removeValue(forKey: directory) }

@@ -54,12 +54,14 @@ import Testing
     var legacy = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(UsenetSettings())) as? [String: Any])
     legacy.removeValue(forKey: "archiveExtractionMode")
     legacy.removeValue(forKey: "onlyPostProcessesVerifiedJobs")
+    legacy.removeValue(forKey: "verifiesPAR2DuringDownload")
     legacy.removeValue(forKey: "extensionFilter")
     legacy.removeValue(forKey: "replacesFolderDots")
     let legacyData = try JSONSerialization.data(withJSONObject: legacy)
     let legacySettings = try JSONDecoder().decode(UsenetSettings.self, from: legacyData)
     #expect(legacySettings.archiveExtractionMode == .sevenZip)
     #expect(legacySettings.onlyPostProcessesVerifiedJobs)
+    #expect(!legacySettings.verifiesPAR2DuringDownload)
     #expect(legacySettings.extensionFilter == DownloadExtensionFilter())
     #expect(!legacySettings.replacesFolderDots)
     legacy["archiveExtractionMode"] = "unrarDirect"
@@ -67,6 +69,9 @@ import Testing
     #expect(try JSONDecoder().decode(UsenetSettings.self, from: legacyDirectData).archiveExtractionMode.usesDirectUnpack)
 
     let model = DirectDownloadsModel(defaults: defaults, directory: root)
+    #expect(!model.settings.verifiesPAR2DuringDownload)
+    model.setVerifiesPAR2DuringDownload(true)
+    #expect(DirectDownloadsModel(defaults: defaults, directory: root).settings.verifiesPAR2DuringDownload)
     var filter = DownloadExtensionFilter(mode: .blockList, blockedExtensions: ["sfv"],
                                          allowedExtensions: ["mkv", "srt"], unwanted: ["images/*", "thumbs.db"])
     #expect(model.setExtensionFilter(filter))
@@ -89,6 +94,7 @@ import Testing
         let restored = try DownloaderSettingsBackup.decode(backup.encoded()).usenet
         #expect(restored.archiveExtractionMode == mode)
         #expect(!restored.onlyPostProcessesVerifiedJobs)
+        #expect(restored.verifiesPAR2DuringDownload)
         #expect(restored.archiveExtractionMode.usesUnRAR == (mode == .unrar || mode == .unrarDirect))
         #expect(restored.archiveExtractionMode.usesDirectUnpack == (mode == .unrarDirect))
         #expect(restored.extensionFilter == filter)
