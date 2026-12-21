@@ -431,9 +431,7 @@ enum MobileDownloadsAPI {
             let data = request.body
             do {
                 let file = try await Task.detached {
-                    let file = try NZBFile(data: data, filename: filename, requiresFiles: true)
-                    _ = try DirectNZB(data: data)
-                    return file
+                    try NZBFile(directDownloadData: data, filename: filename)
                 }.value
                 source = .file(file)
                 category = query.first { $0.name == "category" }?.value

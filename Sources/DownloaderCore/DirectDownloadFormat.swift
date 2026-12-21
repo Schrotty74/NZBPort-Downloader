@@ -73,6 +73,15 @@ public struct DirectNZB: Sendable {
         archivePassword = reader.archivePassword
     }
 
+    static func validateStructure(_ data: Data, requiresFiles: Bool) -> Bool {
+        guard data.count <= 16 * 1024 * 1024, !containsEntityDeclaration(data) else { return false }
+        let parser = XMLParser(data: data)
+        let reader = DirectNZBReader(strict: false)
+        parser.delegate = reader
+        parser.shouldResolveExternalEntities = false
+        return parser.parse() && reader.rootIsNZB && (!requiresFiles || reader.hasFile)
+    }
+
     static func containsEntityDeclaration(_ data: Data) -> Bool {
         let text: String
         if let decoded = xmlText(data) {
@@ -110,6 +119,10 @@ private final class DirectNZBReader: NSObject, XMLParserDelegate {
     private static let filePath = ["nzb", "file"]
     private static let segmentsPath = ["nzb", "file", "segments"]
     private static let segmentPath = ["nzb", "file", "segments", "segment"]
+    private let strict: Bool
+    private var sawRootElement = false
+    private(set) var rootIsNZB = false
+    private(set) var hasFile = false
     private(set) var valid = true
     private(set) var files: [DirectNZB.File] = []
     private var path: [String] = []
@@ -125,10 +138,24 @@ private final class DirectNZBReader: NSObject, XMLParserDelegate {
     private var passwordText: String?
     private(set) var archivePassword: String?
 
+    init(strict: Bool = true) {
+        self.strict = strict
+    }
+
     func parser(
         _ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
         qualifiedName qName: String?, attributes attributeDict: [String: String]
     ) {
+        if !strict {
+            if sawRootElement {
+                if elementName == "file" || elementName.hasSuffix(":file") { hasFile = true }
+                return
+            }
+            sawRootElement = true
+            rootIsNZB = elementName == "nzb" || elementName.hasSuffix(":nzb")
+            if !rootIsNZB { reject(parser) }
+            return
+        }
         guard path.count < 16, segmentNumber == nil else {
             reject(parser)
             return
@@ -204,6 +231,7 @@ private final class DirectNZBReader: NSObject, XMLParserDelegate {
     func parser(
         _ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?
     ) {
+        guard strict else { return }
         if let number = segmentNumber {
             var messageID = segmentText.trimmingCharacters(in: .whitespacesAndNewlines)
             if messageID.first == "<", messageID.last == ">" {

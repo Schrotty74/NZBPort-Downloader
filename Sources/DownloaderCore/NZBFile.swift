@@ -21,6 +21,12 @@ public struct NZBFile: Sendable, Identifiable {
         try self.init(validating: data, filename: filename, requiresFiles: requiresFiles)
     }
 
+    public init(directDownloadData data: Data, filename: String) throws {
+        let safeName = try Self.validatedFilename(filename)
+        _ = try DirectNZB(data: data)
+        self.id = UUID(); self.title = String(safeName.dropLast(4)); self.data = data
+    }
+
     public static func download(from url: URL) async throws -> NZBFile {
         let config = URLSessionConfiguration.ephemeralPrivate()
         config.timeoutIntervalForResource = 60
@@ -71,9 +77,7 @@ public struct NZBFile: Sendable, Identifiable {
         let filename = [http.suggestedFilename, http.url?.lastPathComponent, url.lastPathComponent]
             .compactMap { $0 }
             .first { $0.lowercased().hasSuffix(".nzb") } ?? "Download.nzb"
-        let file = try NZBFile(data: data, filename: filename, requiresFiles: true)
-        _ = try DirectNZB(data: file.data)
-        return file
+        return try NZBFile(directDownloadData: data, filename: filename)
     }
 
     fileprivate static func isHTTPSDownloadURL(_ url: URL) -> Bool {
@@ -82,43 +86,23 @@ public struct NZBFile: Sendable, Identifiable {
             && parts.user == nil && parts.password == nil && parts.fragment == nil
     }
 
-    private init(validating data: Data, filename: String, requiresFiles: Bool = false) throws {
-        guard data.count <= 16 * 1024 * 1024 else { throw RelayError.message("Choose an NZB file smaller than 16 MiB.") }
+    private static func validatedFilename(_ filename: String) throws -> String {
         let safeName = URL(fileURLWithPath: filename).lastPathComponent
-        guard !safeName.isEmpty, !safeName.contains("\r"), !safeName.contains("\n"), !safeName.contains("\""), !safeName.contains("\\"), safeName.lowercased().hasSuffix(".nzb") else {
+        guard !safeName.isEmpty, !safeName.contains("\r"), !safeName.contains("\n"),
+              !safeName.contains("\""), !safeName.contains("\\"),
+              safeName.lowercased().hasSuffix(".nzb") else {
             throw RelayError.message("Choose a valid .nzb file.")
         }
-        guard !DirectNZB.containsEntityDeclaration(data) else { throw RelayError.message("The NZB file is invalid.") }
-        let parser = XMLParser(data: data)
-        let validator = NZBXMLValidator()
-        parser.delegate = validator
-        parser.shouldResolveExternalEntities = false
-        guard parser.parse(), validator.rootIsNZB, !requiresFiles || validator.hasFile else { throw RelayError.message("The NZB file is invalid.") }
-        self.id = UUID(); self.title = String(safeName.dropLast(4)); self.data = data
+        return safeName
     }
-}
 
-private final class NZBXMLValidator: NSObject, XMLParserDelegate {
-    private(set) var rootIsNZB = false
-    private(set) var hasFile = false
-    private var sawRootElement = false
-
-    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String : String] = [:]) {
-        if sawRootElement {
-            if elementName == "file" || elementName.hasSuffix(":file") { hasFile = true }
-            return
+    private init(validating data: Data, filename: String, requiresFiles: Bool = false) throws {
+        guard data.count <= 16 * 1024 * 1024 else { throw RelayError.message("Choose an NZB file smaller than 16 MiB.") }
+        let safeName = try Self.validatedFilename(filename)
+        guard DirectNZB.validateStructure(data, requiresFiles: requiresFiles) else {
+            throw RelayError.message("The NZB file is invalid.")
         }
-        sawRootElement = true
-        rootIsNZB = elementName == "nzb" || elementName.hasSuffix(":nzb")
-        if !rootIsNZB { parser.abortParsing() }
-    }
-
-    func parser(_ parser: XMLParser, foundInternalEntityDeclarationWithName name: String, value: String?) {
-        parser.abortParsing()
-    }
-
-    func parser(_ parser: XMLParser, foundExternalEntityDeclarationWithName name: String, publicID: String?, systemID: String?) {
-        parser.abortParsing()
+        self.id = UUID(); self.title = String(safeName.dropLast(4)); self.data = data
     }
 }
 
