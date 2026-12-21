@@ -204,7 +204,7 @@ final class DirectDownloadsModel {
                 return L("Dateien werden entpackt …")
             }
             if transfer.completedSegments == transfer.totalSegments {
-                return job.usesDirectWrite == true ? L("Dateien werden geprüft …") : L("Dateien werden zusammengesetzt …")
+                return L("Dateien werden geprüft …")
             }
             if transfer.presentSegments == transfer.totalSegments, transfer.pendingCacheChecks > 0 {
                 return L("Gespeicherte Teile werden geprüft …")

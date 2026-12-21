@@ -65,8 +65,8 @@ func directUnpackRequestsRARVolumesInExtractionOrder(_ usesUnrar: Bool) async th
     #expect(try FileManager.default.contentsOfDirectory(atPath: result.directory.path).sorted() == filenames.sorted())
 }
 
-@Test(arguments: [(false, false), (true, false), (true, true)])
-func directDownloadResumesFromPersistentSegmentsWithAFreshStore(_ modes: (workspace: Bool, direct: Bool)) async throws {
+@Test(arguments: [false, true])
+func directDownloadResumesFromPersistentSegmentsWithAFreshStore(_ workspace: Bool) async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let queueDir = root.appendingPathComponent("private-queue", isDirectory: true)
@@ -80,8 +80,8 @@ func directDownloadResumesFromPersistentSegmentsWithAFreshStore(_ modes: (worksp
     let store = DirectDownloadStore(root: queueDir)
     var job = DirectDownloadJob(title: "Synthetic fixture", destination: destination)
     job.state = .paused
-    job.usesDirectWrite = modes.direct
-    if modes.workspace {
+    job.usesDirectWrite = true
+    if workspace {
         job.usesDownloadWorkspace = true
         job.downloadDestination = root.appendingPathComponent("Downloads")
     }
@@ -94,12 +94,10 @@ func directDownloadResumesFromPersistentSegmentsWithAFreshStore(_ modes: (worksp
     }
     #expect(await first.requests == ["first@example.invalid", "second@example.invalid"])
     #expect(!FileManager.default.fileExists(atPath: job.downloadOutput.path))
-    if modes.workspace {
+    if workspace {
         let segments = try #require(job.downloadWorkspace).appendingPathComponent("Segmente")
-        #expect(try FileManager.default.contentsOfDirectory(atPath: segments.path).count == (modes.direct ? 2 : 1))
-        if modes.direct {
-            #expect(try Data(contentsOf: segments.appendingPathComponent("0.partial")) == Data("12345".utf8))
-        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: segments.path).count == 2)
+        #expect(try Data(contentsOf: segments.appendingPathComponent("0.partial")) == Data("12345".utf8))
     }
 
     let reopenedStore = DirectDownloadStore(root: queueDir)
@@ -250,14 +248,14 @@ private struct RecordedArticleSource: NNTPArticleSource {
     #expect(!fm.fileExists(atPath: root.appendingPathComponent("fixture.bin").path))
 }
 
-@Test(arguments: [false, true])
-func downloadJoinsObfuscatedPartsAndUsesTheNZBFilename(_ directWrite: Bool) async throws {
+@Test
+func downloadJoinsObfuscatedPartsAndUsesTheNZBFilename() async throws {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? fm.removeItem(at: root) }
     let store = DirectDownloadStore(root: root.appendingPathComponent("Cache"))
     var job = DirectDownloadJob(title: "Example", destination: root.appendingPathComponent("Output"))
-    job.usesDirectWrite = directWrite
+    job.usesDirectWrite = true
     let xml = """
     <nzb><file subject="Collection &quot;episode.mkv&quot; yEnc"><segments>
     <segment number="1">first@example.invalid</segment><segment number="2">second@example.invalid</segment>
@@ -276,8 +274,8 @@ func downloadJoinsObfuscatedPartsAndUsesTheNZBFilename(_ directWrite: Bool) asyn
     #expect(try Data(contentsOf: output.appendingPathComponent("episode.mkv")) == Data("123456789".utf8))
 }
 
-@Test(.enabled(if: ProcessInfo.processInfo.environment["NZBPORT_TEST_HELPERS"] != nil), arguments: [false, true])
-func par2VerifiesCompletePayloadAndRepairsWhenPossible(directWrite: Bool) async throws {
+@Test(.enabled(if: ProcessInfo.processInfo.environment["NZBPORT_TEST_HELPERS"] != nil))
+func par2VerifiesCompletePayloadAndRepairsWhenPossible() async throws {
     actor Source: NNTPArticleSource {
         let articles: [String: [Data]]
         private(set) var requests: [String] = []
@@ -347,7 +345,7 @@ func par2VerifiesCompletePayloadAndRepairsWhenPossible(directWrite: Bool) async 
     var job = DirectDownloadJob(title: "Example", destination: root.appendingPathComponent("Output"))
     job.downloadDestination = root.appendingPathComponent("Downloads")
     job.usesDownloadWorkspace = true
-    job.usesDirectWrite = directWrite
+    job.usesDirectWrite = true
     job.processingMode = .downloadAndRepair
     let store = DirectDownloadStore(root: root.appendingPathComponent("Queue"))
     try store.saveManifest(Data(("<nzb>" + files.joined() + "</nzb>").utf8), for: job)
@@ -371,7 +369,7 @@ func par2VerifiesCompletePayloadAndRepairsWhenPossible(directWrite: Bool) async 
         var standard = DirectDownloadJob(title: "Verify", destination: job.destination)
         standard.downloadDestination = job.downloadDestination
         standard.usesDownloadWorkspace = true
-        standard.usesDirectWrite = directWrite
+        standard.usesDirectWrite = true
         try store.saveManifest(manifest, for: standard)
         var payload = original
         if damage { payload[0] ^= 0xff }
