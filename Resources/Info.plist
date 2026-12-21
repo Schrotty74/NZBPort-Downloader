@@ -37,7 +37,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>111</string>
+	<string>112</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
 	<key>NSAppTransportSecurity</key>
@@ -52,6 +52,6 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NZBPortDownloaderReleaseVersion</key>
-	<string>0.1.0-rc.1</string>
+	<string>0.1.0-rc.2</string>
 </dict>
 </plist>

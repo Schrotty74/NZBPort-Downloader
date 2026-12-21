@@ -6,9 +6,13 @@
 
 The standalone macOS downloader has its own bundle identifier, settings, queue and persistent segment cache. The first public beta is [0.1.0 Beta 1, Build 31](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.1). Beta 2 is [0.1.0-beta.2, Build 44](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.2). Beta 3 was [0.1.0 Beta 3, Build 84](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.3). Beta 4 was [0.1.0 Beta 4, Build 108](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.4). The latest beta is [0.1.0 Beta 5, Build 110](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-beta.5).
 
-The app downloads directly over NNTP/TLS and can use multiple active servers, with up to 15 connections per server. The Mac app accepts NZB files, NZBlnk links and direct HTTPS links to NZB files. The local web interface also accepts NZB files and NZBlnk links. The optional iPhone shortcut sends an NZBlnk from the share sheet. A user confirmed the browser interface and NZBlnk shortcut transfer on an iPhone. The shortcut's NZB-file transfer from iPhone has not yet been confirmed.
+The app downloads directly over NNTP/TLS and can use multiple active servers, with up to 15 connections per server. The Mac app accepts NZB files, NZBlnk links and direct HTTPS links to NZB files. The local web interface also accepts NZB files and NZBlnk links. The optional iPhone shortcut sends an NZBlnk from the share sheet. The user confirmed the browser interface as well as both NZBlnk and local NZB-file transfer through the iPhone shortcut.
 
 Settings can be exported to and restored from JSON. The backup includes mobile-access settings, categories, sorting templates and file filters. Credentials in backups are plain text, so backup files must remain private. The app can unpack with 7-Zip or UnRAR. Direct Unpack is an optional UnRAR setting for recognized multipart RAR archives. The NZB file list shows names, declared sizes, segment counts and recognized multipart RAR sets. Jobs support standard processing, download-only and download-with-repair modes; repair uses available PAR2 recovery files. The build bundles pinned 7-Zip, UnRAR and PAR2 helpers. The download history has its own resizable window and can be cleared without deleting downloaded files. The first-launch guide now runs in the main window and can be reopened from Settings. Built-in and custom categories can be renamed or removed. Category and default-folder views show paths only when the user has selected a custom destination.
+
+## Release candidate 2
+
+[0.1.0 RC 2, Build 112](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-rc.2) adds automatic deobfuscation for obfuscated Usenet uploads in standard and download-with-repair modes. The app recognizes PAR2 files by their `PAR2\0PKT` header, restores matching filenames from PAR2 `FileDesc` metadata, and falls back to file-signature detection (such as MKV, MP4, AVI, RAR, 7z, ZIP and NZB) when filenames still have no recognized extension. Download-only mode leaves filenames untouched. Direct NNTP line reading now uses a buffer cursor instead of shifting remaining bytes per line, NZB XML validation uses a single parser pass, and the legacy `.part` segment cache path was removed in favor of Direct Write. Five missing English strings in the settings backup UI now use the localized tables.
 
 ## Release candidate 1
 
@@ -55,6 +59,8 @@ Settings can be exported to and restored from JSON. The backup includes mobile-a
 | 44 | Replaced leftover NZBPort branding in the mobile page and search-service settings. Renamed internal Swift targets, resources and icon files to match NZBPort Downloader. |
 
 ## Validation history
+
+- Build 112 RC 2 passed 161 Swift tests (including the 92-second direct-search test, six deobfuscation tests and bundled PAR2 helper tests; one optional UnRAR test was skipped) and eight Go tests. The user confirmed live obfuscated MKV deobfuscation, progressive PAR2 verification with Direct Unpack on a multipart RAR download, drag-and-drop and NZBlnk imports, language switching, and local NZB-file transfer through the iPhone shortcut. App and helper signatures, the DMG Applications link, ZIP, shortcut and `SHA256SUMS.txt` were checked.
 
 - Build 110 passed 152 Swift tests and eight Go tests. In a simulated NNTP search, the first group streamed overviews for 92 seconds before the second returned a complete NZB. The release build, app and helper signatures, DMG Applications link, ZIP and shortcut were checked.
 

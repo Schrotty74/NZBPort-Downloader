@@ -2,5 +2,4 @@
 
 [Project context](PROJECT_CONTEXT.md)
 
-- Confirm sending a local `.nzb` file from iPhone through the shortcut. Browser access and NZBlnk transfer through the web interface and shortcut were confirmed by the user.
-- Continue practical checks of downloads and post-processing on RC 1 (Build 111). Check progressive PAR2 verification and Direct Unpack in the running app. Keep results tied to the exact build tested.
+- Continue practical checks on RC 2 (Build 112) before preparing the 0.1.0 final release. The user confirmed obfuscated MKV deobfuscation, progressive PAR2 verification with Direct Unpack on a multipart RAR download, drag-and-drop and NZBlnk imports, language switching, and local NZB-file transfer through the iPhone shortcut.
