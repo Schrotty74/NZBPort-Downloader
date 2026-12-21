@@ -2,10 +2,9 @@ import Foundation
 
 public enum RelayError: LocalizedError, Sendable {
     case message(String.LocalizationValue)
-    case retryableCategoryRead(String.LocalizationValue)
     public var errorDescription: String? {
         switch self {
-        case .message(let message), .retryableCategoryRead(let message):
+        case .message(let message):
             Localization.string(message, table: "Errors")
         }
     }
@@ -30,6 +29,18 @@ public struct SessionTransport: HTTPTransport {
             throw RelayError.message("The service did not return an HTTP response.")
         }
         return HTTPResult(data: body, status: http.statusCode)
+    }
+}
+
+public extension URLSessionConfiguration {
+    static func ephemeralPrivate() -> URLSessionConfiguration {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.urlCredentialStorage = nil
+        return config
     }
 }
 

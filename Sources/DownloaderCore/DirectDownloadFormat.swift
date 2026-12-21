@@ -46,7 +46,7 @@ public struct DirectNZB: Sendable {
 
     var payloadFilenames: [String]? {
         let payload = files.filter { !$0.isPAR2 }
-        let names = payload.compactMap { $0.suggestedFilename?.precomposedStringWithCanonicalMapping.lowercased() }
+        let names = payload.compactMap { $0.suggestedFilename.map(DirectPAR2.normalizedKey) }
         return !names.isEmpty && names.count == payload.count ? names.sorted() : nil
     }
 
@@ -56,8 +56,8 @@ public struct DirectNZB: Sendable {
     }
 
     public init(data: Data) throws {
-        guard data.count <= 16 * 1024 * 1024, let xml = Self.xmlText(data),
-              !xml.contains("<!ENTITY") else {
+        guard data.count <= 16 * 1024 * 1024, Self.xmlText(data) != nil,
+              !Self.containsEntityDeclaration(data) else {
             throw RelayError.message("The NZB file is invalid.")
         }
         let parser = XMLParser(data: data)
@@ -71,6 +71,25 @@ public struct DirectNZB: Sendable {
         }
         files = reader.files
         archivePassword = reader.archivePassword
+    }
+
+    static func containsEntityDeclaration(_ data: Data) -> Bool {
+        let text: String
+        if let decoded = xmlText(data) {
+            text = decoded
+        } else {
+            let bytes = [UInt8](data)
+            if bytes.starts(with: [0x00, 0x3C, 0x00]) {
+                text = String(decoding: stride(from: 0, to: bytes.count - bytes.count % 2, by: 2).map { UInt16(bytes[$0]) << 8 | UInt16(bytes[$0 + 1]) }, as: UTF16.self)
+            } else if bytes.starts(with: [0x3C, 0x00]) {
+                text = String(decoding: stride(from: 0, to: bytes.count - bytes.count % 2, by: 2).map { UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8 }, as: UTF16.self)
+            } else {
+                text = String(decoding: data, as: UTF8.self)
+            }
+        }
+        let withoutComments = text.replacingOccurrences(of: #"(?s)<!--.*?-->"#, with: "", options: .regularExpression)
+        let withoutCDATA = withoutComments.replacingOccurrences(of: #"(?s)<!\[CDATA\[.*?\]\]>"#, with: "", options: .regularExpression)
+        return withoutCDATA.contains("<!ENTITY")
     }
 
     private static func xmlText(_ data: Data) -> String? {

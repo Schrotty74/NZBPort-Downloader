@@ -130,7 +130,7 @@ actor DirectWriteStorage {
         let name = manifest.outputFilename(from: first.filename, namesVary: namesVary,
                                            useNZBParityName: useNZBParityName)
         guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\\"),
-              publishedNames[staging, default: []].insert(name.precomposedStringWithCanonicalMapping.lowercased()).inserted else {
+              publishedNames[staging, default: []].insert(DirectPAR2.normalizedKey(name)).inserted else {
             throw RelayError.message("The download includes an invalid or duplicate filename.")
         }
         let target = staging.appendingPathComponent(name)

@@ -17,9 +17,9 @@ enum DirectDeobfuscation {
         let descriptions: [FileDescription]
     }
 
-    private static let par2Magic = Data("PAR2\0PKT".utf8)
-    private static let fileDescType = Data("PAR 2.0\0FileDesc".utf8)
-    private static let recoverySliceType = Data("PAR 2.0\0RecvSlic".utf8)
+    private static let par2Magic = DirectPAR2.packetMagic
+    private static let fileDescType = DirectPAR2.fileDescPacketType
+    private static let recoverySliceType = DirectPAR2.recoverySlicePacketType
     private static let maxPackets = 100_000
     private static let maxFileDescPacketLength: UInt64 = 4_096
     private static let hashChunkSize = 1_048_576
@@ -37,9 +37,7 @@ enum DirectDeobfuscation {
         "jpg", "jpeg", "png", "webp"
     ]
 
-    private static let videoExtensions: Set<String> = [
-        "avi", "m2ts", "m4v", "mkv", "mov", "mp4", "mpeg", "mpg", "ts", "webm", "wmv"
-    ]
+    private static let videoExtensions = DirectArchiveExtraction.videoExtensions
 
     private static let singleArchiveExtensions: Set<String> = ["rar", "7z", "zip"]
 
@@ -75,7 +73,7 @@ enum DirectDeobfuscation {
                         descriptions: descriptions
                     )
                 }
-                let length = readUInt64LE(header, at: 8)
+                let length = DirectPAR2.readUInt64LE(header, at: 8)
                 guard length >= 64, length % 4 == 0, length <= fileSize - offset else {
                     return packetCount == 0 ? nil : PAR2FileInfo(
                         setID: setID!,
@@ -113,7 +111,7 @@ enum DirectDeobfuscation {
                     if let body = try handle.read(upToCount: Int(bodyLength)), body.count == Int(bodyLength) {
                         let hashFull = body.subdata(in: 16..<32)
                         let hash16k = body.subdata(in: 32..<48)
-                        let sizeRaw = readUInt64LE(body, at: 48)
+                        let sizeRaw = DirectPAR2.readUInt64LE(body, at: 48)
                         if sizeRaw <= UInt64(Int64.max) {
                             var nameData = body.subdata(in: 56..<body.count)
                             while nameData.last == 0 { nameData.removeLast() }
@@ -134,7 +132,7 @@ enum DirectDeobfuscation {
                     recoverySliceCount += 1
                     try handle.seek(toOffset: offset + 64)
                     if let expData = try handle.read(upToCount: 4), expData.count == 4 {
-                        let exponent = readUInt32LE(expData, at: 0)
+                        let exponent = DirectPAR2.readUInt32LE(expData, at: 0)
                         if let current = minExponent {
                             minExponent = min(current, exponent)
                         } else {
@@ -489,7 +487,7 @@ enum DirectDeobfuscation {
     }
 
     private static func normalizedKey(_ name: String) -> String {
-        name.precomposedStringWithCanonicalMapping.lowercased()
+        DirectPAR2.normalizedKey(name)
     }
 
     private static func computeMD5(of url: URL, limit: Int?) throws -> Data {
@@ -523,23 +521,5 @@ enum DirectDeobfuscation {
             remaining -= UInt64(chunk.count)
         }
         return Data(hasher.finalize())
-    }
-
-    private static func readUInt32LE(_ data: Data, at offset: Int) -> UInt32 {
-        let start = data.startIndex + offset
-        var value: UInt32 = 0
-        for index in 0..<4 {
-            value |= UInt32(data[start + index]) << (index * 8)
-        }
-        return value
-    }
-
-    private static func readUInt64LE(_ data: Data, at offset: Int) -> UInt64 {
-        let start = data.startIndex + offset
-        var value: UInt64 = 0
-        for index in 0..<8 {
-            value |= UInt64(data[start + index]) << (index * 8)
-        }
-        return value
     }
 }

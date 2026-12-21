@@ -129,9 +129,7 @@ final class EasynewsTransport: NSObject, HTTPTransport, URLSessionTaskDelegate {
     }
 
     func perform(_ request: URLRequest) async throws -> HTTPResult {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.httpShouldSetCookies = false
-        configuration.urlCredentialStorage = nil
+        let configuration = URLSessionConfiguration.ephemeralPrivate()
         let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         let (data, response) = try await session.data(for: request)

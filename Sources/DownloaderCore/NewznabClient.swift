@@ -257,11 +257,7 @@ public actor NewznabClient: NZBSearchProvider {
 private struct NewznabTransport: HTTPTransport {
     let service: NewznabClient.Service
     func perform(_ request: URLRequest) async throws -> HTTPResult {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.urlCache = nil
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        configuration.httpCookieStorage = nil
-        configuration.httpShouldSetCookies = false
+        let configuration = URLSessionConfiguration.ephemeralPrivate()
         let session = URLSession(configuration: configuration, delegate: NewznabRedirectDelegate(service: service), delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         let (data, response) = try await session.data(for: request)

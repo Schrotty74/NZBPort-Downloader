@@ -829,7 +829,7 @@ public struct DirectDownloadEngine: Sendable {
         let part = try SegmentWork(file: index, segment: first, cache: cache).read()
         let safeName = file.outputFilename(from: part.filename, useNZBParityName: useNZBParityName)
         guard !safeName.isEmpty, safeName != ".", safeName != "..", !safeName.contains("/"), !safeName.contains("\\"),
-              names.insert(safeName.precomposedStringWithCanonicalMapping.lowercased()).inserted else {
+              names.insert(DirectPAR2.normalizedKey(safeName)).inserted else {
             throw RelayError.message("The download includes an invalid or duplicate filename.")
         }
         let url = staging.appendingPathComponent(safeName)
@@ -898,7 +898,7 @@ public struct DirectDownloadEngine: Sendable {
             }
             guard let name, DirectPAR2.safeFilename(name) else { throw IncompleteUsenetDownload.insufficientRecovery }
             if URL(fileURLWithPath: name).pathExtension.lowercased() != "par2" {
-                guard damagedNames.insert(name.precomposedStringWithCanonicalMapping.lowercased()).inserted else {
+                guard damagedNames.insert(DirectPAR2.normalizedKey(name)).inserted else {
                     throw RelayError.message("The download includes an invalid or duplicate filename.")
                 }
                 needed.insert(name)

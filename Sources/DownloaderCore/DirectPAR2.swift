@@ -1,13 +1,37 @@
 import Foundation
 
 enum DirectPAR2 {
+    static let packetMagic = Data("PAR2\0PKT".utf8)
+    static let mainPacketType = Data("PAR 2.0\0Main\0\0\0\0".utf8)
+    static let fileDescPacketType = Data("PAR 2.0\0FileDesc".utf8)
+    static let checksumPacketType = Data("PAR 2.0\0IFSC\0\0\0\0".utf8)
+    static let recoverySlicePacketType = Data("PAR 2.0\0RecvSlic".utf8)
+
+    static func normalizedKey(_ name: String) -> String {
+        name.precomposedStringWithCanonicalMapping.lowercased()
+    }
+
+    static func readUInt32LE(_ data: Data, at offset: Int) -> UInt32 {
+        let start = data.startIndex + offset
+        var value: UInt32 = 0
+        for index in 0..<4 { value |= UInt32(data[start + index]) << (index * 8) }
+        return value
+    }
+
+    static func readUInt64LE(_ data: Data, at offset: Int) -> UInt64 {
+        let start = data.startIndex + offset
+        var value: UInt64 = 0
+        for index in 0..<8 { value |= UInt64(data[start + index]) << (index * 8) }
+        return value
+    }
+
     static func safeFilename(_ name: String) -> Bool {
         !name.isEmpty && name != "." && name != ".."
             && name.rangeOfCharacter(from: CharacterSet(charactersIn: "/\\:").union(.controlCharacters)) == nil
     }
 
     static func setName(_ filename: String) -> String {
-        filename.precomposedStringWithCanonicalMapping.lowercased()
+        normalizedKey(filename)
             .replacingOccurrences(of: #"\.vol[0-9]+\+[0-9]+\.par2$"#, with: ".par2", options: .regularExpression)
     }
 
@@ -17,8 +41,7 @@ enum DirectPAR2 {
         let fm = FileManager.default
         let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey]
         let originals = try fm.contentsOfDirectory(at: staging, includingPropertiesForKeys: keys)
-        func filenameKey(_ name: String) -> String { name.precomposedStringWithCanonicalMapping.lowercased() }
-        let allowedNames = Set((originals.map(\.lastPathComponent) + Array(required) + Array(DirectDeobfuscation.par2DeclaredFilenames(in: staging))).map(filenameKey))
+        let allowedNames = Set((originals.map(\.lastPathComponent) + Array(required) + Array(DirectDeobfuscation.par2DeclaredFilenames(in: staging))).map(normalizedKey))
         for name in required where !continuingRepair && fm.fileExists(atPath: staging.appendingPathComponent(name).path) {
             throw RelayError.message("The download includes an invalid or duplicate filename.")
         }
@@ -42,7 +65,7 @@ enum DirectPAR2 {
         }
         for (name, group) in groups.sorted(by: { $0.key < $1.key }) {
             try Task.checkCancellation()
-            guard let index = group.first(where: { $0.lastPathComponent.precomposedStringWithCanonicalMapping.lowercased() == name })
+            guard let index = group.first(where: { normalizedKey($0.lastPathComponent) == name })
                 ?? group.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }).first else { continue }
             let process = try DirectArchiveExtraction.sandboxedProcess(tool: tool, target: staging) { output in
                 let base = URL(fileURLWithPath: output, isDirectory: true)
@@ -68,7 +91,7 @@ enum DirectPAR2 {
         }
         // Keep only downloaded files and expected repairs, without the helper's backup copies.
         for item in try fm.contentsOfDirectory(at: staging, includingPropertiesForKeys: nil)
-        where !allowedNames.contains(filenameKey(item.lastPathComponent)) {
+        where !allowedNames.contains(normalizedKey(item.lastPathComponent)) {
             try fm.removeItem(at: item)
         }
     }

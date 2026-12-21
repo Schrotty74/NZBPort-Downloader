@@ -36,10 +36,10 @@ struct ProgressivePAR2Index: Sendable {
             let name: String
             let size: Int64
         }
-        let magic = Data("PAR2\0PKT".utf8)
-        let mainType = Data("PAR 2.0\0Main\0\0\0\0".utf8)
-        let descriptionType = Data("PAR 2.0\0FileDesc".utf8)
-        let checksumType = Data("PAR 2.0\0IFSC\0\0\0\0".utf8)
+        let magic = DirectPAR2.packetMagic
+        let mainType = DirectPAR2.mainPacketType
+        let descriptionType = DirectPAR2.fileDescPacketType
+        let checksumType = DirectPAR2.checksumPacketType
         func integer(_ offset: Int, bytes: Int) -> UInt64 {
             var value: UInt64 = 0
             for index in 0..<bytes { value |= UInt64(data[offset + index]) << (index * 8) }

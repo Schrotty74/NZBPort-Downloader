@@ -94,6 +94,7 @@ public struct DownloadExtensionFilter: Codable, Equatable, Sendable {
 }
 
 enum DirectArchiveExtraction {
+    static let videoExtensions: Set<String> = ["avi", "m2ts", "m4v", "mkv", "mov", "mp4", "mpeg", "mpg", "ts", "webm", "wmv"]
 
     static func entryArchives(in folder: URL) throws -> [URL] {
         let files = try FileManager.default.contentsOfDirectory(
@@ -561,9 +562,8 @@ enum DirectArchiveExtraction {
             }
         }
         let files = try fm.contentsOfDirectory(at: staging, includingPropertiesForKeys: keys)
-        let extensions: Set<String> = ["avi", "m2ts", "m4v", "mkv", "mov", "mp4", "mpeg", "mpg", "ts", "webm", "wmv"]
         let videos = try files.filter { file in
-            guard extensions.contains(file.pathExtension.lowercased()) else { return false }
+            guard Self.videoExtensions.contains(file.pathExtension.lowercased()) else { return false }
             let stemKey = folderKey(file.deletingPathExtension().lastPathComponent)
             if stemKey != folderKey(title), stemKey == "sample" || stemKey.hasSuffix(" sample") { return false }
             let item = try file.resourceValues(forKeys: Set(keys))
@@ -618,7 +618,7 @@ enum DirectArchiveExtraction {
                 moves.append((file, path))
             }
         }
-        let names = moves.map { $0.components.joined(separator: "/").precomposedStringWithCanonicalMapping.lowercased() }
+        let names = moves.map { DirectPAR2.normalizedKey($0.components.joined(separator: "/")) }
         guard Set(names).count == names.count, Set(moves.map(\.source)).count == moves.count else {
             throw RelayError.message("The sorting template would give multiple files the same name.")
         }
