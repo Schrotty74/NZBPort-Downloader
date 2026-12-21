@@ -48,6 +48,7 @@ public actor DirectNNTP: NNTPArticleSource {
     private let server: NNTPServer
     private var connection: NWConnection?
     private var input = Data()
+    private var readOffset = 0
     private var connected = false
     private var requesting = false
     private var usesHeadForAvailability = false
@@ -130,6 +131,7 @@ public actor DirectNNTP: NNTPArticleSource {
         closed = true
         connected = false
         input.removeAll(keepingCapacity: false)
+        readOffset = 0
         connection?.cancel()
         connection = nil
     }
@@ -207,14 +209,23 @@ public actor DirectNNTP: NNTPArticleSource {
 
     private func readLine() async throws -> Data {
         while true {
-            if let newline = input.firstIndex(of: 10) {
-                var line = Data(input[..<newline])
-                input.removeSubrange(...newline)
-                if line.last == 13 { line.removeLast() }
+            let start = input.startIndex + readOffset
+            if let newline = input[start...].firstIndex(of: 10) {
+                var end = newline
+                if end > start && input[end - 1] == 13 { end -= 1 }
+                let line = Data(input[start..<end])
+                readOffset = newline - input.startIndex + 1
+                if readOffset >= input.count {
+                    input.removeAll(keepingCapacity: true)
+                    readOffset = 0
+                } else if readOffset >= 32_768 {
+                    input.removeSubrange(..<(input.startIndex + readOffset))
+                    readOffset = 0
+                }
                 guard line.count <= Self.maximumLineBytes else { throw DirectNNTPError.articleTooLarge }
                 return line
             }
-            guard input.count <= Self.maximumLineBytes else { throw DirectNNTPError.articleTooLarge }
+            guard input.count - readOffset <= Self.maximumLineBytes else { throw DirectNNTPError.articleTooLarge }
             guard let connection else { throw DirectNNTPError.connectionFailed }
             let chunk: Data = try await withTimeout(onTimeout: { connection.cancel() }) {
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in

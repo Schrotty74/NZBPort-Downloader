@@ -206,10 +206,10 @@ final class DownloaderSettingsBackupController {
             do {
                 let backup = try DownloaderSettingsBackup.read(from: url)
                 let alert = NSAlert()
-                alert.messageText = "Einstellungen importieren?"
+                alert.messageText = L("Einstellungen importieren?")
                 alert.informativeText = backup.preview
-                alert.addButton(withTitle: "Importieren")
-                alert.addButton(withTitle: "Abbrechen")
+                alert.addButton(withTitle: L("Importieren"))
+                alert.addButton(withTitle: L("Abbrechen"))
                 if alert.runModal() == .alertFirstButtonReturn { onConfirm(backup) }
             } catch { self?.errorMessage = error.localizedDescription }
         }
@@ -270,13 +270,13 @@ struct DownloaderSettingsBackupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Button("Einstellungen exportieren …") {
+            Button(L("Einstellungen exportieren …")) {
                 controller.export(DownloaderSettingsBackup(settings: settings, launchAtLogin: launchAtLogin,
                                                             watchedFolderPath: watchedFolderPath,
                                                             mobileAccess: mobileAccess.configuration))
             }
             .appTooltip(L("Einstellungen exportieren …"))
-            Button("Einstellungen importieren …") {
+            Button(L("Einstellungen importieren …")) {
                 controller.importSettings(onConfirm: onApply)
             }
             .appTooltip(L("Einstellungen importieren …"))

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -356,7 +357,7 @@ func mergeFiles(into, from *nzbparser.Nzb) {
 			}
 		}
 		for _, group := range file.Groups {
-			if !contains(target.Groups, group) {
+			if !slices.Contains(target.Groups, group) {
 				target.Groups = append(target.Groups, group)
 			}
 		}
@@ -369,15 +370,6 @@ func fileKey(file nzbparser.NzbFile) string {
 		return file.Subject
 	}
 	return fmt.Sprintf("%s\x00%s\x00%d\x00%d\x00%s\x00%d", parsed.Header, file.Poster, parsed.File, parsed.TotalFiles, parsed.Filename, parsed.TotalSegments)
-}
-
-func contains(values []string, value string) bool {
-	for _, candidate := range values {
-		if candidate == value {
-			return true
-		}
-	}
-	return false
 }
 
 func complete(nzb *nzbparser.Nzb) bool {
