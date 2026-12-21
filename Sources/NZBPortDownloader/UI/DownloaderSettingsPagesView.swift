@@ -356,25 +356,25 @@ private struct ArchiveExtractionSettingsView: View {
             }
             Toggle(L("PAR2-Dateien immer laden"), isOn: Binding(
                 get: { model.settings.alwaysDownloadsPAR2 },
-                set: { model.setAlwaysDownloadsPAR2($0) }
+                set: { model.setSetting(\.alwaysDownloadsPAR2, to: $0) }
             ))
             .toggleStyle(.checkbox)
             .appTooltip(L("Lädt Wiederherstellungsdateien auch bei vollständigen Downloads."))
             Toggle(L("Nur überprüfte Aufträge nachbearbeiten"), isOn: Binding(
                 get: { model.settings.onlyPostProcessesVerifiedJobs },
-                set: { model.setOnlyPostProcessesVerifiedJobs($0) }
+                set: { model.setSetting(\.onlyPostProcessesVerifiedJobs, to: $0) }
             ))
             .toggleStyle(.checkbox)
             .appTooltip(L("Prüft nach dem Download mit PAR2, sofern vorhanden. Entpackt erst nach erfolgreicher Prüfung oder Reparatur."))
             Toggle(L("PAR2 schon während des Downloads prüfen"), isOn: Binding(
                 get: { model.settings.verifiesPAR2DuringDownload },
-                set: { model.setVerifiesPAR2DuringDownload($0) }
+                set: { model.setSetting(\.verifiesPAR2DuringDownload, to: $0) }
             ))
             .toggleStyle(.checkbox)
             .appTooltip(L("Prüft empfangene Teile frühzeitig mit PAR2. Falls das nicht möglich ist, erfolgt die Prüfung nach dem Download."))
             Toggle(L("Vor dem Download prüfen"), isOn: Binding(
                 get: { model.settings.checksAvailabilityBeforeDownload },
-                set: { model.setChecksAvailabilityBeforeDownload($0) }
+                set: { model.setSetting(\.checksAvailabilityBeforeDownload, to: $0) }
             ))
             .toggleStyle(.checkbox)
             .appTooltip(L("Fragt vor dem Laden ab, welche Artikel auf den Servern verfügbar sind."))
@@ -384,7 +384,7 @@ private struct ArchiveExtractionSettingsView: View {
     private func extractorButton(_ title: String, mode: ArchiveExtractionMode) -> some View {
         let selected = model.settings.archiveExtractionMode.extractor == mode
         return Button {
-            if !selected { model.setArchiveExtractionMode(mode) }
+            if !selected { model.setSetting(\.archiveExtractionMode, to: mode) }
         } label: {
             Label(title, systemImage: selected ? "largecircle.fill.circle" : "circle")
         }
@@ -399,7 +399,7 @@ private struct ArchiveExtractionSettingsView: View {
                 get: { model.settings.archiveExtractionMode.usesDirectUnpack },
                 set: { enabled in
                     if model.settings.archiveExtractionMode.usesUnRAR {
-                        model.setArchiveExtractionMode(enabled ? .unrarDirect : .unrar)
+                        model.setSetting(\.archiveExtractionMode, to: enabled ? .unrarDirect : .unrar)
                     }
                 }
             ))

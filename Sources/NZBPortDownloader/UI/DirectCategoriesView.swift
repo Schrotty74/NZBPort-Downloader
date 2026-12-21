@@ -17,12 +17,12 @@ struct DirectCategoriesView: View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle(L("Kategorie aus dem Titel erkennen und Download starten"), isOn: Binding(
                 get: { model.settings.automaticallyCategorizes },
-                set: { model.setAutomaticCategories($0) }
+                set: { model.setSetting(\.automaticallyCategorizes, to: $0) }
             ))
             .appTooltip(L("Kategorie aus dem Titel erkennen und Download starten"))
             Toggle(L("NFO-Dateien am Ziel ablegen"), isOn: Binding(
                 get: { model.settings.keepsNFOFiles },
-                set: { model.setKeepsNFOFiles($0) }
+                set: { model.setSetting(\.keepsNFOFiles, to: $0) }
             ))
             .appTooltip(L("NFO-Dateien am Ziel ablegen"))
             Picker(L("Kategorien"), selection: $editingRules) {
@@ -194,7 +194,7 @@ struct DirectCategoriesView: View {
                         .disabled(model.settings.categoryRules.last?.id == rule.id)
                         .appTooltip(L("Nach unten"))
                     relayDestructiveButton {
-                        model.setCategoryRules(model.settings.categoryRules.filter { $0.id != rule.id })
+                        model.setSetting(\.categoryRules, to: model.settings.categoryRules.filter { $0.id != rule.id })
                     } label: {
                         Label(L("Titelregel entfernen"), systemImage: "minus.circle")
                             .labelStyle(.iconOnly)
@@ -203,7 +203,7 @@ struct DirectCategoriesView: View {
                 }
             }
             Button(L("Titelregel hinzufügen"), systemImage: "plus") {
-                model.setCategoryRules(model.settings.categoryRules + [.init()])
+                model.setSetting(\.categoryRules, to: model.settings.categoryRules + [.init()])
             }
             .appTooltip(L("Titelregel hinzufügen"))
         }
@@ -217,13 +217,13 @@ struct DirectCategoriesView: View {
         var rules = model.settings.categoryRules
         guard let index = rules.firstIndex(where: { $0.id == id }) else { return }
         change(&rules[index])
-        model.setCategoryRules(rules)
+        model.setSetting(\.categoryRules, to: rules)
     }
 
     private func moveRule(_ id: UUID, by offset: Int) {
         var rules = model.settings.categoryRules
         guard let index = rules.firstIndex(where: { $0.id == id }), rules.indices.contains(index + offset) else { return }
         rules.swapAt(index, index + offset)
-        model.setCategoryRules(rules)
+        model.setSetting(\.categoryRules, to: rules)
     }
 }

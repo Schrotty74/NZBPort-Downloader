@@ -99,29 +99,13 @@ extension DirectDownloadsModel {
     }
 
 
+    @discardableResult
+    func setSetting<Value>(_ keyPath: WritableKeyPath<UsenetSettings, Value>, to value: Value) -> Bool {
+        changeSettings { $0[keyPath: keyPath] = value }
+    }
+
     func saveIndexers(_ indexers: DirectIndexerSettings) -> Bool {
         changeSettings { $0.indexers = indexers }
-    }
-
-    func setAllowsCorrectedReleases(_ enabled: Bool) {
-        changeSettings { $0.allowsCorrectedReleases = enabled }
-    }
-
-    func setAddsDownloadsPaused(_ paused: Bool) {
-        changeSettings { $0.addsDownloadsPaused = paused }
-    }
-
-    @discardableResult
-    func setAsksAboutMultipleFollowUpNZBs(_ value: Bool) -> Bool {
-        changeSettings { $0.asksAboutMultipleFollowUpNZBs = value }
-    }
-
-    func setTrashesImportedNZBs(_ value: Bool) {
-        changeSettings { $0.trashesImportedNZBs = value }
-    }
-
-    func setKeepsNFOFiles(_ value: Bool) {
-        changeSettings { $0.keepsNFOFiles = value }
     }
 
     func setSorting(_ sorting: DownloadSorting) -> Bool {
@@ -129,45 +113,13 @@ extension DirectDownloadsModel {
         return changeSettings { $0.sorting = sorting }
     }
 
-    func setReplacesFolderDots(_ value: Bool) {
-        changeSettings { $0.replacesFolderDots = value }
-    }
-
     func setExtensionFilter(_ filter: DownloadExtensionFilter) -> Bool {
         guard filter.isValid else { return false }
         return changeSettings { $0.extensionFilter = filter }
     }
 
-    func setChecksAvailabilityBeforeDownload(_ enabled: Bool) {
-        changeSettings { $0.checksAvailabilityBeforeDownload = enabled }
-    }
-
-    func setOnlyPostProcessesVerifiedJobs(_ enabled: Bool) {
-        changeSettings { $0.onlyPostProcessesVerifiedJobs = enabled }
-    }
-
-    func setVerifiesPAR2DuringDownload(_ enabled: Bool) {
-        changeSettings { $0.verifiesPAR2DuringDownload = enabled }
-    }
-
-    func setAlwaysDownloadsPAR2(_ enabled: Bool) {
-        changeSettings { $0.alwaysDownloadsPAR2 = enabled }
-    }
-
-    func setArchiveExtractionMode(_ mode: ArchiveExtractionMode) {
-        changeSettings { $0.archiveExtractionMode = mode }
-    }
-
-    func setAutomaticCategories(_ value: Bool) {
-        changeSettings { $0.automaticallyCategorizes = value }
-    }
-
     func setCategoryMapping(_ category: String, for kind: CategoryRecognition.Kind) {
         changeSettings { $0.categoryMappings[kind.rawValue] = category.isEmpty ? nil : category }
-    }
-
-    func setCategoryRules(_ rules: [CategoryRecognition.Rule]) {
-        changeSettings { $0.categoryRules = rules }
     }
 
     func setCategoryHidden(_ hidden: Bool, for id: String) {

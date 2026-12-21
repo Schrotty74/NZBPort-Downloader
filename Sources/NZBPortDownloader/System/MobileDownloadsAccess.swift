@@ -276,7 +276,7 @@ enum MobileDownloadsAPI {
                   let input = try? JSONDecoder().decode(FollowUpPreference.self, from: request.body) else {
                 return .message(.badRequest, L("Ungültige Anfrage."))
             }
-            guard downloads.setAsksAboutMultipleFollowUpNZBs(input.ask) else {
+            guard downloads.setSetting(\.asksAboutMultipleFollowUpNZBs, to: input.ask) else {
                 return .message(.internalError, L("Die Einstellung konnte nicht gespeichert werden."))
             }
             return .message(.ok, L("Einstellung gespeichert."))

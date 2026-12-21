@@ -70,7 +70,7 @@ import Testing
 
     let model = DirectDownloadsModel(defaults: defaults, directory: root)
     #expect(!model.settings.verifiesPAR2DuringDownload)
-    model.setVerifiesPAR2DuringDownload(true)
+    model.setSetting(\.verifiesPAR2DuringDownload, to: true)
     #expect(DirectDownloadsModel(defaults: defaults, directory: root).settings.verifiesPAR2DuringDownload)
     var filter = DownloadExtensionFilter(mode: .blockList, blockedExtensions: ["sfv"],
                                          allowedExtensions: ["mkv", "srt"], unwanted: ["images/*", "thumbs.db"])
@@ -78,15 +78,15 @@ import Testing
     filter.mode = .allowList
     #expect(model.setExtensionFilter(filter))
     #expect(DirectDownloadsModel(defaults: defaults, directory: root).settings.extensionFilter == filter)
-    model.setOnlyPostProcessesVerifiedJobs(false)
+    model.setSetting(\.onlyPostProcessesVerifiedJobs, to: false)
     #expect(!DirectDownloadsModel(defaults: defaults, directory: root).settings.onlyPostProcessesVerifiedJobs)
-    model.setReplacesFolderDots(true)
+    model.setSetting(\.replacesFolderDots, to: true)
     var sorting = DownloadSorting()
     sorting.series.enabled = true
     sorting.series.template = "%sn/Staffel %0s/S%0sE%0e - %en.%ext"
     #expect(model.setSorting(sorting))
     for mode in ArchiveExtractionMode.allCases {
-        model.setArchiveExtractionMode(mode)
+        model.setSetting(\.archiveExtractionMode, to: mode)
         #expect(DirectDownloadsModel(defaults: defaults, directory: root).settings.archiveExtractionMode == mode)
 
         let backup = DownloaderSettingsBackup(settings: model.settings, defaults: defaults,
@@ -135,8 +135,8 @@ import Testing
     #expect(model.jobs.last?.category == "games")
 
     #expect(!model.settings.keepsNFOFiles)
-    model.setKeepsNFOFiles(true)
-    model.setAddsDownloadsPaused(true)
+    model.setSetting(\.keepsNFOFiles, to: true)
+    model.setSetting(\.addsDownloadsPaused, to: true)
     model.add([series])
     let duplicate = try #require(model.duplicateIntake)
     model.resolveDuplicate(duplicate, add: true)
@@ -146,7 +146,7 @@ import Testing
     #expect(model.jobs.last?.state == .paused)
     #expect(model.jobs.last?.startsAutomatically == false)
 
-    model.setAutomaticCategories(false)
+    model.setSetting(\.automaticallyCategorizes, to: false)
     model.addLink("nzblnk:?h=other&t=Example.S02E02")
     #expect(model.categorySelection != nil)
     let reopened = DirectDownloadsModel(defaults: defaults, directory: root)
@@ -186,7 +186,7 @@ import Testing
     model.setFolder(destination, for: category)
     model.toggleFavorite(category.id)
     model.setCategoryHidden(true, for: "series")
-    model.setCategoryRules([.init(pattern: "Beispiel Serie", category: category.id)])
+    model.setSetting(\.categoryRules, to: [.init(pattern: "Beispiel Serie", category: category.id)])
     let file = root.appendingPathComponent("Beispiel.Serie.S01E02.nzb")
     let xml = #"<nzb><file><segments><segment number="1">example@invalid</segment></segments></file></nzb>"#
     try Data(xml.utf8).write(to: file)
@@ -297,7 +297,7 @@ import Testing
     let configured = MobileDownloadsAccess.Configuration(enabled: false, port: 8766, accessCode: code)
     access.restoreConfiguration(configured, downloads: downloads)
 
-    downloads.setAsksAboutMultipleFollowUpNZBs(false)
+    downloads.setSetting(\.asksAboutMultipleFollowUpNZBs, to: false)
     #expect(!DirectDownloadsModel(defaults: defaults, directory: directory).settings.asksAboutMultipleFollowUpNZBs)
     var backup = DownloaderSettingsBackup(settings: downloads.settings, defaults: defaults,
                                           launchAtLogin: false, watchedFolderPath: nil,
@@ -425,7 +425,7 @@ import Testing
     let automatic = mode == "automatic"
     #expect(model.saveServer(UsenetServerProfile(host: "127.0.0.1", port: "1")))
     #expect(model.settings.asksAboutMultipleFollowUpNZBs)
-    if automatic { model.setAsksAboutMultipleFollowUpNZBs(false) }
+    if automatic { model.setSetting(\.asksAboutMultipleFollowUpNZBs, to: false) }
     model.requestStart(job.id)
     let deadline = ContinuousClock.now + .seconds(2)
     while model.transfers[job.id] != nil, ContinuousClock.now < deadline {
@@ -812,7 +812,7 @@ func directSearchMigratesBuild94SettingsAndPersistsItsPosition(_ legacyEnabled: 
     let model = DirectDownloadsModel(defaults: defaults, directory: root)
     model.completedReleaseTitles = { reloadedHistory.completedReleaseTitles }
     #expect(model.settings.allowsCorrectedReleases)
-    model.setAddsDownloadsPaused(true)
+    model.setSetting(\.addsDownloadsPaused, to: true)
 
     func source(_ title: String, _ id: String) throws -> DirectIntake.Source {
         let xml = "<nzb><file><segments><segment number='1'>\(id)@example.invalid</segment></segments></file></nzb>"
@@ -838,7 +838,7 @@ func directSearchMigratesBuild94SettingsAndPersistsItsPosition(_ legacyEnabled: 
     let proper = try source("Fixture.Show.S02E02.German.PROPER.1080p.WEB.H264", "proper")
     #expect(try await conflict(proper) == "Fixture.Show.S02E02.German.REPACK.720p.WEB.H264")
 
-    model.setAllowsCorrectedReleases(false)
+    model.setSetting(\.allowsCorrectedReleases, to: false)
     let correctedMovie = try source("Fixture.Movie.2025.REPACK.2160p.WEB.H265", "corrected-movie")
     #expect(try await conflict(correctedMovie) == originalMovie)
     let backup = DownloaderSettingsBackup(settings: model.settings, defaults: defaults,
@@ -861,8 +861,8 @@ func directSearchMigratesBuild94SettingsAndPersistsItsPosition(_ legacyEnabled: 
         let nzb = Data(#"<nzb><file><segments><segment number="1">fixture@example.invalid</segment></segments></file></nzb>"#.utf8)
         return try NZBFile(data: nzb, filename: "\(link.title).nzb")
     }
-    model.setAddsDownloadsPaused(true)
-    model.setAutomaticCategories(false)
+    model.setSetting(\.addsDownloadsPaused, to: true)
+    model.setSetting(\.automaticallyCategorizes, to: false)
 
     #expect(await model.submitLinkDraft("not an NZBlnk") == false)
     #expect(model.notice?.isError == true)
@@ -899,8 +899,8 @@ func directSearchMigratesBuild94SettingsAndPersistsItsPosition(_ legacyEnabled: 
         let nzb = Data(#"<nzb><file><segments><segment number="1">fixture@example.invalid</segment></segments></file></nzb>"#.utf8)
         return try NZBFile(data: nzb, filename: "Example.nzb")
     }
-    model.setAddsDownloadsPaused(true)
-    model.setAutomaticCategories(false)
+    model.setSetting(\.addsDownloadsPaused, to: true)
+    model.setSetting(\.automaticallyCategorizes, to: false)
     let first = Task { await model.submitLinkDraft(input) }
     for _ in 0..<20 where !model.importingDirectNZB { try await Task.sleep(for: .milliseconds(2)) }
     try #require(model.importingDirectNZB)

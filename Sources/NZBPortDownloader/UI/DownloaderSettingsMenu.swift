@@ -68,19 +68,19 @@ struct DownloaderSettingsMenu: View {
 
     @ViewBuilder private var switches: some View {
         Toggle(L("Neue Downloads pausiert hinzufügen"), isOn: Binding(
-            get: { model.settings.addsDownloadsPaused }, set: { model.setAddsDownloadsPaused($0) }
+            get: { model.settings.addsDownloadsPaused }, set: { model.setSetting(\.addsDownloadsPaused, to: $0) }
         ))
         .appTooltip(L("Neue Aufträge warten auf einen manuellen Start."))
         Toggle(L("Korrigierte Releases zulassen"), isOn: Binding(
-            get: { model.settings.allowsCorrectedReleases }, set: { model.setAllowsCorrectedReleases($0) }
+            get: { model.settings.allowsCorrectedReleases }, set: { model.setSetting(\.allowsCorrectedReleases, to: $0) }
         ))
         .appTooltip(L("Lässt die erste mit PROPER, REAL oder REPACK gekennzeichnete Korrektur ohne Variantenwarnung zu."))
         Toggle(L("Bei mehreren Folge-NZBs nachfragen"), isOn: Binding(
-            get: { model.settings.asksAboutMultipleFollowUpNZBs }, set: { model.setAsksAboutMultipleFollowUpNZBs($0) }
+            get: { model.settings.asksAboutMultipleFollowUpNZBs }, set: { model.setSetting(\.asksAboutMultipleFollowUpNZBs, to: $0) }
         ))
         .appTooltip(L("Ohne Nachfrage werden alle gültigen Folge-NZBs übernommen."))
         Toggle(L("Punkte in Ordnernamen ersetzen"), isOn: Binding(
-            get: { model.settings.replacesFolderDots }, set: { model.setReplacesFolderDots($0) }
+            get: { model.settings.replacesFolderDots }, set: { model.setSetting(\.replacesFolderDots, to: $0) }
         ))
         .appTooltip(L("Ersetzt Punkte durch Leerzeichen in automatisch erstellten Zielordnern."))
         Toggle(L("Mitteilungen bei Abschluss und Fehler"), isOn: Binding(
@@ -100,7 +100,7 @@ struct DownloaderSettingsMenu: View {
                 .appTooltip(L("Öffnet die macOS-Einstellungen für Anmeldeobjekte."))
         }
         Toggle(L("Übernommene NZB-Dateien in den Papierkorb legen"), isOn: Binding(
-            get: { model.settings.trashesImportedNZBs }, set: { model.setTrashesImportedNZBs($0) }
+            get: { model.settings.trashesImportedNZBs }, set: { model.setSetting(\.trashesImportedNZBs, to: $0) }
         ))
         .appTooltip(L("Legt erfolgreich importierte NZB-Dateien in den Papierkorb."))
         Toggle(L("Tooltips anzeigen"), isOn: $showsAppTooltips)

@@ -232,7 +232,7 @@ import Testing
     #expect(model.jobs.allSatisfy { $0.state == .queued })
     #expect(try await request(followUp, data: all).0 == 404)
 
-    model.setAddsDownloadsPaused(false)
+    model.setSetting(\.addsDownloadsPaused, to: false)
     let block = try JSONEncoder().encode(["link": """
         Group(s)
         alt.binaries.test | alt.binaries.fixture
@@ -285,7 +285,7 @@ import Testing
         try? FileManager.default.removeItem(at: root)
     }
     let model = DirectDownloadsModel(defaults: defaults, directory: root)
-    model.setAddsDownloadsPaused(true)
+    model.setSetting(\.addsDownloadsPaused, to: true)
     func request(_ title: String, id: String, allowDuplicate: Bool = false) async -> LocalHTTPResponse {
         let xml = "<nzb><file><segments><segment number='1'>\(id)@example.invalid</segment></segments></file></nzb>"
         let target = "/api/jobs?category=default&filename=\(title).nzb" + (allowDuplicate ? "&allowDuplicate=true" : "")
