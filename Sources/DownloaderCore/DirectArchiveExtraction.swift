@@ -382,6 +382,9 @@ enum DirectArchiveExtraction {
             }
             try await DirectPAR2.repair(in: payload, tool: par2)
         }
+        if job.effectiveProcessingMode == .downloadAndRepair {
+            try DirectDeobfuscation.deobfuscateByContent(in: payload, title: job.title)
+        }
         if archives.count == 1, let archive = archives.first, isSmallWrapperCandidate(inputs),
            FileManager.default.isExecutableFile(atPath: tool.path) {
             let probe = staging.appendingPathComponent("follow-up", isDirectory: true)

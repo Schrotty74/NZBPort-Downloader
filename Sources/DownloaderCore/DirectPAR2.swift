@@ -18,7 +18,7 @@ enum DirectPAR2 {
         let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey]
         let originals = try fm.contentsOfDirectory(at: staging, includingPropertiesForKeys: keys)
         func filenameKey(_ name: String) -> String { name.precomposedStringWithCanonicalMapping.lowercased() }
-        let allowedNames = Set((originals.map(\.lastPathComponent) + Array(required)).map(filenameKey))
+        let allowedNames = Set((originals.map(\.lastPathComponent) + Array(required) + Array(DirectDeobfuscation.par2DeclaredFilenames(in: staging))).map(filenameKey))
         for name in required where !continuingRepair && fm.fileExists(atPath: staging.appendingPathComponent(name).path) {
             throw RelayError.message("The download includes an invalid or duplicate filename.")
         }

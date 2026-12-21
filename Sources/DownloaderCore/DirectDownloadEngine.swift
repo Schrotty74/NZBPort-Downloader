@@ -539,6 +539,9 @@ public struct DirectDownloadEngine: Sendable {
                                                 names: &names, useNZBParityName: repairTool != nil)
                         }
                     }
+                    if job.effectiveProcessingMode != .downloadOnly {
+                        try DirectDeobfuscation.deobfuscateWithPAR2(in: staging)
+                    }
                     if verifiesBeforeProcessing, hasPayload, let repairTool {
                         if !expectedSets.isEmpty { await onRepair?() }
                         try await DirectPAR2.repair(in: staging, tool: repairTool, expectedSets: expectedSets, verifyOnly: true)
@@ -906,10 +909,12 @@ public struct DirectDownloadEngine: Sendable {
         if attempts.isEmpty || !expectedSets.isEmpty { attempts.insert(nil, at: 0) }
         var failure: IncompleteUsenetDownload? = .unavailableRecovery
         var continuingRepair = false
+        try DirectDeobfuscation.deobfuscateWithPAR2(in: staging)
         for index in attempts {
             if let index {
                 guard try await fetchParity(index) else { continue }
                 try await stageFile(index)
+                try DirectDeobfuscation.deobfuscateWithPAR2(in: staging)
             }
             do {
                 try await DirectPAR2.repair(in: staging, tool: tool, required: needed, fragments: partials,
@@ -953,6 +958,12 @@ public struct DirectDownloadEngine: Sendable {
                        extensionFilter: DownloadExtensionFilter = .init(), replacesFolderDots: Bool = false,
                        sorting: DownloadSorting = .init(), onPhase: ProcessingProgress? = nil) async throws -> Completion {
         let password = try store.manifest(for: job.id).archivePassword
+        if job.effectiveProcessingMode != .downloadOnly {
+            try DirectDeobfuscation.deobfuscateWithPAR2(in: job.downloadOutput)
+        }
+        if job.effectiveProcessingMode == .standard {
+            try DirectDeobfuscation.deobfuscateByContent(in: job.downloadOutput, title: job.title)
+        }
         if let nested = try DirectArchiveExtraction.followNZBs(in: job.downloadOutput, title: job.title, password: password) {
             return nested
         }
