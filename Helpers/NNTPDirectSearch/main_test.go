@@ -253,3 +253,54 @@ func TestExpandedDateSearchOnlyReadsNewArticleNumbers(t *testing.T) {
 		t.Fatalf("remaining ranges = %v, want %v", got, want)
 	}
 }
+
+func TestDayOnlyDateChecksExact24HourDayBeforeExpanding(t *testing.T) {
+	start, end := int64(0), int64(48*3600)
+	req := request{Start: &start, End: &end}
+	wantPass1 := [][2]int64{{0, 48 * 3600}}
+	if got := req.dateWindows(); !slices.Equal(got, wantPass1) {
+		t.Fatalf("pass 1 day-only date windows = %v, want %v", got, wantPass1)
+	}
+	req.UnboundedDate = true
+	wantPass2 := [][2]int64{{12 * 3600, 36 * 3600}, {0, 48 * 3600}}
+	if got := req.dateWindows(); !slices.Equal(got, wantPass2) {
+		t.Fatalf("pass 2 day-only date windows = %v, want %v", got, wantPass2)
+	}
+}
+
+func TestArticleRangeChunks(t *testing.T) {
+	cases := []struct {
+		name string
+		r    articleRange
+		size uint
+		want []articleRange
+	}{
+		{"exact multiple", articleRange{1, 600}, 200, []articleRange{{1, 200}, {201, 400}, {401, 600}}},
+		{"remainder", articleRange{10, 25}, 10, []articleRange{{10, 19}, {20, 25}}},
+		{"smaller than chunk", articleRange{5, 8}, 10, []articleRange{{5, 8}}},
+		{"empty inverted", articleRange{10, 5}, 10, nil},
+		{"zero size", articleRange{10, 25}, 0, []articleRange{{10, 25}}},
+	}
+	for _, tc := range cases {
+		if got := tc.r.chunks(tc.size); !slices.Equal(got, tc.want) {
+			t.Fatalf("%s: chunks(%v, %d) = %v, want %v", tc.name, tc.r, tc.size, got, tc.want)
+		}
+	}
+}
+
+func TestSortDatedPlansPrefersSmallestRangeAndKeepsTieOrder(t *testing.T) {
+	if got := rangeCount([]articleRange{{10, 19}, {30, 34}}); got != 15 {
+		t.Fatalf("rangeCount = %d, want 15", got)
+	}
+	plans := []datedGroupPlan{
+		{group: "alt.large", count: 5_000_000},
+		{group: "alt.tie.first", count: 50_000},
+		{group: "alt.tie.second", count: 50_000},
+	}
+	sortDatedPlans(plans)
+	want := []string{"alt.tie.first", "alt.tie.second", "alt.large"}
+	got := []string{plans[0].group, plans[1].group, plans[2].group}
+	if !slices.Equal(got, want) {
+		t.Fatalf("order = %v, want %v", got, want)
+	}
+}

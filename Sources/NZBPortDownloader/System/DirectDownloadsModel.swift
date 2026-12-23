@@ -86,6 +86,7 @@ final class DirectDownloadsModel {
     var resolvingLink = false
     var importingDirectNZB = false
     var canCancelDirectSearch = false
+    var directSearchProgresses: [Int: NNTPDirectSearch.Progress] = [:]
     @ObservationIgnored var linkTask: Task<Void, Never>?
     @ObservationIgnored var downloadNZB: @Sendable (URL) async throws -> NZBFile = { try await NZBFile.download(from: $0) }
     @ObservationIgnored let resolveLink: (@Sendable (NZBLink) async throws -> NZBFile)?

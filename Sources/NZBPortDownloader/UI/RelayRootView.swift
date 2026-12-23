@@ -125,12 +125,29 @@ struct RelayRootView: View {
                     IntakeCategoryView(model: model, intake: intake).id(intake.id)
                 }
                 if let intake = model.currentIntake {
-                    HStack {
-                        ProgressView(L("NZB wird gesucht …"))
-                        Text(intake.title).lineLimit(1)
-                        if model.canCancelDirectSearch {
-                            Button(L("Abbrechen"), action: model.cancelDirectSearch)
-                                .appTooltip(L("Bricht die laufende Direktsuche ab."))
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            ProgressView(L("NZB wird gesucht …"))
+                            Text(intake.title).lineLimit(1)
+                            if model.canCancelDirectSearch {
+                                Button(L("Abbrechen"), action: model.cancelDirectSearch)
+                                    .appTooltip(L("Bricht die laufende Direktsuche ab."))
+                            }
+                        }
+                        ForEach(model.directSearchProgresses.values.sorted { $0.serverIndex < $1.serverIndex },
+                                id: \.serverIndex) { progress in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(directSearchStatusText(progress))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                                    .lineLimit(1)
+                                if progress.stage == "scanning" && progress.total > 0 {
+                                    ProgressView(value: Double(min(progress.scanned, progress.total)),
+                                                 total: Double(progress.total))
+                                        .controlSize(.small)
+                                }
+                            }
                         }
                     }
                 }
@@ -249,6 +266,26 @@ struct RelayRootView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)) { _ in
             language.refreshSystemLanguage()
         }
+    }
+
+    private func directSearchStatusText(_ progress: NNTPDirectSearch.Progress) -> String {
+        var prefixes: [String] = []
+        if progress.serverCount > 1 {
+            prefixes.append(String(format: L("Server %d/%d"), progress.serverIndex, progress.serverCount))
+        }
+        if progress.deepPass {
+            prefixes.append(L("Tiefensuche"))
+        }
+        let detail: String
+        if progress.stage == "scanning" && progress.total > 0 {
+            let clamped = min(progress.scanned, progress.total)
+            let percent = Int((Double(clamped) / Double(progress.total) * 100).rounded(.down))
+            detail = String(format: L("%@ · %@ / %@ Artikel (%d %%)"),
+                            progress.group, clamped.formatted(), progress.total.formatted(), percent)
+        } else {
+            detail = String(format: L("Grenzen werden bestimmt: %@"), progress.group)
+        }
+        return prefixes.isEmpty ? detail : (prefixes + [detail]).joined(separator: " · ")
     }
 }
 

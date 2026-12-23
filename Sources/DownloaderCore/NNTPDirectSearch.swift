@@ -40,18 +40,122 @@ public enum NNTPDirectSearch {
         }
     }
 
+    public struct Progress: Equatable, Sendable {
+        public let stage: String
+        public let group: String
+        public let scanned: UInt64
+        public let total: UInt64
+        public let serverIndex: Int
+        public let serverCount: Int
+        public let deepPass: Bool
+    }
+
     public static func find(_ link: NZBLink, servers: [DirectDownloadEngine.ServerPool],
-                            budget: DownloadConnectionBudget, helper: URL) async throws -> NZBFile {
+                            budget: DownloadConnectionBudget, helper: URL,
+                            parallelServers: Bool = false,
+                            onProgress: (@Sendable (Progress) -> Void)? = nil) async throws -> NZBFile {
         try validateInput(link)
         guard FileManager.default.isExecutableFile(atPath: helper.path) else { throw SearchError.missingHelper }
+        do {
+            return try await findPass(link, servers: servers, budget: budget, helper: helper,
+                                      unboundedDate: false, parallelServers: parallelServers,
+                                      onProgress: onProgress)
+        } catch SearchError.limitReached where link.uploadDate != nil {
+            try Task.checkCancellation()
+            return try await findPass(link, servers: servers, budget: budget, helper: helper,
+                                      unboundedDate: true, parallelServers: parallelServers,
+                                      onProgress: onProgress)
+        }
+    }
 
-        var failure: SearchError = .noCompleteMatch
+    private static func findPass(_ link: NZBLink, servers: [DirectDownloadEngine.ServerPool],
+                                 budget: DownloadConnectionBudget, helper: URL,
+                                 unboundedDate: Bool,
+                                 parallelServers: Bool,
+                                 onProgress: (@Sendable (Progress) -> Void)?) async throws -> NZBFile {
+        var activeServers: [(index: Int, position: Int, server: NNTPServer, connections: Int)] = []
         for (index, pool) in servers.enumerated() {
             guard let server = pool.configuredServer else { continue }
+            activeServers.append((index: index, position: activeServers.count + 1,
+                                  server: server, connections: pool.connections))
+        }
+        let configuredCount = activeServers.count
+        if parallelServers && activeServers.count > 1 {
+            return try await withThrowingTaskGroup(of: Result<NZBFile, any Error>.self) { group in
+                for entry in activeServers {
+                    let mappedProgress: (@Sendable (HelperProgress) -> Void)?
+                    if let onProgress {
+                        mappedProgress = { event in
+                            onProgress(Progress(stage: event.stage, group: event.group, scanned: event.scanned,
+                                                total: event.total, serverIndex: entry.position,
+                                                serverCount: configuredCount, deepPass: unboundedDate))
+                        }
+                    } else {
+                        mappedProgress = nil
+                    }
+                    group.addTask {
+                        do {
+                            let data = try await search(link, server: entry.server, index: entry.index,
+                                                        connections: entry.connections, budget: budget,
+                                                        helper: helper, unboundedDate: unboundedDate,
+                                                        onProgress: mappedProgress)
+                            let response = try JSONDecoder().decode(Response.self, from: data)
+                            if let error = SearchError(rawValue: response.status) { throw error }
+                            guard response.status == "found", let nzb = response.nzb else {
+                                throw SearchError.serverError
+                            }
+                            let file = try NZBExport.file(data: nzb, title: link.title, password: link.password)
+                            _ = try DirectNZB(data: file.data)
+                            return .success(file)
+                        } catch {
+                            return .failure(error)
+                        }
+                    }
+                }
+                var failure: SearchError = .noCompleteMatch
+                for try await result in group {
+                    switch result {
+                    case .success(let file):
+                        group.cancelAll()
+                        return file
+                    case .failure(let error as SearchError) where error == .ambiguous:
+                        group.cancelAll()
+                        throw error
+                    case .failure(let error):
+                        if error is CancellationError { continue }
+                        let next = error as? SearchError ?? .serverError
+                        if next == .noCompleteMatch || (next == .recentRangeExhausted && failure == .serverError) {
+                            continue
+                        }
+                        if next == .limitReached || failure != .limitReached {
+                            failure = next
+                        }
+                    }
+                }
+                try Task.checkCancellation()
+                throw failure
+            }
+        }
+
+        var failure: SearchError = .noCompleteMatch
+        for entry in activeServers {
+            let currentPosition = entry.position
+            let mappedProgress: (@Sendable (HelperProgress) -> Void)?
+            if let onProgress {
+                mappedProgress = { event in
+                    onProgress(Progress(stage: event.stage, group: event.group, scanned: event.scanned,
+                                        total: event.total, serverIndex: currentPosition,
+                                        serverCount: configuredCount, deepPass: unboundedDate))
+                }
+            } else {
+                mappedProgress = nil
+            }
             let result: Result<NZBFile, any Error>
             do {
-                let data = try await search(link, server: server, index: index, connections: pool.connections,
-                                            budget: budget, helper: helper)
+                let data = try await search(link, server: entry.server, index: entry.index,
+                                            connections: entry.connections, budget: budget,
+                                            helper: helper, unboundedDate: unboundedDate,
+                                            onProgress: mappedProgress)
                 let response = try JSONDecoder().decode(Response.self, from: data)
                 if let error = SearchError(rawValue: response.status) { throw error }
                 guard response.status == "found", let nzb = response.nzb else { throw SearchError.serverError }
@@ -77,13 +181,16 @@ public enum NNTPDirectSearch {
     }
 
     private static func search(_ link: NZBLink, server: NNTPServer, index: Int, connections: Int,
-                               budget: DownloadConnectionBudget, helper: URL) async throws -> Data {
+                               budget: DownloadConnectionBudget, helper: URL,
+                               unboundedDate: Bool,
+                               onProgress: (@Sendable (HelperProgress) -> Void)?) async throws -> Data {
         var leases = [try await budget.acquire(serverIndex: index, isLookahead: false, generation: 0)]
         let result: Result<Data, any Error>
         do {
             leases += try await budget.acquireAvailable(serverIndex: index, upTo: connections - 1)
             result = .success(try await run(helper: helper,
-                request: Request(server: server, link: link, connections: leases.count)))
+                request: Request(server: server, link: link, connections: leases.count, unboundedDate: unboundedDate),
+                onProgress: onProgress))
         } catch {
             result = .failure(error)
         }
@@ -92,18 +199,21 @@ public enum NNTPDirectSearch {
         return try result.get()
     }
 
-    private static func run(helper: URL, request: Request) async throws -> Data {
+    private static func run(helper: URL, request: Request,
+                            onProgress: (@Sendable (HelperProgress) -> Void)?) async throws -> Data {
         let requestData = try JSONEncoder().encode(request)
         let input = Pipe()
         let output = Pipe()
+        let stderr = onProgress.map { _ in Pipe() }
         let process = Process()
         process.executableURL = helper
         process.standardInput = input
         process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
+        process.standardError = stderr ?? FileHandle.nullDevice
         defer {
             try? input.fileHandleForWriting.close()
             try? output.fileHandleForReading.close()
+            try? stderr?.fileHandleForReading.close()
         }
         try Task.checkCancellation()
         guard fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) != -1 else {
@@ -122,11 +232,35 @@ public enum NNTPDirectSearch {
             }
             return data
         }
+        let readProgress: Task<Void, Never>? = if let stderr, let onProgress {
+            Task.detached(priority: .utility) {
+                let handle = stderr.fileHandleForReading
+                let decoder = JSONDecoder()
+                var buffer = Data()
+                while true {
+                    let chunk = handle.availableData
+                    guard !chunk.isEmpty else { break }
+                    buffer.append(chunk)
+                    while let newline = buffer.firstIndex(of: 0x0A) {
+                        let line = buffer[..<newline]
+                        buffer.removeSubrange(...newline)
+                        if line.count <= 4096,
+                           let event = try? decoder.decode(HelperProgress.self, from: Data(line)) {
+                            onProgress(event)
+                        }
+                    }
+                    if buffer.count > 4096 { buffer.removeAll(keepingCapacity: false) }
+                }
+            }
+        } else {
+            nil
+        }
         do {
             try input.fileHandleForWriting.write(contentsOf: requestData)
             try input.fileHandleForWriting.close()
             while process.isRunning { try await Task.sleep(for: .milliseconds(100)) }
             try Task.checkCancellation()
+            await readProgress?.value
             guard process.terminationStatus == 0 else { throw SearchError.serverError }
             return try await read.value
         } catch {
@@ -135,6 +269,7 @@ public enum NNTPDirectSearch {
             }
             process.waitUntilExit()
             _ = await read.result
+            await readProgress?.value
             throw error
         }
     }
@@ -162,9 +297,10 @@ public enum NNTPDirectSearch {
         let start: Int64?
         let end: Int64?
         let focus: Int64?
+        let unboundedDate: Bool
         let connections: Int
 
-        init(server: NNTPServer, link: NZBLink, connections: Int) {
+        init(server: NNTPServer, link: NZBLink, connections: Int, unboundedDate: Bool) {
             host = server.host
             port = server.port
             username = server.username
@@ -174,8 +310,16 @@ public enum NNTPDirectSearch {
             start = link.uploadDate.map { Int64($0.searchWindow.lowerBound.timeIntervalSince1970) }
             end = link.uploadDate.map { Int64($0.searchWindow.upperBound.timeIntervalSince1970) }
             focus = link.uploadDate.flatMap { $0.hasTime ? Int64($0.date.timeIntervalSince1970) : nil }
+            self.unboundedDate = unboundedDate
             self.connections = connections
         }
+    }
+
+    private struct HelperProgress: Decodable {
+        let stage: String
+        let group: String
+        let scanned: UInt64
+        let total: UInt64
     }
 
     private struct Response: Decodable {

@@ -245,14 +245,34 @@ extension DirectDownloadsModel {
         let batch = try currentServerBatch()
         serverBatch = batch
         activeDirectSearches += 1
-        if cancellable { canCancelDirectSearch = true }
+        if cancellable {
+            canCancelDirectSearch = true
+            directSearchProgresses = [:]
+        }
         defer {
-            if cancellable { canCancelDirectSearch = false }
+            if cancellable {
+                canCancelDirectSearch = false
+                directSearchProgresses = [:]
+            }
             activeDirectSearches -= 1
             if activeJob == nil, activeDirectSearches == 0 { serverBatch = nil }
         }
+        let onProgress: (@Sendable (NNTPDirectSearch.Progress) -> Void)?
+        if cancellable {
+            onProgress = { [weak self] progress in
+                Task { @MainActor [weak self] in
+                    guard let self, self.canCancelDirectSearch else { return }
+                    self.directSearchProgresses[progress.serverIndex] = progress
+                }
+            }
+        } else {
+            onProgress = nil
+        }
         let helper = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/nntp-direct-search")
-        return try await NNTPDirectSearch.find(link, servers: batch.servers, budget: batch.budget, helper: helper)
+        return try await NNTPDirectSearch.find(link, servers: batch.servers, budget: batch.budget,
+                                               helper: helper,
+                                               parallelServers: settings.indexers.parallelDirectSearch,
+                                               onProgress: onProgress)
     }
 
     func cancelDirectSearch() {

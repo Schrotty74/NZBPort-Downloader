@@ -1,12 +1,14 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	directsearch "github.com/Tensai75/nntpDirectSearch"
@@ -16,10 +18,11 @@ import (
 )
 
 const (
-	maxConnections           = 15
+	maxConnections           = 20
 	articleBudget            = uint(2_000_000)
 	maxRecentRange           = uint(500_000)
 	overviewStep             = uint(20_000)
+	datedMinChunk            = uint(200_000)
 	recentBatchPerConnection = uint(5_000)
 	initialRecentBatch       = uint(20_000)
 )
@@ -32,15 +35,44 @@ type request struct {
 	Password    string   `json:"password"`
 	Groups      []string `json:"groups"`
 	Header      string   `json:"header"`
-	Start       *int64   `json:"start,omitempty"`
-	End         *int64   `json:"end,omitempty"`
-	Focus       *int64   `json:"focus,omitempty"`
-	Connections int      `json:"connections"`
+	Start         *int64   `json:"start,omitempty"`
+	End           *int64   `json:"end,omitempty"`
+	Focus         *int64   `json:"focus,omitempty"`
+	UnboundedDate bool     `json:"unboundedDate,omitempty"`
+	Connections   int      `json:"connections"`
 }
 
 type response struct {
 	Status string `json:"status"`
 	NZB    []byte `json:"nzb,omitempty"`
+}
+
+type progressEvent struct {
+	Stage   string `json:"stage"`
+	Group   string `json:"group"`
+	Scanned uint64 `json:"scanned"`
+	Total   uint64 `json:"total"`
+}
+
+type progressReporter struct {
+	mu       sync.Mutex
+	lastEmit time.Time
+}
+
+func (p *progressReporter) emit(ev progressEvent, force bool) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := time.Now()
+	if !force && now.Sub(p.lastEmit) < 250*time.Millisecond {
+		return
+	}
+	p.lastEmit = now
+	if data, err := json.Marshal(ev); err == nil {
+		_, _ = os.Stderr.Write(append(data, '\n'))
+	}
 }
 
 func main() {
@@ -92,9 +124,9 @@ func run(input *os.File) response {
 	if err := search.SetConfig(directsearch.DirectSearchConfig{
 		Connections:                uint(connections),
 		Step:                       overviewStep,
-		OverviewTimeout:            10,
+		OverviewTimeout:            5,
 		OverviewRetries:            3,
-		BoundariesScannerStep:      128,
+		BoundariesScannerStep:      500,
 		BoundariesScannerTolerance: 15,
 	}); err != nil {
 		return response{Status: "serverError"}
@@ -103,45 +135,14 @@ func run(input *os.File) response {
 	failures := 0
 	budget := articleBudget
 	truncatedRecentRange := false
-	datedRangeLimit := false
-	for _, group := range uniqueNonempty(req.Groups) {
+	reporter := &progressReporter{}
+	groups := uniqueNonempty(req.Groups)
+	if req.Start != nil {
+		return runDatedSearch(search, req, groups, connections, reporter)
+	}
+	for _, group := range groups {
 		if err := search.SwitchToGroup(group); err != nil {
 			failures++
-			continue
-		}
-		if req.Start != nil {
-			var scanned []articleRange
-			var groupCandidates map[string]*nzbparser.Nzb
-			for _, window := range req.dateWindows() {
-				bounds, err := search.BoundariesScanner(time.Unix(window[0], 0), time.Unix(window[1], 0), nil)
-				if err != nil {
-					failures++
-					continue
-				}
-				wanted := articleRange{bounds.FirstMessage.MessageID, bounds.LastMessage.MessageID}
-				todo := wanted.excluding(scanned)
-				var required uint
-				for _, piece := range todo {
-					required += piece.last - piece.first + 1
-				}
-				if required > budget {
-					datedRangeLimit = true
-					continue
-				}
-				for _, piece := range todo {
-					budget -= piece.last - piece.first + 1
-					candidates, err := search.MessageScanner(req.Header, piece.first, piece.last, nil)
-					if err != nil {
-						failures++
-						continue
-					}
-					scanned = append(scanned, piece)
-					mergeCandidates(&groupCandidates, candidates)
-				}
-				if result := resolveMerged(groupCandidates); result.Status != "noCompleteMatch" {
-					return result
-				}
-			}
 			continue
 		}
 
@@ -156,6 +157,9 @@ func run(input *os.File) response {
 			groupFirst = end - maxRecentRange + 1
 			truncatedRecentRange = true
 		}
+		total := uint64(end - groupFirst + 1)
+		baseScanned := uint64(0)
+		reporter.emit(progressEvent{Stage: "scanning", Group: group, Scanned: 0, Total: total}, true)
 		var groupCandidates map[string]*nzbparser.Nzb
 		for end >= uint(first) {
 			if budget == 0 {
@@ -170,8 +174,12 @@ func run(input *os.File) response {
 			}
 			width := min(parallelWidth, budget, end-groupFirst+1)
 			start := end - width + 1
-			candidates, err := search.MessageScanner(req.Header, start, end, nil)
+			candidates, err := search.MessageScanner(req.Header, start, end, func() {
+				reporter.emit(progressEvent{Stage: "scanning", Group: group, Scanned: min(baseScanned+search.GetLinesRead(), total), Total: total}, false)
+			})
 			budget -= width // Count the actual article range scanned, without overlap.
+			baseScanned += uint64(width)
+			reporter.emit(progressEvent{Stage: "scanning", Group: group, Scanned: min(baseScanned, total), Total: total}, true)
 			if err != nil {
 				failures++
 				break
@@ -187,9 +195,6 @@ func run(input *os.File) response {
 		}
 	}
 
-	if datedRangeLimit {
-		return response{Status: "limitReached"}
-	}
 	if failures > 0 {
 		return response{Status: "serverError"}
 	}
@@ -223,8 +228,186 @@ func resolveMerged(merged map[string]*nzbparser.Nzb) response {
 	return response{Status: "found", NZB: data}
 }
 
+type datedGroupPlan struct {
+	group string
+	todo  []articleRange
+	count uint
+}
+
+func rangeCount(ranges []articleRange) uint {
+	var total uint
+	for _, r := range ranges {
+		if r.first <= r.last {
+			total += r.last - r.first + 1
+		}
+	}
+	return total
+}
+
+func sortDatedPlans(plans []datedGroupPlan) {
+	slices.SortStableFunc(plans, func(a, b datedGroupPlan) int {
+		return cmp.Compare(a.count, b.count)
+	})
+}
+
+func runDatedSearch(search *directsearch.DirectSearch, req request, groups []string, connections int, reporter *progressReporter) response {
+	failures := 0
+	currentGroup := ""
+	switchGroup := func(group string) error {
+		if currentGroup == group {
+			return nil
+		}
+		if err := search.SwitchToGroup(group); err != nil {
+			currentGroup = ""
+			return err
+		}
+		currentGroup = group
+		return nil
+	}
+
+	scannedByGroup := make(map[string][]articleRange, len(groups))
+	candidatesByGroup := make(map[string]map[string]*nzbparser.Nzb, len(groups))
+	chunkSize := max(overviewStep*uint(connections), datedMinChunk)
+
+	if !req.UnboundedDate {
+		budget := articleBudget
+		datedRangeLimit := false
+		for _, group := range groups {
+			if err := switchGroup(group); err != nil {
+				failures++
+				continue
+			}
+			var scanned []articleRange
+			var groupCandidates map[string]*nzbparser.Nzb
+			for _, window := range req.dateWindows() {
+				reporter.emit(progressEvent{Stage: "boundaries", Group: group}, true)
+				bounds, err := search.BoundariesScanner(time.Unix(window[0], 0), time.Unix(window[1], 0), nil)
+				if err != nil {
+					failures++
+					continue
+				}
+				wanted := articleRange{bounds.FirstMessage.MessageID, bounds.LastMessage.MessageID}
+				todo := wanted.excluding(scanned)
+				required := rangeCount(todo)
+				if required > budget {
+					datedRangeLimit = true
+					continue
+				}
+				budget -= required
+				total := uint64(required)
+				baseScanned := uint64(0)
+				reporter.emit(progressEvent{Stage: "scanning", Group: group, Scanned: 0, Total: total}, true)
+				for _, piece := range todo {
+					for _, chunk := range piece.chunks(chunkSize) {
+						candidates, err := search.MessageScanner(req.Header, chunk.first, chunk.last, func() {
+							reporter.emit(progressEvent{Stage: "scanning", Group: group, Scanned: min(baseScanned+search.GetLinesRead(), total), Total: total}, false)
+						})
+						baseScanned += uint64(chunk.last - chunk.first + 1)
+						reporter.emit(progressEvent{Stage: "scanning", Group: group, Scanned: min(baseScanned, total), Total: total}, true)
+						if err != nil {
+							failures++
+							continue
+						}
+						scanned = append(scanned, chunk)
+						mergeCandidates(&groupCandidates, candidates)
+						if result := resolveMerged(groupCandidates); result.Status != "noCompleteMatch" {
+							return result
+						}
+					}
+				}
+			}
+		}
+		if datedRangeLimit {
+			return response{Status: "limitReached"}
+		}
+		if failures > 0 {
+			return response{Status: "serverError"}
+		}
+		return response{Status: "noCompleteMatch"}
+	}
+
+	for _, window := range req.dateWindows() {
+		plans := make([]datedGroupPlan, 0, len(groups))
+		for _, group := range groups {
+			if err := switchGroup(group); err != nil {
+				failures++
+				continue
+			}
+			reporter.emit(progressEvent{Stage: "boundaries", Group: group}, true)
+			bounds, err := search.BoundariesScanner(time.Unix(window[0], 0), time.Unix(window[1], 0), nil)
+			if err != nil {
+				failures++
+				continue
+			}
+			wanted := articleRange{bounds.FirstMessage.MessageID, bounds.LastMessage.MessageID}
+			todo := wanted.excluding(scannedByGroup[group])
+			count := rangeCount(todo)
+			if count == 0 {
+				continue
+			}
+			plans = append(plans, datedGroupPlan{group: group, todo: todo, count: count})
+		}
+		sortDatedPlans(plans)
+		for _, plan := range plans {
+			if err := switchGroup(plan.group); err != nil {
+				failures++
+				continue
+			}
+			total := uint64(plan.count)
+			baseScanned := uint64(0)
+			reporter.emit(progressEvent{Stage: "scanning", Group: plan.group, Scanned: 0, Total: total}, true)
+			groupCandidates := candidatesByGroup[plan.group]
+			for _, piece := range plan.todo {
+				for _, chunk := range piece.chunks(chunkSize) {
+					candidates, err := search.MessageScanner(req.Header, chunk.first, chunk.last, func() {
+						reporter.emit(progressEvent{Stage: "scanning", Group: plan.group, Scanned: min(baseScanned+search.GetLinesRead(), total), Total: total}, false)
+					})
+					baseScanned += uint64(chunk.last - chunk.first + 1)
+					reporter.emit(progressEvent{Stage: "scanning", Group: plan.group, Scanned: min(baseScanned, total), Total: total}, true)
+					if err != nil {
+						failures++
+						continue
+					}
+					scannedByGroup[plan.group] = append(scannedByGroup[plan.group], chunk)
+					mergeCandidates(&groupCandidates, candidates)
+					candidatesByGroup[plan.group] = groupCandidates
+					if result := resolveMerged(groupCandidates); result.Status != "noCompleteMatch" {
+						return result
+					}
+				}
+			}
+		}
+	}
+	if failures > 0 {
+		return response{Status: "serverError"}
+	}
+	return response{Status: "noCompleteMatch"}
+}
+
 type articleRange struct {
 	first, last uint
+}
+
+func (r articleRange) chunks(size uint) []articleRange {
+	if r.first > r.last {
+		return nil
+	}
+	if size == 0 {
+		return []articleRange{r}
+	}
+	var out []articleRange
+	for start := r.first; ; {
+		end := r.last
+		if r.last-start >= size {
+			end = start + size - 1
+		}
+		out = append(out, articleRange{start, end})
+		if end == r.last {
+			break
+		}
+		start = end + 1
+	}
+	return out
 }
 
 func (r articleRange) excluding(scanned []articleRange) []articleRange {
@@ -250,7 +433,13 @@ func (r articleRange) excluding(scanned []articleRange) []articleRange {
 
 func (req request) dateWindows() [][2]int64 {
 	full := [2]int64{*req.Start, *req.End}
-	if req.Focus == nil || *req.Focus <= full[0] || *req.Focus >= full[1] {
+	if req.Focus == nil {
+		if req.UnboundedDate && full[1]-full[0] == 48*3600 {
+			return [][2]int64{{full[0] + 12*3600, full[1] - 12*3600}, full}
+		}
+		return [][2]int64{full}
+	}
+	if *req.Focus <= full[0] || *req.Focus >= full[1] {
 		return [][2]int64{full}
 	}
 	var windows [][2]int64

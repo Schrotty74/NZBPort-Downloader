@@ -183,9 +183,10 @@ struct DirectIndexerSettings: Codable, Equatable {
     var apiKeys: [String: String] = [:]
     var easynewsUsername = ""
     var easynewsPassword = ""
+    var parallelDirectSearch = false
 
     private enum CodingKeys: String, CodingKey {
-        case preferences, apiKeys, easynewsUsername, easynewsPassword
+        case preferences, apiKeys, easynewsUsername, easynewsPassword, parallelDirectSearch
     }
 
     private enum LegacyCodingKeys: String, CodingKey { case directSearchEnabled }
@@ -198,6 +199,7 @@ struct DirectIndexerSettings: Codable, Equatable {
         apiKeys = try values.decodeIfPresent([String: String].self, forKey: .apiKeys) ?? [:]
         easynewsUsername = try values.decodeIfPresent(String.self, forKey: .easynewsUsername) ?? ""
         easynewsPassword = try values.decodeIfPresent(String.self, forKey: .easynewsPassword) ?? ""
+        parallelDirectSearch = try values.decodeIfPresent(Bool.self, forKey: .parallelDirectSearch) ?? false
         let legacy = try decoder.container(keyedBy: LegacyCodingKeys.self)
         if let enabled = try legacy.decodeIfPresent(Bool.self, forKey: .directSearchEnabled) {
             preferences.setEnabled(enabled, for: .directSearch)

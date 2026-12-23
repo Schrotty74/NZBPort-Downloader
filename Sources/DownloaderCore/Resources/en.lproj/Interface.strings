@@ -615,3 +615,12 @@
 
 "PAR2 schon während des Downloads prüfen" = "Verify PAR2 during download";
 "Prüft empfangene Teile frühzeitig mit PAR2. Falls das nicht möglich ist, erfolgt die Prüfung nach dem Download." = "Verifies received parts early with PAR2. If this is not possible, verification takes place after the download.";
+"Grenzen werden bestimmt: %@" = "Locating date range: %@";
+"%@ · %@ / %@ Artikel (%d %%)" = "%@ · %@ / %@ articles (%d%%)";
+"Tiefensuche" = "Deep search";
+"Server %d/%d" = "Server %d/%d";
+"Mehrere Usenet-Server gleichzeitig durchsuchen" = "Search multiple Usenet servers in parallel";
+"Durchsucht alle aktiven Usenet-Server gleichzeitig und übernimmt den ersten vollständigen Treffer." = "Searches all enabled Usenet servers at the same time and uses the first complete match.";
+"Alle Server gleichzeitig" = "All servers in parallel";
+"Info zur parallelen Direktsuche" = "Parallel direct search info";
+"Durchsucht alle aktiven Usenet-Server gleichzeitig und übernimmt den ersten vollständigen Treffer. Ist diese Option aus, werden die Server der Reihe nach geprüft." = "Searches all enabled Usenet servers at the same time and uses the first complete match. When off, servers are searched one after another.";

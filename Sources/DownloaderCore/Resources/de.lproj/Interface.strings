@@ -530,3 +530,12 @@
 
 "PAR2 schon während des Downloads prüfen" = "PAR2 schon während des Downloads prüfen";
 "Prüft empfangene Teile frühzeitig mit PAR2. Falls das nicht möglich ist, erfolgt die Prüfung nach dem Download." = "Prüft empfangene Teile frühzeitig mit PAR2. Falls das nicht möglich ist, erfolgt die Prüfung nach dem Download.";
+"Grenzen werden bestimmt: %@" = "Grenzen werden bestimmt: %@";
+"%@ · %@ / %@ Artikel (%d %%)" = "%@ · %@ / %@ Artikel (%d %%)";
+"Tiefensuche" = "Tiefensuche";
+"Server %d/%d" = "Server %d/%d";
+"Mehrere Usenet-Server gleichzeitig durchsuchen" = "Mehrere Usenet-Server gleichzeitig durchsuchen";
+"Durchsucht alle aktiven Usenet-Server gleichzeitig und übernimmt den ersten vollständigen Treffer." = "Durchsucht alle aktiven Usenet-Server gleichzeitig und übernimmt den ersten vollständigen Treffer.";
+"Alle Server gleichzeitig" = "Alle Server gleichzeitig";
+"Info zur parallelen Direktsuche" = "Info zur parallelen Direktsuche";
+"Durchsucht alle aktiven Usenet-Server gleichzeitig und übernimmt den ersten vollständigen Treffer. Ist diese Option aus, werden die Server der Reihe nach geprüft." = "Durchsucht alle aktiven Usenet-Server gleichzeitig und übernimmt den ersten vollständigen Treffer. Ist diese Option aus, werden die Server der Reihe nach geprüft.";

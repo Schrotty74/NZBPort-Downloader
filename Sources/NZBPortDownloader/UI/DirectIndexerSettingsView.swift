@@ -8,6 +8,7 @@ struct DirectIndexerSettingsView: View {
     let reportOverflow: (CGFloat) -> Void
     @State private var selectedIndexer: IndexerPreferences.Indexer?
     @State private var expandedIndexer: IndexerPreferences.Indexer?
+    @State private var showParallelInfo = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -48,6 +49,27 @@ struct DirectIndexerSettingsView: View {
                         if indexer != .directSearch {
                             Text(indexer == .easynews ? L("Usenet-Suchdienst") : L("Indexer"))
                                 .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Toggle(L("Alle Server gleichzeitig"), isOn: $draft.parallelDirectSearch)
+                                .padding(.leading, 12)
+                                .disabled(draft.preferences.disabled.contains(.directSearch))
+                                .appTooltip(L("Durchsucht alle aktiven Usenet-Server gleichzeitig und übernimmt den ersten vollständigen Treffer."))
+                            Button {
+                                showParallelInfo.toggle()
+                            } label: {
+                                Image(systemName: "info.circle")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L("Info zur parallelen Direktsuche"))
+                            .appTooltip(L("Durchsucht alle aktiven Usenet-Server gleichzeitig und übernimmt den ersten vollständigen Treffer."))
+                            .popover(isPresented: $showParallelInfo, arrowEdge: .bottom) {
+                                Text(L("Durchsucht alle aktiven Usenet-Server gleichzeitig und übernimmt den ersten vollständigen Treffer. Ist diese Option aus, werden die Server der Reihe nach geprüft."))
+                                    .font(.callout)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .frame(width: 280)
+                                    .padding(12)
+                            }
                         }
                         Spacer(minLength: 8)
                         if indexer == .easynews || DirectIndexerSettings.needsAPIKey(indexer) {
