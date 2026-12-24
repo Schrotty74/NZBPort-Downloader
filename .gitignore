@@ -36,7 +36,6 @@
 !/docs/SECURITY.md
 !/docs/project/
 /docs/project/*
-!/docs/project/AGENTS.md
 !/docs/project/CHAT_TEMPLATE.md
 !/docs/project/NEXT_STEPS.md
 !/docs/project/PROJECT_CONTEXT.md

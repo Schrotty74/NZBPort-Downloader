@@ -1,6 +1,6 @@
 # NZBPort Downloader project status
 
-[Project rules](AGENTS.md) · [Next steps](NEXT_STEPS.md)
+[Project rules](../../AGENTS.md) · [Next steps](NEXT_STEPS.md)
 
 ## Current release
 
