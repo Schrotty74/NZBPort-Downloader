@@ -53,6 +53,7 @@ import Testing
 
     var legacy = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(UsenetSettings())) as? [String: Any])
     legacy.removeValue(forKey: "archiveExtractionMode")
+    legacy.removeValue(forKey: "directUnpackLimit")
     legacy.removeValue(forKey: "onlyPostProcessesVerifiedJobs")
     legacy.removeValue(forKey: "verifiesPAR2DuringDownload")
     legacy.removeValue(forKey: "extensionFilter")
@@ -60,6 +61,7 @@ import Testing
     let legacyData = try JSONSerialization.data(withJSONObject: legacy)
     let legacySettings = try JSONDecoder().decode(UsenetSettings.self, from: legacyData)
     #expect(legacySettings.archiveExtractionMode == .sevenZip)
+    #expect(legacySettings.directUnpackLimit == 3)
     #expect(legacySettings.onlyPostProcessesVerifiedJobs)
     #expect(!legacySettings.verifiesPAR2DuringDownload)
     #expect(legacySettings.extensionFilter == DownloadExtensionFilter())
@@ -69,6 +71,7 @@ import Testing
     #expect(try JSONDecoder().decode(UsenetSettings.self, from: legacyDirectData).archiveExtractionMode.usesDirectUnpack)
 
     let model = DirectDownloadsModel(defaults: defaults, directory: root)
+    model.setSetting(\.directUnpackLimit, to: 2)
     #expect(!model.settings.verifiesPAR2DuringDownload)
     model.setSetting(\.verifiesPAR2DuringDownload, to: true)
     #expect(DirectDownloadsModel(defaults: defaults, directory: root).settings.verifiesPAR2DuringDownload)
@@ -93,6 +96,7 @@ import Testing
                                               launchAtLogin: false, watchedFolderPath: nil)
         let restored = try DownloaderSettingsBackup.decode(backup.encoded()).usenet
         #expect(restored.archiveExtractionMode == mode)
+        #expect(restored.directUnpackLimit == 2)
         #expect(!restored.onlyPostProcessesVerifiedJobs)
         #expect(restored.verifiesPAR2DuringDownload)
         #expect(restored.archiveExtractionMode.usesUnRAR == (mode == .unrar || mode == .unrarDirect))

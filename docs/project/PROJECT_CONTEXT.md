@@ -10,6 +10,10 @@ The app downloads directly over NNTP/TLS and can use multiple active servers, wi
 
 Settings can be exported to and restored from JSON. The backup includes mobile-access settings, categories, sorting templates and file filters. Credentials in backups are plain text, so backup files must remain private. The app can unpack with 7-Zip or UnRAR. Direct Unpack is an optional UnRAR setting for recognized multipart RAR archives. The NZB file list shows names, declared sizes, segment counts and recognized multipart RAR sets. Jobs support standard processing, download-only and download-with-repair modes; repair uses available PAR2 recovery files. The build bundles pinned 7-Zip, UnRAR and PAR2 helpers. The download history has its own resizable window and can be cleared without deleting downloaded files. The first-launch guide now runs in the main window and can be reopened from Settings. Built-in and custom categories can be renamed or removed. Category and default-folder views show paths only when the user has selected a custom destination.
 
+## Release candidate 4
+
+[0.1.0 RC 4, Build 114](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-rc.4) adds a configurable limit for concurrent Direct Unpack operations, defaulting to 3. Follow-up jobs can use available server connections to prioritize early archive volumes. For series packs, matching episode files are moved out of their individual folders before sorting. Live multi-download and series-pack behavior still needs confirmation on this build.
+
 ## Release candidate 3
 
 [0.1.0 RC 3, Build 113](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-rc.3) improves direct Usenet search for dated and high-volume releases. Dated searches run a fast 2-million-article pass across configured servers first (preserving the Beta 5 path), then fall back to an unbounded deep search starting with the exact 24-hour UTC day and the smallest newsgroup first, scanning in chunks with early stop as soon as a complete NZB is found. Search settings match `nzb-monkey-go` defaults (up to 20 connections per helper, 5-second overview timeout, 500-article boundary steps, and `HealthCheck: true`). The main window streams live direct search progress (newsgroup, scanned and total articles, percentage, progress bar, server index, and deep-pass indicator) over stderr JSON lines using unbuffered reads. An optional **All servers in parallel** toggle with an info popover next to **Direct Usenet search** searches all active Usenet servers simultaneously and takes the first complete match.
@@ -63,6 +67,8 @@ Settings can be exported to and restored from JSON. The backup includes mobile-a
 | 44 | Replaced leftover NZBPort branding in the mobile page and search-service settings. Renamed internal Swift targets, resources and icon files to match NZBPort Downloader. |
 
 ## Validation history
+
+- Build 114 RC 4 passed 163 Swift tests. The tests covered concurrent Direct Unpack with a shared connection limit and series packs with per-episode folders. The unchanged 92-second direct-search test was skipped. The app signature and release packages were checked.
 
 - Build 113 RC 3 passed 162 Swift tests (156 passed, 6 env-gated helper tests skipped, including the 92-second direct-search test) and 11 Go tests (full `go test -v ./...`). App and bundled helper signatures (`7zz`, `unrar`, `par2`, `nntp-direct-search`), the DMG Applications link, ZIP, shortcut and `SHA256SUMS.txt` were checked. The user tested live progress reporting, two-pass dated direct search, and optional parallel multi-server direct search on a 2022 multi-group NZBlnk (found in ~54 seconds on Eweka alone) and a 2024 high-volume NZBlnk in `alt.binaries.frogs` (14.4M articles in the 24-hour day, 28.9M in the 48-hour window; independently confirmed by a tester running `nzb-monkey-go` to take up to 30 minutes).
 

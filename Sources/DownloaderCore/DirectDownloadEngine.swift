@@ -633,9 +633,14 @@ public struct DirectDownloadEngine: Sendable {
             }
 
             let failed = try await withThrowingTaskGroup(of: [FetchFailure].self) { workers in
+                var sharedAssignments: [Int: DirectSegmentAssignments] = [:]
                 for (serverIndex, indices) in assignments.enumerated() where !indices.isEmpty {
                     let server = servers[serverIndex]
                     let count = min(server.connections, indices.count)
+                    // A follow-up job may get only some of the server's connections at first.
+                    // Let those workers finish its earliest volumes without waiting on other lanes.
+                    let shared = isLookahead && prioritizedSegments > 0 ? DirectSegmentAssignments(indices) : nil
+                    sharedAssignments[serverIndex] = shared
                     for lane in 0..<count {
                         workers.addTask {
                             try await Self.fetchLane(indices, lane: lane, laneCount: count, serverIndex: serverIndex,
@@ -643,12 +648,21 @@ public struct DirectDownloadEngine: Sendable {
                                                      budget: budget, isLookahead: isLookahead,
                                                      lookaheadGeneration: lookaheadGeneration,
                                                      onConnectionReleased: onConnectionReleased, fileActivity: fileActivity,
-                                                     checksAvailability: checksAvailability)
+                                                     checksAvailability: checksAvailability, shared: shared)
                         }
                     }
                 }
                 var failures: [FetchFailure] = []
                 for try await batch in workers { failures.append(contentsOf: batch) }
+                for (serverIndex, shared) in sharedAssignments {
+                    let pending = await shared.pending
+                    guard !pending.isEmpty else { continue }
+                    // Workers that lose their connection leave unclaimed articles for the
+                    // surviving workers. If all connections fail, retry on the other servers.
+                    let error = failures.first { $0.server == serverIndex && !$0.isRepairable }?.error
+                        ?? RelayError.message("No active Usenet server could supply a required article.")
+                    failures.append(contentsOf: pending.map { FetchFailure(index: $0, server: serverIndex, error: error) })
+                }
                 return failures
             }
             waiting = []
@@ -701,7 +715,8 @@ public struct DirectDownloadEngine: Sendable {
                                   budget: DownloadConnectionBudget?, isLookahead: Bool,
                                   lookaheadGeneration: UInt64,
                                   onConnectionReleased: (@Sendable () async -> Void)?,
-                                  fileActivity: FileActivity?, checksAvailability: Bool) async throws -> [FetchFailure] {
+                                  fileActivity: FileActivity?, checksAvailability: Bool,
+                                  shared: DirectSegmentAssignments?) async throws -> [FetchFailure] {
         var connection: (any NNTPArticleSource)?
         var lease: DownloadConnectionBudget.Lease?
         var failures: [FetchFailure] = []
@@ -717,9 +732,23 @@ public struct DirectDownloadEngine: Sendable {
         }
 
         do {
-            for position in stride(from: lane, to: indices.count, by: laneCount) {
+            var positions = stride(from: lane, to: indices.count, by: laneCount).makeIterator()
+            while true {
                 try Task.checkCancellation()
-                let index = indices[position]
+                let index: Int
+                if let shared {
+                    guard !(await shared.pending.isEmpty) else { break }
+                    if lease == nil {
+                        lease = try await budget?.acquire(serverIndex: serverIndex, isLookahead: isLookahead,
+                                                          generation: lookaheadGeneration)
+                        try Task.checkCancellation()
+                    }
+                    guard let next = await shared.next() else { break }
+                    index = next
+                } else {
+                    guard let position = positions.next() else { break }
+                    index = indices[position]
+                }
                 let item = work[index]
                 if cached.contains(index) {
                     if await restore(item, writer: writer) {
@@ -734,9 +763,11 @@ public struct DirectDownloadEngine: Sendable {
                     continue
                 }
                 if connection == nil {
-                    lease = try await budget?.acquire(serverIndex: serverIndex, isLookahead: isLookahead,
-                                                      generation: lookaheadGeneration)
-                    try Task.checkCancellation()
+                    if lease == nil {
+                        lease = try await budget?.acquire(serverIndex: serverIndex, isLookahead: isLookahead,
+                                                          generation: lookaheadGeneration)
+                        try Task.checkCancellation()
+                    }
                     connection = server.makeSource()
                 }
                 guard let currentConnection = connection else { continue }
@@ -764,6 +795,7 @@ public struct DirectDownloadEngine: Sendable {
                     connectionError = error
                     failures.append(.init(index: index, server: serverIndex, error: error))
                     await releaseConnection()
+                    if shared != nil { break }
                     continue
                 }
                 if checksAvailability {

@@ -152,6 +152,9 @@ extension DirectArchiveExtraction {
                 try fm.removeItem(at: folder)
             }
         }
+        if (job.mediaKind ?? job.category) == CategoryRecognition.Kind.series.rawValue {
+            try flattenEpisodeFolders(in: staging)
+        }
         let files = try fm.contentsOfDirectory(at: staging, includingPropertiesForKeys: keys)
         let videos = try files.filter { file in
             guard Self.videoExtensions.contains(file.pathExtension.lowercased()) else { return false }
@@ -161,6 +164,49 @@ extension DirectArchiveExtraction {
             return item.isRegularFile == true && item.isSymbolicLink != true
         }
         return (files, videos)
+    }
+
+    private static func flattenEpisodeFolders(in staging: URL) throws {
+        let fm = FileManager.default
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey]
+        let entries = try fm.contentsOfDirectory(at: staging, includingPropertiesForKeys: Array(keys))
+        var groups: [(folder: URL, episode: String, files: [URL])] = []
+        for folder in entries {
+            try Task.checkCancellation()
+            let item = try folder.resourceValues(forKeys: keys)
+            guard item.isDirectory == true, item.isSymbolicLink != true,
+                  let number = episode(in: folder.lastPathComponent)?.number else { continue }
+            let files = try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))
+            let videos = try files.filter { file in
+                guard videoExtensions.contains(file.pathExtension.lowercased()) else { return false }
+                let values = try file.resourceValues(forKeys: keys)
+                return values.isRegularFile == true && values.isSymbolicLink != true
+            }
+            guard videos.count == 1, let video = videos.first else { continue }
+            let label = video.deletingPathExtension().lastPathComponent
+            guard episode(in: label)?.number == number, !folderKey(label).hasSuffix(" sample") else { continue }
+            let group = mediaGroup(for: video, files: files)
+            guard try group.allSatisfy({ file in
+                let values = try file.resourceValues(forKeys: keys)
+                return values.isRegularFile == true && values.isSymbolicLink != true
+            }) else { continue }
+            groups.append((folder, number, group))
+        }
+        let numbers = Set(groups.map(\.episode))
+        guard numbers.count > 1, numbers.count == groups.count else { return }
+        var names = Set(entries.map { DirectPAR2.normalizedKey($0.lastPathComponent) })
+        guard groups.flatMap(\.files).allSatisfy({
+            names.insert(DirectPAR2.normalizedKey($0.lastPathComponent)).inserted
+        }) else { return }
+        for group in groups {
+            for file in group.files {
+                try Task.checkCancellation()
+                try fm.moveItem(at: file, to: staging.appendingPathComponent(file.lastPathComponent))
+            }
+            if try fm.contentsOfDirectory(atPath: group.folder.path).isEmpty {
+                try fm.removeItem(at: group.folder)
+            }
+        }
     }
 
     private static func mediaGroup(for video: URL, files: [URL]) -> [URL] {

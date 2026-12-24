@@ -65,6 +65,7 @@ struct UsenetSettings: Codable {
     var keepsNFOFiles = false
     var trashesImportedNZBs = false
     var archiveExtractionMode: ArchiveExtractionMode = .sevenZip
+    var directUnpackLimit = 3
     var onlyPostProcessesVerifiedJobs = true
     var verifiesPAR2DuringDownload = false
     var alwaysDownloadsPAR2 = false
@@ -129,6 +130,7 @@ struct UsenetSettings: Codable {
         keepsNFOFiles = try values.decodeIfPresent(Bool.self, forKey: .keepsNFOFiles) ?? false
         trashesImportedNZBs = try values.decodeIfPresent(Bool.self, forKey: .trashesImportedNZBs) ?? false
         archiveExtractionMode = try values.decodeIfPresent(ArchiveExtractionMode.self, forKey: .archiveExtractionMode) ?? .sevenZip
+        directUnpackLimit = max(1, try values.decodeIfPresent(Int.self, forKey: .directUnpackLimit) ?? directUnpackLimit)
         onlyPostProcessesVerifiedJobs = try values.decodeIfPresent(Bool.self, forKey: .onlyPostProcessesVerifiedJobs) ?? true
         verifiesPAR2DuringDownload = try values.decodeIfPresent(Bool.self, forKey: .verifiesPAR2DuringDownload) ?? false
         alwaysDownloadsPAR2 = try values.decodeIfPresent(Bool.self, forKey: .alwaysDownloadsPAR2) ?? false
@@ -152,7 +154,7 @@ struct UsenetSettings: Codable {
     }
 
     private enum CodingKeys: String, CodingKey { case servers, destination, categoryFolders, automaticallyCategorizes, allowsCorrectedReleases, addsDownloadsPaused, keepsNFOFiles, trashesImportedNZBs, archiveExtractionMode, onlyPostProcessesVerifiedJobs, alwaysDownloadsPAR2, checksAvailabilityBeforeDownload, extensionFilter, replacesFolderDots, sorting, indexers
-        case verifiesPAR2DuringDownload
+        case verifiesPAR2DuringDownload, directUnpackLimit
         case standardCategories, customCategories, hiddenCategories, categoryFavorites, categoryRules, categoryMappings, queuePaused, resumeAfterQueuePause, asksAboutMultipleFollowUpNZBs }
     private enum LegacyKeys: String, CodingKey { case host, port, username, password }
 }

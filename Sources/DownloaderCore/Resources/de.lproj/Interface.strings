@@ -148,6 +148,7 @@
 "Archiv entpacken" = "Archiv entpacken";
 "7-Zip" = "7-Zip";
 "Über Direct Unpack" = "Über Direct Unpack";
+"Parallele Vorgänge" = "Parallele Vorgänge";
 "Direct Unpack startet UnRAR bei geeigneten mehrteiligen RAR-Archiven schon während des Downloads. Prozessor, Arbeitsspeicher und Laufwerk können dabei gleichzeitig stärker belastet werden." = "Direct Unpack startet UnRAR bei geeigneten mehrteiligen RAR-Archiven schon während des Downloads. Prozessor, Arbeitsspeicher und Laufwerk können dabei gleichzeitig stärker belastet werden.";
 "Einstellungen auf Standard zurückgesetzt." = "Einstellungen auf Standard zurückgesetzt.";
 "Einstellungen exportieren …" = "Einstellungen exportieren …";

@@ -407,6 +407,18 @@ private struct ArchiveExtractionSettingsView: View {
             .disabled(!model.settings.archiveExtractionMode.usesUnRAR)
             .appTooltip(L("Entpackt geeignete RAR-Archive während des Downloads."))
 
+            Stepper(value: Binding(
+                get: { model.settings.directUnpackLimit },
+                set: { model.setSetting(\.directUnpackLimit, to: $0) }
+            ), in: 1...Int.max) {
+                Text(model.settings.directUnpackLimit.formatted())
+                    .monospacedDigit()
+            }
+            .fixedSize()
+            .accessibilityLabel(L("Parallele Vorgänge"))
+            .disabled(!model.settings.archiveExtractionMode.usesDirectUnpack)
+            .appTooltip(L("Parallele Vorgänge"))
+
             Button(L("Über Direct Unpack"), systemImage: "info.circle") {
                 showsDirectUnpackInfo.toggle()
             }

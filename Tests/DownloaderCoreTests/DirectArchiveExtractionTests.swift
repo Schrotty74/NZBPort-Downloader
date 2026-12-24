@@ -2,6 +2,52 @@ import Foundation
 import Testing
 @testable import DownloaderCore
 
+@Test(arguments: [false, true])
+func publishingFlattensIndividualEpisodeFoldersInSeriesPack(_ customSorting: Bool) async throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let category = root.appendingPathComponent("Series")
+    let series = category.appendingPathComponent("Example Show")
+    try fm.createDirectory(at: series, withIntermediateDirectories: true)
+    let previous = series.appendingPathComponent("Example Show - S06E02 -.mkv")
+    try Data("previous".utf8).write(to: previous)
+    var job = DirectDownloadJob(title: "Example.Show.S06E03-05.2160p", destination: category)
+    job.category = "series"
+    job.downloadDestination = root.appendingPathComponent("downloads")
+    job.usesDownloadWorkspace = true
+    let pack = job.downloadOutput.appendingPathComponent(job.title)
+    for episode in ["03", "04", "05"] {
+        let name = "Example.Show.S06E\(episode).German.2160p"
+        let folder = pack.appendingPathComponent(name)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(episode.utf8).write(to: folder.appendingPathComponent(name + ".mkv"))
+        if episode == "04" { try Data("subtitles".utf8).write(to: folder.appendingPathComponent(name + ".srt")) }
+    }
+
+    var sorting = DownloadSorting()
+    sorting.series.enabled = customSorting
+    sorting.series.template = "%title/Staffel %0s/%title S%0sE%0e.%ext"
+    let result = try await DirectArchiveExtraction.finish(
+        job, archives: [], tool: root.appendingPathComponent("unused"), password: nil, sorting: sorting
+    )
+    guard case .files(let output) = result else { Issue.record("Expected episode files"); return }
+    let expected = customSorting ? series.appendingPathComponent("Staffel 06") : series
+    #expect(output.resolvingSymlinksInPath().path == expected.resolvingSymlinksInPath().path)
+    func stem(_ episode: String) -> String {
+        customSorting ? "Example Show S06E\(episode)" : "Example Show - S06E\(episode) -"
+    }
+    var names = Set([stem("04") + ".srt"])
+    if !customSorting { names.insert(previous.lastPathComponent) }
+    for episode in ["03", "04", "05"] {
+        let name = stem(episode) + ".mkv"
+        names.insert(name)
+        #expect(try Data(contentsOf: output.appendingPathComponent(name)) == Data(episode.utf8))
+    }
+    #expect(try Set(fm.contentsOfDirectory(atPath: output.path)) == names)
+    #expect(try Data(contentsOf: previous) == Data("previous".utf8))
+}
+
 @Test func publishingReusesExistingSeriesFolderAndProtectsFiles() async throws {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)

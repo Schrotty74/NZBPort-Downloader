@@ -209,13 +209,13 @@ func progressivePAR2GatesExtractionAndFallsBack(_ scenario: ProgressivePAR2Scena
 }
 
 private actor UnRARStartProbe {
-    private(set) var started = false
-    func recordStart() { started = true }
+    private(set) var started = 0
+    func recordStart() { started += 1 }
 }
 
 @Test(.enabled(if: ProcessInfo.processInfo.environment["NZBPORT_TEST_RAR_CREATOR"] != nil
-    && ProcessInfo.processInfo.environment["NZBPORT_TEST_HELPERS"] != nil))
-func progressivePAR2ExtractsWithBundledUnRAR() async throws {
+    && ProcessInfo.processInfo.environment["NZBPORT_TEST_HELPERS"] != nil), arguments: [1, 2])
+func progressivePAR2ExtractsWithBundledUnRAR(jobCount: Int) async throws {
     let helpers = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["NZBPORT_TEST_HELPERS"]))
     let rar = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["NZBPORT_TEST_RAR_CREATOR"]))
     let unrar = helpers.appendingPathComponent("unrar")
@@ -244,10 +244,6 @@ func progressivePAR2ExtractsWithBundledUnRAR() async throws {
     try await DirectArchiveExtraction.runProcess(parity)
     try #require(parity.terminationStatus == 0)
 
-    var job = DirectDownloadJob(title: "Fixture", destination: root.appendingPathComponent("output"))
-    job.downloadDestination = root.appendingPathComponent("downloads")
-    job.usesDownloadWorkspace = true
-    job.usesDirectWrite = true
     let store = DirectDownloadStore(root: root.appendingPathComponent("queue"))
     var articles: [String: [Data]] = [:]
     var files = ""
@@ -257,20 +253,52 @@ func progressivePAR2ExtractsWithBundledUnRAR() async throws {
         files += ParityFixture.file(url.lastPathComponent, ids: [id])
         articles[id] = ParityFixture.article(try Data(contentsOf: url), named: url.lastPathComponent)
     }
-    try store.saveManifest(Data("<nzb>\(files)</nzb>".utf8), for: job)
+    let manifest = Data("<nzb>\(files)</nzb>".utf8)
+    let fixtureArticles = articles
+    let remainingRARArticles = Set(parts.indices.dropFirst().map { "file\($0)@invalid" })
     let probe = UnRARStartProbe()
-    let source = GatedPAR2Articles(articles: articles) { id in
-        if id == "file1@invalid" { try await waitForFixture { await probe.started } }
-    }
     let engine = DirectDownloadEngine(store: store)
-    let result = try await engine.runForProcessing(
-        job, servers: [.init(connections: 1) { source }], budget: nil, unrar: unrar, par2: par2,
-        onlyPostProcessesVerifiedJobs: true, verifiesPAR2DuringDownload: true,
-        onDirectUnpackActivity: { if $0 { await probe.recordStart() } }
-    )
-    let prepared = try #require(result.preparedRAR)
-    defer { prepared.discard() }
-    let final = try await engine.finish(job, using: unrar, unrar: unrar, preparedRAR: prepared)
-    guard case .files(let directory) = final else { Issue.record("Expected extracted files"); return }
-    #expect(try Data(contentsOf: directory.appendingPathComponent("payload.txt")) == contents)
+    try await withThrowingTaskGroup(of: Void.self) { tasks in
+        for index in 0..<jobCount {
+            var job = DirectDownloadJob(title: "Fixture", destination: root.appendingPathComponent("output-\(index)"))
+            job.downloadDestination = root.appendingPathComponent("downloads")
+            job.usesDownloadWorkspace = true
+            job.usesDirectWrite = true
+            try store.saveManifest(manifest, for: job)
+            tasks.addTask { [job] in
+                let lookahead = index > 0
+                let budget = DownloadConnectionBudget(serverLimits: [2])
+                let held = lookahead ? try await budget.acquire(serverIndex: 0, isLookahead: false, generation: 0) : nil
+                let generation = lookahead ? await budget.beginLookaheadGeneration() : 0
+                let timeout = Task {
+                    try await Task.sleep(for: .seconds(6))
+                    await held?.release()
+                }
+                defer { timeout.cancel() }
+                let source = GatedPAR2Articles(articles: fixtureArticles) { id in
+                    if remainingRARArticles.contains(id) {
+                        try await waitForFixture { await probe.started == jobCount }
+                    }
+                }
+                let result = try await engine.runForProcessing(
+                    job, servers: [.init(connections: lookahead ? 2 : 1) { source }],
+                    budget: lookahead ? budget : nil, isLookahead: lookahead, lookaheadGeneration: generation,
+                    unrar: unrar, par2: par2,
+                    onlyPostProcessesVerifiedJobs: true, verifiesPAR2DuringDownload: true,
+                    onDirectUnpackActivity: {
+                        if $0 {
+                            await probe.recordStart()
+                            await held?.release()
+                        }
+                    }
+                )
+                let prepared = try #require(result.preparedRAR)
+                defer { prepared.discard() }
+                let final = try await engine.finish(job, using: unrar, unrar: unrar, preparedRAR: prepared)
+                guard case .files(let directory) = final else { Issue.record("Expected extracted files"); return }
+                #expect(try Data(contentsOf: directory.appendingPathComponent("payload.txt")) == contents)
+            }
+        }
+        try await tasks.waitForAll()
+    }
 }

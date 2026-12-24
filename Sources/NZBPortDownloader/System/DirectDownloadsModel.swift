@@ -94,6 +94,7 @@ final class DirectDownloadsModel {
     @ObservationIgnored let defaults: UserDefaults
     @ObservationIgnored let store: DirectDownloadStore
     @ObservationIgnored var tasks: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var directUnpackSlots: Set<UUID> = []
     @ObservationIgnored var processingWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     @ObservationIgnored var serverBatch: (servers: [DirectDownloadEngine.ServerPool], budget: DownloadConnectionBudget)?
     @ObservationIgnored var activeDirectSearches = 0
@@ -240,7 +241,14 @@ final class DirectDownloadsModel {
         try persist(jobs.map { $0.id == job.id ? job : $0 })
     }
 
+    func reserveDirectUnpackSlot(for id: UUID) -> Bool {
+        guard transfers[id]?.isPausing == false,
+              directUnpackSlots.count < settings.directUnpackLimit else { return false }
+        return directUnpackSlots.insert(id).inserted
+    }
+
     func updateDirectUnpack(_ active: Bool, for id: UUID) {
+        if !active { directUnpackSlots.remove(id) }
         transfers[id]?.isDirectUnpacking = active
     }
 

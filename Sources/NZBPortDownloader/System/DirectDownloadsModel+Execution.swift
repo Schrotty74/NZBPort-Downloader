@@ -243,7 +243,7 @@ extension DirectDownloadsModel {
                                 onAvailabilityCheck: { checking in
                                     await self.updateProcessingPhase(checking ? .checkingAvailability : nil, for: id)
                                 },
-                                mayStartDirectUnpack: { await self.activeJob == id },
+                                mayStartDirectUnpack: { await self.reserveDirectUnpackSlot(for: id) },
                                 onDirectUnpackActivity: { active in await self.updateDirectUnpack(active, for: id) },
                                 onConnectionReleased: {
                                     await self.allowLookahead(after: id, generation: generation, budget: batch.budget)

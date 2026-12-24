@@ -144,6 +144,7 @@
 "Archiv entpacken" = "Archive extraction";
 "7-Zip" = "7-Zip";
 "Über Direct Unpack" = "About Direct Unpack";
+"Parallele Vorgänge" = "Concurrent unpackers";
 "Direct Unpack startet UnRAR bei geeigneten mehrteiligen RAR-Archiven schon während des Downloads. Prozessor, Arbeitsspeicher und Laufwerk können dabei gleichzeitig stärker belastet werden." = "Direct Unpack starts UnRAR while supported multipart RAR archives are still downloading. This can increase simultaneous CPU, memory and disk usage.";
 "Downloadordner wählen …" = "Choose Download Folder …";
 "Überwachung beenden" = "Stop Watching";
