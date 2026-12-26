@@ -45,7 +45,7 @@
 - Bei der ersten Einrichtung kannst du mehrere Usenet-Server und Suchdienste auswählen und Zugangsdaten eingeben. Danach wählst du Farbschema, Farbthema und Fensterhintergrund. Die Einführung läuft im Hauptfenster, lässt sich erneut öffnen und überspringen.
 - Das App-Icon passt sich der Systemdarstellung an. Im Hauptfenster und in der Menüleiste erscheint dasselbe Download-Motiv.
 - Mit Autostart erscheint die App bei der Anmeldung in der Menüleiste. Das Hauptfenster bleibt geschlossen.
-- Die Oberfläche ist auf Deutsch und Englisch verfügbar und kann der Systemsprache folgen. Du kannst ein Farbschema und eine helle oder dunkle Darstellung wählen oder die Systemdarstellung übernehmen.
+- Die Oberfläche ist auf Deutsch und Englisch verfügbar und kann der Systemsprache folgen. Du kannst ein Farbschema und eine helle oder dunkle Darstellung wählen oder die Systemdarstellung übernehmen. Der transparente Fensterhintergrund bleibt auch sichtbar, wenn das Fenster nicht aktiv ist. „System“ richtet sich danach, ob das Fenster aktiv ist.
 - Unter **Über NZBPort Downloader** siehst du die Version und suchst auf GitHub nach Updates, auf Wunsch auch nach Vorabversionen. Neue Versionen lädst du selbst herunter.
 - **Tooltips anzeigen** blendet Hinweise zu den Bedienelementen ein oder aus.
 - Du kannst Einstellungen als JSON sichern, vor dem Wiederherstellen eine Vorschau ansehen oder die Einstellungen zurücksetzen. Die Sicherung enthält Kategorien, Sortiervorlagen, Dateifilter, die Konfiguration des Handy-Zugriffs und weitere Einstellungen. Server- und Suchdienst-Zugangsdaten werden lokal gespeichert. Bewahre Sicherungen privat auf, denn sie können diese Zugangsdaten im Klartext enthalten.

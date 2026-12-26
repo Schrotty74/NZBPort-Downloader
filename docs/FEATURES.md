@@ -40,13 +40,12 @@
 - Use the web interface to paste an NZBlnk, upload an NZB file, choose a category and processing mode for an inactive job, or check progress. You can pause, resume, change the category or processing mode, and remove an inactive job. A preference controls whether the app asks you to choose when a job produces multiple follow-up NZBs. Keep the Mac awake and the downloader running in the menu bar.
 - The iPhone shortcut accepts a shared NZB file or NZBlnk. If Safari only offers to share the webpage, copy the link and run the shortcut from the Shortcuts app. Enter your Mac address and access code once when you add the shortcut. The shortcut is also listed as a separate download with each published [GitHub release](https://github.com/Schrotty74/NZBPort-Downloader/releases).
 
-- The Transparent background remains visible when the window loses focus. System follows the window’s active state.
-
 ## First launch and macOS settings
 
 - On first launch, configure multiple Usenet servers and choose several search providers. Enter credentials for providers you select, then set the color scheme, color theme and window background. The setup runs in the main window, can be opened again from Settings, and can be skipped. Resetting settings starts a fresh setup; it leaves the queue, history and downloaded files in place.
 - The macOS app icon adapts to system appearances. The main window and menu bar use the same download mark.
-- The interface is available in English and German and can follow the system language. Choose a color theme and follow the system appearance or select light or dark mode.
+- With launch at login, the app appears in the menu bar when you sign in. The main window stays closed.
+- The interface is available in English and German and can follow the system language. Choose a color theme and follow the system appearance or select light or dark mode. The Transparent background remains visible when the window loses focus; System follows the window’s active state.
 - **About NZBPort Downloader** shows the version and checks GitHub for updates, including prereleases if you like. You download new versions yourself.
 - **Show tooltips** turns the hints on controls on or off.
 - Export settings to a JSON backup, preview an import before restoring it, or reset preferences. Backups include categories, sorting templates, file filters, the mobile access configuration and other app settings. The app stores server and search credentials locally. Backup files can contain those credentials in plain text, so keep the files private.
