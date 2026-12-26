@@ -21,7 +21,6 @@
 *.key
 
 # Public Downloader documentation. Internal project files stay local.
-!/AGENTS.md
 !/docs/
 /docs/*
 !/docs/README.md
@@ -34,11 +33,6 @@
 !/docs/API.md
 !/docs/API.de.md
 !/docs/SECURITY.md
-!/docs/project/
-/docs/project/*
-!/docs/project/CHAT_TEMPLATE.md
-!/docs/project/NEXT_STEPS.md
-!/docs/project/PROJECT_CONTEXT.md
 
 # User-exported settings include credentials in plain text.
 NZBPort-Einstellungen*.json
