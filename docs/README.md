@@ -10,10 +10,10 @@ The setup guide lets you add more than one Usenet server, select several search 
 
 ## Screenshots
 
-<a href="screenshots/direct-downloads.png"><img src="screenshots/direct-downloads-preview.webp" alt="Direct downloads" width="46%"></a>
-<a href="screenshots/search-providers.png"><img src="screenshots/search-providers-preview.webp" alt="Search providers" width="46%"></a>
-<a href="screenshots/download-history.png"><img src="screenshots/download-history-preview.webp" alt="Download history" width="46%"></a>
-<a href="screenshots/categories.png"><img src="screenshots/categories-preview.webp" alt="Categories" width="46%"></a>
+<a href="screenshots/en/direct-downloads.png"><img src="screenshots/en/direct-downloads-preview.webp" alt="Direct downloads" width="46%"></a>
+<a href="screenshots/en/search-providers.png"><img src="screenshots/en/search-providers-preview.webp" alt="Search providers" width="46%"></a>
+<a href="screenshots/en/download-history.png"><img src="screenshots/en/download-history-preview.webp" alt="Download history" width="46%"></a>
+<a href="screenshots/en/categories.png"><img src="screenshots/en/categories-preview.webp" alt="Categories" width="46%"></a>
 
 ## Ten key features
 
