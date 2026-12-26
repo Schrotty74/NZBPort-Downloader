@@ -13,7 +13,11 @@ public enum RelayError: LocalizedError, Sendable {
 public struct HTTPResult: Sendable {
     public let data: Data
     public let status: Int
-    public init(data: Data, status: Int) { self.data = data; self.status = status }
+    /// File name the server sent with `Content-Disposition`, if any.
+    public let filename: String?
+    public init(data: Data, status: Int, filename: String? = nil) {
+        self.data = data; self.status = status; self.filename = filename
+    }
 }
 
 public protocol HTTPTransport: Sendable {

@@ -4,12 +4,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum DownloaderPanel: String, CaseIterable {
-    case categories, indexers, archiveExtraction, fileExtensions, sorting, setup, backup, mobileAccess, about
+    case categories, indexers, archiveExtraction, fileExtensions, sorting, setup, backup, mobileAccess, rss, about
 
     var compactContentSize: NSSize? {
         switch self {
         case .archiveExtraction: NSSize(width: 380, height: 176)
-        case .backup: NSSize(width: 400, height: 225)
+        case .backup: NSSize(width: 400, height: 252)
         default: nil
         }
     }
@@ -24,6 +24,7 @@ enum DownloaderPanel: String, CaseIterable {
         case .setup: L("Einrichtung")
         case .backup: L("Sicherung")
         case .mobileAccess: L("Handy-Zugriff")
+        case .rss: L("RSS-Abos")
         case .about: L("Über NZBPort Downloader")
         }
     }
@@ -38,6 +39,7 @@ struct RelayRootView: View {
     let watcher: WatchedNZBFolderMonitor
     let history: DownloadHistoryController
     let mobileAccess: MobileDownloadsAccess
+    let feeds: RSSFeedMonitor
     var applyBackup: (DownloaderSettingsBackup) -> Void
     var resetSettings: () -> Void
     var resetApp: () -> Void = {}
@@ -92,6 +94,7 @@ struct RelayRootView: View {
             case .clipboard: model.pasteLink()
             case .categories: openPanel(.categories)
             case .indexers: openPanel(.indexers)
+            case .rss: openPanel(.rss)
             case .history: openHistory()
             case .about: openPanel(.about)
             case .settings: break
@@ -228,7 +231,7 @@ struct RelayRootView: View {
                 Divider()
                 DownloaderSettingsPageContent(
                     panel: panel, model: model, loginItem: loginItem, watcher: watcher,
-                    mobileAccess: mobileAccess, applyBackup: applyBackup, resetSettings: resetSettings,
+                    mobileAccess: mobileAccess, feeds: feeds, applyBackup: applyBackup, resetSettings: resetSettings,
                     resetApp: resetApp, goBack: goBack,
                     reportOverflow: { fitSettings(panel, $0) }
                 )

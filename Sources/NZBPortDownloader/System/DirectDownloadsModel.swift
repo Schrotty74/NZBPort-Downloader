@@ -89,12 +89,14 @@ final class DirectDownloadsModel {
     var directSearchProgresses: [Int: NNTPDirectSearch.Progress] = [:]
     @ObservationIgnored var linkTask: Task<Void, Never>?
     @ObservationIgnored var downloadNZB: @Sendable (URL) async throws -> NZBFile = { try await NZBFile.download(from: $0) }
+    @ObservationIgnored var trashFile = WatchedNZBSource.systemTrash
     @ObservationIgnored let resolveLink: (@Sendable (NZBLink) async throws -> NZBFile)?
 
     @ObservationIgnored let defaults: UserDefaults
     @ObservationIgnored let store: DirectDownloadStore
     @ObservationIgnored var tasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var directUnpackSlots: Set<UUID> = []
+    @ObservationIgnored let destinationPublicationGate = DestinationPublicationGate()
     @ObservationIgnored var processingWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     @ObservationIgnored var serverBatch: (servers: [DirectDownloadEngine.ServerPool], budget: DownloadConnectionBudget)?
     @ObservationIgnored var activeDirectSearches = 0
@@ -245,6 +247,10 @@ final class DirectDownloadsModel {
         guard transfers[id]?.isPausing == false,
               directUnpackSlots.count < settings.directUnpackLimit else { return false }
         return directUnpackSlots.insert(id).inserted
+    }
+
+    func shouldWaitForProcessingTurn(for id: UUID, canDeliverPreparedRAR: Bool) -> Bool {
+        activeJob != id && !canDeliverPreparedRAR
     }
 
     func updateDirectUnpack(_ active: Bool, for id: UUID) {

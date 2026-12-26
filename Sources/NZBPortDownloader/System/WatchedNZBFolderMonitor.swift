@@ -130,13 +130,17 @@ struct WatchedNZBSource: Sendable {
     let inode: ino_t
 
     @discardableResult
-    func moveToTrash(ifUnchanged expected: Data) throws -> URL? {
+    func moveToTrash(ifUnchanged expected: Data, using trash: @Sendable (URL) throws -> URL? = Self.systemTrash) throws -> URL? {
         let scoped = folder.startAccessingSecurityScopedResource()
         defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
         guard let current = try Self.read(url, size: expected.count),
               current.device == device, current.inode == inode, current.bytes == expected else {
             throw CocoaError(.fileWriteUnknown)
         }
+        return try trash(url)
+    }
+
+    static let systemTrash: @Sendable (URL) throws -> URL? = { url in
         var trashed: NSURL?
         try FileManager.default.trashItem(at: url, resultingItemURL: &trashed)
         return trashed as URL?

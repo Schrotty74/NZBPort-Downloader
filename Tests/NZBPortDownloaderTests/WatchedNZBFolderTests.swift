@@ -16,14 +16,6 @@ func watchedFolderImportsExistingAndNewFilesOnce(_ trashesFiles: Bool) async thr
     let incoming = folder.appendingPathComponent("Incoming.S01E02.\(token).nzb")
     defer {
         defaults.removePersistentDomain(forName: suite)
-        if trashesFiles {
-            for file in [existing, incoming] {
-                if let trash = try? fm.url(for: .trashDirectory, in: .userDomainMask,
-                                           appropriateFor: file, create: false) {
-                    try? fm.removeItem(at: trash.appendingPathComponent(file.lastPathComponent))
-                }
-            }
-        }
         try? fm.removeItem(at: root)
     }
     try fm.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -40,6 +32,14 @@ func watchedFolderImportsExistingAndNewFilesOnce(_ trashesFiles: Bool) async thr
     try Data("invalid file".utf8).write(to: folder.appendingPathComponent("Invalid.nzb"))
 
     let model = DirectDownloadsModel(defaults: defaults, directory: queue)
+    // Tests must not fill the user's real Trash, which they are not allowed to clean up.
+    let bin = root.appendingPathComponent("Trash", isDirectory: true)
+    try fm.createDirectory(at: bin, withIntermediateDirectories: true)
+    model.trashFile = { url in
+        let target = bin.appendingPathComponent(url.lastPathComponent)
+        try FileManager.default.moveItem(at: url, to: target)
+        return target
+    }
     var scanner = try WatchedNZBFolderScanner(folder: folder)
     let initial = try scanner.poll()
     #expect(initial.count == 1)

@@ -28,7 +28,7 @@ import Testing
         language: LanguageSettings(defaults: defaults), loginItem: LoginItemSettings(),
         watcher: WatchedNZBFolderMonitor(defaults: defaults),
         history: DownloadHistoryController(root: root, defaults: defaults),
-        mobileAccess: MobileDownloadsAccess(defaults: defaults), applyBackup: { _ in }, resetSettings: {}, openPanel: { _ in },
+        mobileAccess: MobileDownloadsAccess(defaults: defaults), feeds: RSSFeedMonitor(defaults: defaults), applyBackup: { _ in }, resetSettings: {}, openPanel: { _ in },
         goBack: {}, openHistory: {},
         openFileList: { _ in }, fitContent: { _ in }
     ))
@@ -112,7 +112,7 @@ func settingsPagesUseTheMainWindowAndReserveRoomForNavigation(panel: DownloaderP
         language: LanguageSettings(defaults: defaults), loginItem: LoginItemSettings(),
         watcher: WatchedNZBFolderMonitor(defaults: defaults),
         history: DownloadHistoryController(root: root, defaults: defaults),
-        mobileAccess: MobileDownloadsAccess(defaults: defaults),
+        mobileAccess: MobileDownloadsAccess(defaults: defaults), feeds: RSSFeedMonitor(defaults: defaults),
         applyBackup: { _ in }, resetSettings: {}, openPanel: { model.settingsPage = $0 },
         goBack: { model.settingsPage = nil }, openHistory: {},
         openFileList: { _ in }, fitContent: { _ in },
@@ -156,7 +156,7 @@ func settingsPagesUseTheMainWindowAndReserveRoomForNavigation(panel: DownloaderP
     if let compactLayout {
         #expect(panel == .archiveExtraction || panel == .backup)
         #expect(window.frame.width < originalFrame.width)
-        #expect(window.frame.height < (panel == .backup ? 265 : 225))
+        #expect(window.frame.height < (panel == .backup ? 295 : 225))
         #expect(window.frame.maxY == originalFrame.maxY)
         if panel == .backup {
             let document = try #require(scroll.documentView)
@@ -418,7 +418,7 @@ func completionNotificationsFollowPermissionAndPersist(granted: Bool) async thro
         model: model, appearance: AppearanceSettings(defaults: defaults), language: LanguageSettings(defaults: defaults),
         loginItem: LoginItemSettings(), watcher: WatchedNZBFolderMonitor(defaults: defaults),
         history: DownloadHistoryController(root: root, defaults: defaults),
-        mobileAccess: MobileDownloadsAccess(defaults: defaults), applyBackup: { _ in }, resetSettings: {},
+        mobileAccess: MobileDownloadsAccess(defaults: defaults), feeds: RSSFeedMonitor(defaults: defaults), applyBackup: { _ in }, resetSettings: {},
         openPanel: { _ in }, goBack: {}, openHistory: {}, openFileList: { _ in }, fitContent: { _ in },
         fitOnboarding: { reportedHeights.append($0) }
     ))

@@ -60,15 +60,17 @@ struct DownloaderSettingsBackup: Codable, Sendable {
         self.mobileAccess = mobileAccess
     }
 
-    static func read(from url: URL) throws -> Self {
+    static func read(from url: URL) throws -> Self { try decode(data(from: url)) }
+
+    static func data(from url: URL) throws -> Data {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-        guard values.isRegularFile == true, let size = values.fileSize, size <= maximumBytes else {
+        // Encryption grows the file by about a third; decode() still limits the plain settings.
+        guard values.isRegularFile == true, let size = values.fileSize, size <= maximumBytes * 2 else {
             throw invalidBackup
         }
-        let data = try Data(contentsOf: url, options: [.mappedIfSafe])
-        return try decode(data)
+        return try Data(contentsOf: url, options: [.mappedIfSafe])
     }
 
     static func decode(_ data: Data) throws -> Self {
@@ -107,19 +109,21 @@ struct DownloaderSettingsBackup: Codable, Sendable {
         }
     }
 
-    var preview: String {
+    func preview(encrypted: Bool) -> String {
         let enabled = usenet.servers.filter(\.enabled).count
         let indexers = usenet.indexers.preferences.order.count
-        var lines = ["\(enabled) aktive Usenet-Server", "\(indexers) Suchdienste in der gespeicherten Reihenfolge",
-                     "Kategorien, Zielordner und Erkennungseinstellungen", "Darstellung und Sprache",
-                     "Autostart: \(launchAtLogin ? "ein" : "aus")",
-                     "Abschlussmitteilungen: \(completionNotifications ? "ein" : "aus")",
-                     "Vorabversionen: \(includePrereleases ? "ein" : "aus")"]
-        if let watchedFolderPath { lines.append("Überwachter Ordner: \(watchedFolderPath) (muss nach Import erneut freigegeben werden)") }
+        let on = L("ein"), off = L("aus")
+        var lines = [L("\(enabled) aktive Usenet-Server"), L("\(indexers) Suchdienste in der gespeicherten Reihenfolge"),
+                     L("\(usenet.rssFeeds.count) RSS-Abos"),
+                     L("Kategorien, Zielordner und Erkennungseinstellungen"), L("Darstellung und Sprache"),
+                     L("Autostart: \(launchAtLogin ? on : off)"),
+                     L("Abschlussmitteilungen: \(completionNotifications ? on : off)"),
+                     L("Vorabversionen: \(includePrereleases ? on : off)")]
+        if let watchedFolderPath { lines.append(L("Überwachter Ordner: \(watchedFolderPath) (muss nach Import erneut freigegeben werden)")) }
         if let mobileAccess {
-            lines.append("Handy-Zugriff: \(mobileAccess.enabled ? "ein" : "aus") (Port \(mobileAccess.port))")
+            lines.append(L("Handy-Zugriff: \(mobileAccess.enabled ? on : off) (Port \(String(mobileAccess.port)))"))
         }
-        lines.append("Die JSON-Datei enthält Zugangsdaten im Klartext.")
+        lines.append(encrypted ? L("Die Datei ist mit einem Passwort verschlüsselt.") : L("Die JSON-Datei enthält Zugangsdaten im Klartext."))
         return lines.joined(separator: "\n")
     }
 
@@ -140,6 +144,7 @@ struct DownloaderSettingsBackup: Codable, Sendable {
         guard settings.extensionFilter.isValid, settings.sorting.isValid, validLocalFileURL(settings.destination),
               settings.categoryFolders.values.allSatisfy(validLocalFileURL),
               Set(settings.servers.map(\.id)).count == settings.servers.count,
+              Set(settings.rssFeeds.map(\.id)).count == settings.rssFeeds.count,
               settings.servers.allSatisfy({ (1...15).contains($0.connections) && (try? $0.connection()) != nil }) else {
             return false
         }
@@ -181,17 +186,27 @@ struct DownloaderSettingsBackup: Codable, Sendable {
 final class DownloaderSettingsBackupController {
     var errorMessage: String?
 
-    func export(_ backup: DownloaderSettingsBackup) {
+    func export(_ backup: DownloaderSettingsBackup, protected: Bool = false) {
+        errorMessage = nil
+        var password: String?
+        if protected {
+            guard let chosen = BackupPasswordPrompt.newPassword() else { return }
+            password = chosen
+        }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = "NZBPort-Downloader-Einstellungen.json"
-        panel.message = "Die Sicherung enthält Zugangsdaten im Klartext. Bewahre die Datei sicher auf."
+        panel.message = password == nil
+            ? L("Die Sicherung enthält Zugangsdaten im Klartext. Bewahre die Datei sicher auf.")
+            : L("Die Sicherung wird mit deinem Passwort verschlüsselt.")
         panel.begin { [weak self] result in
             guard result == .OK, let url = panel.url else { return }
             do {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                try backup.encoded().write(to: url, options: .atomic)
+                var data = try backup.encoded()
+                if let password { data = try BackupEncryption.encrypt(data, password: password) }
+                try data.write(to: url, options: .atomic)
             } catch { self?.errorMessage = error.localizedDescription }
         }
     }
@@ -204,10 +219,17 @@ final class DownloaderSettingsBackupController {
         panel.begin { [weak self] result in
             guard result == .OK, let url = panel.url else { return }
             do {
-                let backup = try DownloaderSettingsBackup.read(from: url)
+                self?.errorMessage = nil
+                var data = try DownloaderSettingsBackup.data(from: url)
+                let encrypted = BackupEncryption.isEncrypted(data)
+                if encrypted {
+                    guard let password = BackupPasswordPrompt.existingPassword() else { return }
+                    data = try BackupEncryption.decrypt(data, password: password)
+                }
+                let backup = try DownloaderSettingsBackup.decode(data)
                 let alert = NSAlert()
                 alert.messageText = L("Einstellungen importieren?")
-                alert.informativeText = backup.preview
+                alert.informativeText = backup.preview(encrypted: encrypted)
                 alert.addButton(withTitle: L("Importieren"))
                 alert.addButton(withTitle: L("Abbrechen"))
                 if alert.runModal() == .alertFirstButtonReturn { onConfirm(backup) }
@@ -267,13 +289,17 @@ struct DownloaderSettingsBackupView: View {
     let onReset: () -> Void
     let onFullReset: () -> Void
     @State private var controller = DownloaderSettingsBackupController()
+    @State private var protectsBackup = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            Toggle(L("Mit Passwort sichern"), isOn: $protectsBackup)
+                .appTooltip(L("Verschlüsselt die exportierte Datei mit einem Passwort."))
             Button(L("Einstellungen exportieren …")) {
                 controller.export(DownloaderSettingsBackup(settings: settings, launchAtLogin: launchAtLogin,
                                                             watchedFolderPath: watchedFolderPath,
-                                                            mobileAccess: mobileAccess.configuration))
+                                                            mobileAccess: mobileAccess.configuration),
+                                  protected: protectsBackup)
             }
             .appTooltip(L("Einstellungen exportieren …"))
             Button(L("Einstellungen importieren …")) {

@@ -413,13 +413,20 @@ enum MobileDownloadsAPI {
             guard request.body.count <= 16_384, let input = try? JSONDecoder().decode(LinkInput.self, from: request.body) else {
                 return .message(.unprocessable, L("Füge einen NZBlnk oder Usenet-Angaben mit Header und Gruppe ein."))
             }
-            let link = try? NZBLink(input.link)
-            guard let parsed = link ?? (try? NZBLink(postDetails: input.link)) else {
-                return .message(.unprocessable, L("Füge einen NZBlnk oder Usenet-Angaben mit Header und Gruppe ein."))
+            let text = input.link.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let url = URL(string: text), url.scheme?.lowercased() == "https", url.host() != nil {
+                do { source = .file(try await downloads.fetchLink(url)) }
+                catch { return .message(.unprocessable, error.localizedDescription) }
+                isPostDetails = false
+            } else {
+                let link = try? NZBLink(input.link)
+                guard let parsed = link ?? (try? NZBLink(postDetails: input.link)) else {
+                    return .message(.unprocessable, L("Füge einen NZBlnk oder Usenet-Angaben mit Header und Gruppe ein."))
+                }
+                source = .link(parsed)
+                isPostDetails = link == nil
             }
-            source = .link(parsed)
             category = input.category
-            isPostDetails = link == nil
             allowDuplicate = input.allowDuplicate == true
         case "application/octet-stream", "application/x-nzb", "application/xml", "text/xml":
             isPostDetails = false

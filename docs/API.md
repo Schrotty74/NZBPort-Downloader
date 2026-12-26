@@ -43,6 +43,8 @@ The API reads the archive password from that XML element. The `filename` field s
 
 Send `POST /api/jobs` with `Content-Type: application/json`. The JSON object contains `link` and an optional `category`. The app uses its configured search providers to resolve the link. The JSON body limit is 16 KiB.
 
+`link` may also be a direct HTTPS link to an NZB file, which the app then downloads.
+
 ```json
 {
   "link": "<NZBlnk URL>",

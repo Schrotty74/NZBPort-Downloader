@@ -74,6 +74,7 @@ struct UsenetSettings: Codable {
     var replacesFolderDots = false
     var sorting = DownloadSorting()
     var indexers = DirectIndexerSettings()
+    var rssFeeds: [RSSFeed] = []
 
     var categories: [DirectCategory] { standardCategories + customCategories }
     var visibleCategories: [DirectCategory] {
@@ -139,6 +140,7 @@ struct UsenetSettings: Codable {
         replacesFolderDots = try values.decodeIfPresent(Bool.self, forKey: .replacesFolderDots) ?? false
         sorting = try values.decodeIfPresent(DownloadSorting.self, forKey: .sorting) ?? .init()
         indexers = try values.decodeIfPresent(DirectIndexerSettings.self, forKey: .indexers) ?? .init()
+        rssFeeds = try values.decodeIfPresent([RSSFeed].self, forKey: .rssFeeds) ?? []
         if let profiles = try values.decodeIfPresent([UsenetServerProfile].self, forKey: .servers) {
             servers = profiles
         } else {
@@ -153,7 +155,7 @@ struct UsenetSettings: Codable {
         }
     }
 
-    private enum CodingKeys: String, CodingKey { case servers, destination, categoryFolders, automaticallyCategorizes, allowsCorrectedReleases, addsDownloadsPaused, keepsNFOFiles, trashesImportedNZBs, archiveExtractionMode, onlyPostProcessesVerifiedJobs, alwaysDownloadsPAR2, checksAvailabilityBeforeDownload, extensionFilter, replacesFolderDots, sorting, indexers
+    private enum CodingKeys: String, CodingKey { case servers, destination, categoryFolders, automaticallyCategorizes, allowsCorrectedReleases, addsDownloadsPaused, keepsNFOFiles, trashesImportedNZBs, archiveExtractionMode, onlyPostProcessesVerifiedJobs, alwaysDownloadsPAR2, checksAvailabilityBeforeDownload, extensionFilter, replacesFolderDots, sorting, indexers, rssFeeds
         case verifiesPAR2DuringDownload, directUnpackLimit
         case standardCategories, customCategories, hiddenCategories, categoryFavorites, categoryRules, categoryMappings, queuePaused, resumeAfterQueuePause, asksAboutMultipleFollowUpNZBs }
     private enum LegacyKeys: String, CodingKey { case host, port, username, password }
@@ -233,6 +235,17 @@ struct DirectIndexerSettings: Codable, Equatable {
             easynewsUsername = saved.easynewsUsername
             easynewsPassword = saved.easynewsPassword
         }
+    }
+
+    /// NZB behind a keyless website link of an indexer with a saved key, otherwise nil. A pasted link
+    /// is not a search, so indexers switched off for searching count too.
+    func fetchWebLink(_ url: URL) async throws -> NZBFile? {
+        for service in NewznabClient.Service.allCases {
+            guard let key = apiKeys[service.indexer.rawValue]?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !key.isEmpty else { continue }
+            if let file = try await NewznabClient(apiKey: key, service: service).fetchWebLink(url) { return file }
+        }
+        return nil
     }
 
     func resolver(directSearch: NZBResolver.DirectSearch?) -> NZBResolver {

@@ -36,4 +36,9 @@ import Testing
     #expect(!model.reserveDirectUnpackSlot(for: first))
     model.updateDirectUnpack(false, for: fourth)
     #expect(model.reserveDirectUnpackSlot(for: first))
+
+    model.runningOrder = [first, second]
+    #expect(!model.shouldWaitForProcessingTurn(for: first, canDeliverPreparedRAR: false))
+    #expect(model.shouldWaitForProcessingTurn(for: second, canDeliverPreparedRAR: false))
+    #expect(!model.shouldWaitForProcessingTurn(for: second, canDeliverPreparedRAR: true))
 }

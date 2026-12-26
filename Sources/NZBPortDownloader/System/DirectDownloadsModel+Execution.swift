@@ -260,7 +260,8 @@ extension DirectDownloadsModel {
                     }
                     defer { preparedRAR?.discard() }
                     try Task.checkCancellation()
-                    if activeJob != id {
+                    let canDeliverEarly = engine.canDeliverPreparedRAR(job, preparedRAR: preparedRAR, unrar: unrar)
+                    if shouldWaitForProcessingTurn(for: id, canDeliverPreparedRAR: canDeliverEarly) {
                         transfers[id]?.isWaitingForProcessing = true
                         await waitForProcessingTurn(id)
                     }
@@ -272,7 +273,8 @@ extension DirectDownloadsModel {
                     let result = try await engine.finish(job, using: helpers.appendingPathComponent("7zz"),
                                                          unrar: unrar, preparedRAR: preparedRAR, keepNFO: settings.keepsNFOFiles,
                                                          par2: par2, extensionFilter: settings.extensionFilter,
-                                                         replacesFolderDots: settings.replacesFolderDots, sorting: settings.sorting) { phase in
+                                                         replacesFolderDots: settings.replacesFolderDots, sorting: settings.sorting,
+                                                         destinationGate: destinationPublicationGate) { phase in
                         await self.updateProcessingPhase(phase, for: id)
                     }
                     let output: URL

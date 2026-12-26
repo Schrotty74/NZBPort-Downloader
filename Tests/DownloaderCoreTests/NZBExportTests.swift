@@ -92,7 +92,6 @@ private func passwordMetadata(in data: Data) throws -> [String] {
     let transport = ExportTransport([
         HTTPResult(data: Data("invalid JSON".utf8), status: 200),
         HTTPResult(data: Data("<html></html>".utf8), status: 200),
-        HTTPResult(data: Data("<html></html>".utf8), status: 200),
         HTTPResult(data: Data(rss.utf8), status: 200),
         HTTPResult(data: Data("<nzb><file/></nzb>".utf8), status: 200)
     ])
@@ -103,7 +102,7 @@ private func passwordMetadata(in data: Data) throws -> [String] {
     #expect(file.title == "Release.S01E01")
     #expect(try passwordMetadata(in: file.data) == ["exact/password"])
     let requests = await transport.captured()
-    #expect(requests.count == 5)
+    #expect(requests.count == 4)
     #expect(requests.last?.url?.query?.contains(apiKey) == true)
 }
 
@@ -122,14 +121,14 @@ func directDownloadTriesNextProviderAfterUnusableNZB(_ unusable: String) async t
     let transport = ExportTransport([
         indexResult(),
         HTTPResult(data: Data(unusable.utf8), status: 200),
-        HTTPResult(data: Data(#"<a href="/nzb:fixture">Download</a>"#.utf8), status: 200),
+        HTTPResult(data: Data(#"<form action="/nzb"><input type="checkbox" name="fixture"></form>"#.utf8), status: 200),
         HTTPResult(data: Data(valid.utf8), status: 200)
     ])
     let link = try NZBLink("nzblnk:?h=fixture&t=Release.S01E01&p=archive")
     let file = try await NZBResolver(transport: transport).fileForDirectDownload(link)
     #expect(try DirectNZB(data: file.data).files.first?.segments.first?.messageID == "example@invalid")
     #expect(try passwordMetadata(in: file.data) == ["archive"])
-    #expect(await transport.captured().last?.url?.host == "www.nzbking.com")
+    #expect(await transport.captured().last?.url?.host == "www.binsearch.info")
 }
 
 @Test func directSearchFollowsItsPositionAndContinuesAfterFailure() async throws {
@@ -168,7 +167,6 @@ func directDownloadTriesNextProviderAfterUnusableNZB(_ unusable: String) async t
     let link = try NZBLink("nzblnk:?h=fixture&g=a.b.fixture")
     var preferences = IndexerPreferences()
     preferences.setEnabled(true, for: .directSearch)
-    preferences.setEnabled(false, for: .nzbKing)
     preferences.setEnabled(false, for: .binSearch)
     let transport = ExportTransport([HTTPResult(data: Data(), status: 404)])
     let resolver = NZBResolver(transport: transport, preferences: preferences, directSearch: { _ in
@@ -184,15 +182,15 @@ func directDownloadTriesNextProviderAfterUnusableNZB(_ unusable: String) async t
 @Test func alternateSearchSkipsTheOriginalIndexerAndChecksTheCandidate() async throws {
     let xml = Data(#"<nzb><file subject='"example.bin"'><segments><segment number="1">example@invalid</segment></segments></file></nzb>"#.utf8)
     let transport = ExportTransport([
-        HTTPResult(data: Data(#"<a href="/nzb:fixture">Download</a>"#.utf8), status: 200),
+        HTTPResult(data: Data(#"<form action="/nzb"><input type="checkbox" name="fixture"></form>"#.utf8), status: 200),
         HTTPResult(data: xml, status: 200)
     ])
     let resolver = NZBResolver(transport: transport)
     let file = try await resolver.fileForDirectDownload(NZBLink("nzblnk:?h=fixture&t=Example"),
                                                          excluding: "NZBIndex") { candidate in
-        #expect(candidate.searchProvider == "NZBKing")
+        #expect(candidate.searchProvider == "BinSearch")
         #expect(candidate.data == xml)
     }
-    #expect(file.searchProvider == "NZBKing")
-    #expect(await transport.captured().allSatisfy { $0.url?.host == "www.nzbking.com" })
+    #expect(file.searchProvider == "BinSearch")
+    #expect(await transport.captured().allSatisfy { $0.url?.host == "www.binsearch.info" })
 }

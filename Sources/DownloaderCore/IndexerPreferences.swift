@@ -3,7 +3,6 @@ import Foundation
 public struct IndexerPreferences: Codable, Equatable, Sendable {
     public enum Indexer: String, CaseIterable, Identifiable, Sendable {
         case nzbIndex = "NZBIndex"
-        case nzbKing = "NZBKing"
         case binSearch = "BinSearch"
         case treasureMaps = "Treasure Maps"
         case newzBay = "NewzBay"

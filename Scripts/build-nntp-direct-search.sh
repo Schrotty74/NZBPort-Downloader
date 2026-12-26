@@ -36,3 +36,6 @@ module_licenses="$("$GO_TOOL" list -mod=readonly -m -f '{{if not .Main}}{{.Path}
         fi
     done <<< "$module_licenses"
 } > "$LICENSE_OUTPUT"
+
+# The build cache grows with every build; removing it only makes the next helper build slower.
+rm -rf "$GOCACHE"

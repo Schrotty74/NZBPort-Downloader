@@ -98,3 +98,7 @@
 "Enter an NZBlnk or a direct HTTPS link to an NZB file." = "Gib einen NZBlnk oder einen direkten HTTPS-Link zu einer NZB-Datei ein.";
 "Could not retrieve the NZB file from the link." = "Die NZB-Datei konnte über den Link nicht abgerufen werden.";
 "Could not retrieve the NZB file from the link (HTTP %lld)." = "Die NZB-Datei konnte über den Link nicht abgerufen werden (HTTP %lld).";
+"The RSS feed rejected the request. Check the address and API key." = "Der RSS-Feed hat die Anfrage abgelehnt. Prüfe Adresse und API-Schlüssel.";
+"The address did not return an RSS feed." = "Die Adresse hat keinen RSS-Feed geliefert.";
+"Could not retrieve the RSS feed." = "Der RSS-Feed konnte nicht abgerufen werden.";
+"The download limit of the search service is reached. Try again later." = "Das Download-Limit beim Suchdienst ist erreicht. Versuche es später erneut.";

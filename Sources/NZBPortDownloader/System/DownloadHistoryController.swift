@@ -14,8 +14,11 @@ struct DownloadHistoryEntry: Codable, Identifiable, Sendable {
     let date: Date
     let outputPath: String
     let error: String?
+    /// Declared NZB size; nil for entries whose NZB is unknown.
+    var size: Int64?
 
-    init(job: DirectDownloadJob, date: Date = .now) {
+    init(job: DirectDownloadJob, date: Date = .now, size: Int64? = nil) {
+        self.size = size
         id = job.id
         title = job.title
         originalReleaseTitle = job.searchTitle == job.title ? nil : job.searchTitle
@@ -35,6 +38,7 @@ final class DownloadHistoryController {
     private(set) var notificationMessage: String?
     private(set) var requestingNotificationPermission = false
 
+    @ObservationIgnored var downloadSize: (UUID) -> Int64? = { _ in nil }
     @ObservationIgnored private let historyURL: URL
     @ObservationIgnored private var needsLegacyImport: Bool
     @ObservationIgnored private let defaults: UserDefaults
@@ -57,6 +61,7 @@ final class DownloadHistoryController {
     }
 
     func restoreExistingJobs(_ jobs: [DirectDownloadJob]) {
+        defer { fillMissingSizes() }
         guard needsLegacyImport, entries.isEmpty else { return }
         let terminal = jobs.filter { $0.state == .finished || $0.state == .failed }
         entries = terminal.reversed().prefix(10).map { job in
@@ -68,12 +73,33 @@ final class DownloadHistoryController {
 
     func recordTerminal(_ job: DirectDownloadJob) {
         guard job.state == .finished || job.state == .failed else { return }
-        let entry = DownloadHistoryEntry(job: job)
+        let entry = DownloadHistoryEntry(job: job, size: downloadSize(job.id))
         entries.removeAll { $0.id == entry.id }
         entries.insert(entry, at: 0)
         entries = Array(entries.prefix(10))
         saveHistory()
         postNotification(for: entry)
+    }
+
+    var totalSize: Int64 {
+        entries.filter { $0.state == .finished }.compactMap(\.size).reduce(0, +)
+    }
+
+    var hasUnknownSizes: Bool {
+        entries.contains { $0.state == .finished && $0.size == nil }
+    }
+
+    static func formatted(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .decimal)
+    }
+
+    private func fillMissingSizes() {
+        var changed = false
+        for index in entries.indices where entries[index].size == nil {
+            entries[index].size = downloadSize(entries[index].id)
+            changed = changed || entries[index].size != nil
+        }
+        if changed { saveHistory() }
     }
 
     var completedReleaseTitles: [String] {
@@ -200,6 +226,11 @@ struct DownloadHistoryView: View {
                 if clearFailed {
                     Text(L("Verlauf konnte nicht geleert werden.")).foregroundStyle(.secondary)
                 }
+                if controller.totalSize > 0 {
+                    Text("\(L("Gesamt (NZB-Größe)")): \(DownloadHistoryController.formatted(controller.totalSize))"
+                         + (controller.hasUnknownSizes ? " (\(L("unvollständig")))" : ""))
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 relayDestructiveButton { confirmsClear = true } label: {
                     Label(L("Verlauf leeren …"), systemImage: "trash")
@@ -244,6 +275,10 @@ struct DownloadHistoryView: View {
             }
             HStack {
                 Text(entry.category ?? L("Standardordner"))
+                if let size = entry.size {
+                    Text("·")
+                    Text(DownloadHistoryController.formatted(size))
+                }
                 if entry.date != .distantPast {
                     Text("·")
                     Text(entry.date, style: .relative)

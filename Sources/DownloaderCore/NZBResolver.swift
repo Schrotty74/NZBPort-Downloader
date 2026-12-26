@@ -50,8 +50,7 @@ public actor NZBResolver {
                 directSearch: DirectSearch? = nil) {
         let urlProviders: [any NZBSearchProvider] = [
             NZBIndexClient(transport: transport),
-            WebNZBSearch(provider: .king, transport: transport),
-            WebNZBSearch(provider: .binsearch, transport: transport)
+            WebNZBSearch(transport: transport)
         ] + newznabClients
         var available = urlProviders.map(Provider.url)
         if let easynews { available.append(.easynews(easynews)) }
@@ -133,7 +132,6 @@ public actor NZBResolver {
               c.port == nil, c.fragment == nil else { return false }
         switch c.host?.lowercased() {
         case "nzbindex.com": return c.path.range(of: #"^/api/download/[A-Za-z0-9_-]{1,128}\.nzb$"#, options: .regularExpression) != nil
-        case "www.nzbking.com": return c.path.hasPrefix("/nzb:")
         case "www.binsearch.info": return c.path == "/nzb" || c.path == "/nzb/"
         default: return false
         }

@@ -903,10 +903,27 @@ public struct DirectDownloadEngine: Sendable {
         try fm.moveItem(at: staging, to: job.downloadOutput)
     }
 
+    public func canDeliverPreparedRAR(_ job: DirectDownloadJob, preparedRAR: PreparedRARExtraction?, unrar: URL?) -> Bool {
+        let fm = FileManager.default
+        guard job.effectiveProcessingMode == .standard,
+              let preparedRAR, let unrar,
+              fm.isExecutableFile(atPath: unrar.path),
+              fm.fileExists(atPath: preparedRAR.output.path),
+              fm.fileExists(atPath: job.downloadOutput.path),
+              let archives = try? DirectArchiveExtraction.entryArchives(in: job.downloadOutput),
+              archives.count == 1,
+              archives[0].pathExtension.lowercased() == "rar",
+              archives[0].lastPathComponent == preparedRAR.firstVolume
+        else { return false }
+        return true
+    }
+
     public func finish(_ job: DirectDownloadJob, using tool: URL, unrar: URL? = nil,
                        preparedRAR: PreparedRARExtraction? = nil, keepNFO: Bool = false, par2: URL? = nil,
                        extensionFilter: DownloadExtensionFilter = .init(), replacesFolderDots: Bool = false,
-                       sorting: DownloadSorting = .init(), onPhase: ProcessingProgress? = nil) async throws -> Completion {
+                       sorting: DownloadSorting = .init(),
+                       destinationGate: DestinationPublicationGate? = nil,
+                       onPhase: ProcessingProgress? = nil) async throws -> Completion {
         let password = try store.manifest(for: job.id).archivePassword
         if job.effectiveProcessingMode != .downloadOnly {
             try DirectDeobfuscation.deobfuscateWithPAR2(in: job.downloadOutput)
@@ -921,12 +938,14 @@ public struct DirectDownloadEngine: Sendable {
         if job.effectiveProcessingMode != .standard {
             return try await DirectArchiveExtraction.finishWithoutUnpacking(job, archives: archives, tool: tool,
                                                                           par2: par2, password: password,
-                                                                          replacesFolderDots: replacesFolderDots, onPhase: onPhase)
+                                                                          replacesFolderDots: replacesFolderDots,
+                                                                          destinationGate: destinationGate, onPhase: onPhase)
         }
         return try await DirectArchiveExtraction.finish(job, archives: archives, tool: tool, unrar: unrar,
                                                         preparedRAR: preparedRAR, password: password,
                                                         keepNFO: keepNFO, extensionFilter: extensionFilter,
-                                                        replacesFolderDots: replacesFolderDots, sorting: sorting, onPhase: onPhase)
+                                                        replacesFolderDots: replacesFolderDots, sorting: sorting,
+                                                        destinationGate: destinationGate, onPhase: onPhase)
     }
 }
 

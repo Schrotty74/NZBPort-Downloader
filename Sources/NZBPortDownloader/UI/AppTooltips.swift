@@ -44,13 +44,14 @@ extension NSMenuItem {
 
 @MainActor
 enum WindowOptionsEntry: CaseIterable {
-    case clipboard, categories, indexers, history, settings, about
+    case clipboard, categories, indexers, rss, history, settings, about
 
     var title: String {
         switch self {
         case .clipboard: L("Aus Zwischenablage hinzufügen")
         case .categories: L("Kategorien …")
         case .indexers: L("Suchdienste")
+        case .rss: L("RSS-Abos")
         case .history: L("Downloadverlauf")
         case .settings: L("Einstellungen")
         case .about: L("Über NZBPort Downloader")
@@ -62,6 +63,7 @@ enum WindowOptionsEntry: CaseIterable {
         case .clipboard: "doc.on.clipboard"
         case .categories: "folder"
         case .indexers: "magnifyingglass"
+        case .rss: "dot.radiowaves.up.forward"
         case .history: "clock"
         case .settings: "gearshape"
         case .about: "info.circle"
@@ -73,6 +75,7 @@ enum WindowOptionsEntry: CaseIterable {
         case .clipboard: L("Importiert einen NZBlnk oder kopierte Usenet-Angaben.")
         case .categories: L("Verwaltet Kategorien, Zielordner und Titelregeln.")
         case .indexers: L("Legt fest, welche Dienste in welcher Reihenfolge suchen.")
+        case .rss: L("Verwaltet abonnierte RSS-Feeds deiner Indexer.")
         case .history: L("Öffnet den Verlauf der Downloads.")
         case .settings: L("Öffnet die Einstellungen der App.")
         case .about: L("Zeigt Versionsinformationen und Updates.")

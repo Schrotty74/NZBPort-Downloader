@@ -65,7 +65,7 @@ extension DirectDownloadsModel {
         importingDirectNZB = true
         defer { importingDirectNZB = false }
         do {
-            let file = try await downloadNZB(url)
+            let file = try await fetchLink(url)
             try Task.checkCancellation()
             guard canUseQueue else { return false }
             return queueIntake(DirectIntake(source: .file(file), background: false))
@@ -73,6 +73,12 @@ extension DirectDownloadsModel {
             if !Task.isCancelled { reportIntakeError(error, background: false) }
             return false
         }
+    }
+
+    /// A pasted web link: with the saved key if it is a keyless indexer link, otherwise as given.
+    func fetchLink(_ url: URL) async throws -> NZBFile {
+        if let file = try await settings.indexers.fetchWebLink(url) { return file }
+        return try await downloadNZB(url)
     }
 
     @discardableResult
@@ -202,6 +208,13 @@ extension DirectDownloadsModel {
         catch { notice = Notice(error: error) }
     }
 
+    // shortcut: parses on the main actor, once per finished job; move off-main if large NZBs stall the UI.
+    func declaredSize(for id: UUID) -> Int64? {
+        guard let files = try? DirectNZB(data: store.manifestData(for: id)).files else { return nil }
+        let sizes = files.compactMap(\.declaredBytes)
+        return sizes.count == files.count ? sizes.reduce(0, +) : nil
+    }
+
     func downloadManifest(for id: UUID) async throws -> DirectNZB {
         try await Task.detached(priority: .userInitiated) { [store] in
             try DirectNZB(data: store.manifestData(for: id))
@@ -300,7 +313,7 @@ extension DirectDownloadsModel {
                 recentIntakes[intake.fingerprint] = Date()
                 if let source = intake.watchedSource, settings.trashesImportedNZBs {
                     let bytes = file.data
-                    do { _ = try await Task.detached { try source.moveToTrash(ifUnchanged: bytes) }.value }
+                    do { _ = try await Task.detached { [trashFile] in try source.moveToTrash(ifUnchanged: bytes, using: trashFile) }.value }
                     catch { notice = Notice(error: error) }
                 }
                 if !paused { startNextAutomaticJob() }

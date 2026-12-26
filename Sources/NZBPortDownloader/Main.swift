@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     let loginItem = LoginItemSettings()
     let watcher = WatchedNZBFolderMonitor()
     let mobileAccess = MobileDownloadsAccess()
+    let feeds = RSSFeedMonitor()
     let history = DownloadHistoryController()
     private var receivedExternalInput = false
     private var statusSummary: NSMenuItem?
@@ -59,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             self?.showWindow()
         }
         downloads.onInteractionRequired = { [weak self] in self?.openDownloadOverview() }
+        history.downloadSize = { [weak downloads] in downloads?.declaredSize(for: $0) }
         history.restoreExistingJobs(downloads.jobs)
         downloads.completedReleaseTitles = { [weak history] in history?.completedReleaseTitles ?? [] }
         UNUserNotificationCenter.current().delegate = self
@@ -69,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         watcher.restore()
         mobileAccess.startIfEnabled(downloads: downloads)
         downloads.startNextAutomaticJob()
+        feeds.start(downloads: downloads)
         let eventID = launchEvent?.eventID
         let openingItems = eventID == UInt32(kAEOpenDocuments) || eventID == UInt32(kAEGetURL)
         if !launchedAtLogin, !openingItems {
@@ -135,7 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             window.isReleasedWhenClosed = false
             let hostingView = NSHostingView(rootView: RelayRootView(
                 model: downloads, appearance: appearance, language: language, loginItem: loginItem,
-                watcher: watcher, history: history, mobileAccess: mobileAccess,
+                watcher: watcher, history: history, mobileAccess: mobileAccess, feeds: feeds,
                 applyBackup: { [weak self] in self?.applyBackup($0) },
                 resetSettings: { [weak self] in self?.applyBackup(.standard(), startsOnboarding: true) },
                 resetApp: { [weak self] in self?.resetApp() },
@@ -284,6 +287,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     @objc private func openIndexers() { openPanel(.indexers) }
 
+    @objc private func openFeeds() { openPanel(.rss) }
+
     @objc private func pasteLink() { downloads.pasteLink(background: true) }
 
     @objc private func openHistory() {
@@ -339,6 +344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     private func applyBackup(_ backup: DownloaderSettingsBackup, startsOnboarding: Bool = false) {
         guard downloads.applySettings(backup.usenet) else { return }
+        feeds.forget(except: downloads.settings.rssFeeds)
         backup.writePreferences()
         history.reloadPreference()
         appearance.mode = backup.appearance
@@ -414,6 +420,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
              L("Verwaltet Kategorien, Zielordner und Titelregeln.")),
             (L("Suchdienste"), "magnifyingglass", #selector(openIndexers),
              L("Legt fest, welche Dienste in welcher Reihenfolge suchen.")),
+            (L("RSS-Abos"), "dot.radiowaves.up.forward", #selector(openFeeds),
+             L("Verwaltet abonnierte RSS-Feeds deiner Indexer.")),
             (L("Downloadverlauf"), "clock", #selector(openHistory),
              L("Öffnet den Verlauf der Downloads."))
         ] {

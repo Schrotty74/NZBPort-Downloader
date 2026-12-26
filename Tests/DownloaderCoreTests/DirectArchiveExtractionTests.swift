@@ -519,3 +519,225 @@ func downloadOnlyFollowsMetadataZIPButKeepsPayloadZIPPacked() async throws {
         == ["2020", "Café.Show", "S01E05 - A_New_Day [1080p] - file.mkv"])
     #expect(DownloadSorting.render(rule, values: values, replacesFolderDots: true)?.dropFirst().first == "Café Show")
 }
+
+@Test func preparedRARPublishesWhileAnotherJobIsStillExtracting() async throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let store = DirectDownloadStore(root: root.appendingPathComponent("store"))
+    let engine = DirectDownloadEngine(store: store)
+    let gate = DestinationPublicationGate()
+    let manifest = Data("""
+    <?xml version="1.0" encoding="UTF-8"?>
+    <nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
+      <file poster="a" date="1" subject="sample">
+        <groups><group>alt.binaries.test</group></groups>
+        <segments><segment bytes="1" number="1">id@example.test</segment></segments>
+      </file>
+    </nzb>
+    """.utf8)
+
+    // Job A: blocked inside fake 7zz extracting
+    let destA = root.appendingPathComponent("destA")
+    let jobA = DirectDownloadJob(title: "JobA.2026.1080p", destination: destA)
+    try store.saveManifest(manifest, for: jobA)
+    try fm.createDirectory(at: jobA.downloadOutput, withIntermediateDirectories: true)
+    try Data("archive-a".utf8).write(to: jobA.downloadOutput.appendingPathComponent("a.zip"))
+
+    let started = root.appendingPathComponent("jobA.started")
+    let release = root.appendingPathComponent("jobA.release")
+    let fake7zz = root.appendingPathComponent("fake-7zz")
+    let script = """
+    #!/bin/sh
+    OUT=""
+    for arg in "$@"; do
+      case "$arg" in
+        -o*) OUT="${arg#-o}" ;;
+      esac
+    done
+    touch "$OUT/.started"
+    touch "\(started.path)"
+    while [ ! -f "\(release.path)" ]; do
+      sleep 0.05
+    done
+    printf "from-a" > "$OUT/a.mkv"
+    """
+    try Data(script.utf8).write(to: fake7zz)
+    try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fake7zz.path)
+
+    // Wait: sandbox-exec denies writes outside OUTPUT, so put marker inside a writable OUTPUT?
+    // Use direct DirectArchiveExtraction.finish with fake script? Wait: sandbox-exec writes only inside OUTPUT.
+    // Instead, Job A can write its marker file inside its own staging output directory and poll a read-only release file!
+    let taskA = Task {
+        try await engine.finish(jobA, using: fake7zz, destinationGate: gate)
+    }
+
+    // Job B: completed Direct Unpack (prepared RAR) ready to publish immediately
+    let destB = root.appendingPathComponent("destB")
+    let jobB = DirectDownloadJob(title: "JobB.2026.1080p", destination: destB)
+    try store.saveManifest(manifest, for: jobB)
+    try fm.createDirectory(at: jobB.downloadOutput, withIntermediateDirectories: true)
+    try Data("rar-part1".utf8).write(to: jobB.downloadOutput.appendingPathComponent("b.part1.rar"))
+
+    let preparedScratch = root.appendingPathComponent("preparedB")
+    let preparedOut = preparedScratch.appendingPathComponent("output")
+    try fm.createDirectory(at: preparedOut, withIntermediateDirectories: true)
+    try Data("movie-b".utf8).write(to: preparedOut.appendingPathComponent("b.mkv"))
+    let preparedB = PreparedRARExtraction(firstVolume: "b.part1.rar", output: preparedOut)
+
+    let dummyUnrar = root.appendingPathComponent("dummy-unrar")
+    try fm.createDirectory(at: root, withIntermediateDirectories: true)
+    try Data("#!/bin/sh\nexit 0\n".utf8).write(to: dummyUnrar)
+    try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dummyUnrar.path)
+
+    #expect(engine.canDeliverPreparedRAR(jobB, preparedRAR: preparedB, unrar: dummyUnrar))
+
+    // Wait until Job A has started extracting (its .unpacking-<id>/.started file exists inside destA)
+    let expectedMarker = destA.appendingPathComponent(".unpacking-\(jobA.id.uuidString)/.started")
+    for _ in 0..<100 {
+        if fm.fileExists(atPath: expectedMarker.path) { break }
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    #expect(fm.fileExists(atPath: expectedMarker.path))
+
+    // Job B finishes and delivers to destB WHILE Job A is still blocked in extracting
+    let resultB = try await engine.finish(jobB, using: fake7zz, unrar: dummyUnrar,
+                                          preparedRAR: preparedB, destinationGate: gate)
+    guard case .files(let folderB) = resultB else { Issue.record("Expected files for Job B"); return }
+    #expect(fm.fileExists(atPath: folderB.appendingPathComponent("b.mkv").path))
+    #expect(!fm.fileExists(atPath: destA.appendingPathComponent("JobA.2026.1080p/a.mkv").path))
+
+    // Now release Job A and verify it finishes too
+    try Data("go".utf8).write(to: release)
+    let resultA = try await taskA.value
+    guard case .files(let folderA) = resultA else { Issue.record("Expected files for Job A"); return }
+    #expect(fm.fileExists(atPath: folderA.appendingPathComponent("a.mkv").path))
+}
+
+@Test func canDeliverPreparedRARRejectsPendingOrMixedJobs() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let store = DirectDownloadStore(root: root.appendingPathComponent("store"))
+    let engine = DirectDownloadEngine(store: store)
+    let dummyUnrar = root.appendingPathComponent("dummy-unrar")
+    try fm.createDirectory(at: root, withIntermediateDirectories: true)
+    try Data("#!/bin/sh\nexit 0\n".utf8).write(to: dummyUnrar)
+    try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dummyUnrar.path)
+
+    var job = DirectDownloadJob(title: "Mixed.2026.1080p", destination: root.appendingPathComponent("dest"))
+    try fm.createDirectory(at: job.downloadOutput, withIntermediateDirectories: true)
+    try Data("rar".utf8).write(to: job.downloadOutput.appendingPathComponent("a.part1.rar"))
+    let preparedOut = root.appendingPathComponent("prepared/output")
+    try fm.createDirectory(at: preparedOut, withIntermediateDirectories: true)
+    let prepared = PreparedRARExtraction(firstVolume: "a.part1.rar", output: preparedOut)
+
+    #expect(!engine.canDeliverPreparedRAR(job, preparedRAR: nil, unrar: dummyUnrar))
+    #expect(engine.canDeliverPreparedRAR(job, preparedRAR: prepared, unrar: dummyUnrar))
+
+    job.processingMode = .downloadAndRepair
+    #expect(!engine.canDeliverPreparedRAR(job, preparedRAR: prepared, unrar: dummyUnrar))
+
+    job.processingMode = .standard
+    try Data("zip".utf8).write(to: job.downloadOutput.appendingPathComponent("extra.zip"))
+    #expect(!engine.canDeliverPreparedRAR(job, preparedRAR: prepared, unrar: dummyUnrar))
+}
+
+@Test func destinationGateSerializesConcurrentPublications() async throws {
+    actor Counter {
+        var active = 0
+        var maxActive = 0
+        func enter() {
+            active += 1
+            maxActive = max(maxActive, active)
+        }
+        func leave() { active -= 1 }
+    }
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let gate = DestinationPublicationGate()
+    let counter = Counter()
+
+    func makeJob(_ name: String) throws -> DirectDownloadJob {
+        let job = DirectDownloadJob(title: name, destination: root.appendingPathComponent("dest-\(name)"))
+        try fm.createDirectory(at: job.downloadOutput, withIntermediateDirectories: true)
+        try Data(name.utf8).write(to: job.downloadOutput.appendingPathComponent("\(name).mkv"))
+        return job
+    }
+    let job1 = try makeJob("One")
+    let job2 = try makeJob("Two")
+    let unused = root.appendingPathComponent("unused")
+
+    async let r1 = DirectArchiveExtraction.finish(job1, archives: [], tool: unused, password: nil, destinationGate: gate) { phase in
+        if phase == .checkingDestination {
+            await counter.enter()
+            try? await Task.sleep(for: .milliseconds(150))
+            await counter.leave()
+        }
+    }
+    async let r2 = DirectArchiveExtraction.finish(job2, archives: [], tool: unused, password: nil, destinationGate: gate) { phase in
+        if phase == .checkingDestination {
+            await counter.enter()
+            try? await Task.sleep(for: .milliseconds(150))
+            await counter.leave()
+        }
+    }
+    _ = try await (r1, r2)
+    #expect(await counter.maxActive == 1)
+}
+
+@Test func destinationGateConflictProtectsExistingFileAndKeepsRawFiles() async throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let gate = DestinationPublicationGate()
+    let sharedDest = root.appendingPathComponent("shared")
+    let unused = root.appendingPathComponent("unused")
+
+    var job1 = DirectDownloadJob(title: "Same.Movie.2026", destination: sharedDest)
+    job1.usesExactDestination = true
+    try fm.createDirectory(at: job1.downloadOutput, withIntermediateDirectories: true)
+    try Data("content-one".utf8).write(to: job1.downloadOutput.appendingPathComponent("movie.mkv"))
+
+    var job2 = DirectDownloadJob(title: "Same.Movie.2026", destination: sharedDest)
+    job2.usesExactDestination = true
+    try fm.createDirectory(at: job2.downloadOutput, withIntermediateDirectories: true)
+    let raw2 = job2.downloadOutput.appendingPathComponent("movie.mkv")
+    try Data("content-two-different".utf8).write(to: raw2)
+
+    _ = try await DirectArchiveExtraction.finish(job1, archives: [], tool: unused, password: nil, destinationGate: gate)
+    await #expect(throws: RelayError.self) {
+        try await DirectArchiveExtraction.finish(job2, archives: [], tool: unused, password: nil, destinationGate: gate)
+    }
+    let existing = try Data(contentsOf: sharedDest.appendingPathComponent("movie.mkv"))
+    #expect(String(data: existing, encoding: .utf8) == "content-one")
+    #expect(fm.fileExists(atPath: raw2.path))
+}
+
+@Test func cancelledPublicationWaiterPreservesRawFilesAndReleasesGate() async throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let gate = DestinationPublicationGate()
+    let job = DirectDownloadJob(title: "Retry.Movie.2026", destination: root.appendingPathComponent("dest"))
+    try fm.createDirectory(at: job.downloadOutput, withIntermediateDirectories: true)
+    let raw = job.downloadOutput.appendingPathComponent("movie.mkv")
+    try Data("keep-me".utf8).write(to: raw)
+
+    try await gate.acquire()
+    let waiter = Task {
+        try await DirectArchiveExtraction.finish(job, archives: [], tool: root.appendingPathComponent("unused"),
+                                                 password: nil, destinationGate: gate)
+    }
+    try await Task.sleep(for: .milliseconds(50))
+    waiter.cancel()
+    await #expect(throws: CancellationError.self) { _ = try await waiter.value }
+    await gate.release()
+
+    #expect(fm.fileExists(atPath: raw.path))
+    #expect(!fm.fileExists(atPath: root.appendingPathComponent("dest/Retry.Movie.2026").path))
+    // Gate must still be acquirable after cancellation
+    try await gate.acquire()
+    await gate.release()
+}

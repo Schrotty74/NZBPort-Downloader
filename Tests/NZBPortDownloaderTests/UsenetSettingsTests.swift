@@ -316,8 +316,8 @@ import Testing
     legacyBackup["usenet"] = legacySettings
     let legacyData = try JSONSerialization.data(withJSONObject: legacyBackup)
     #expect(try DownloaderSettingsBackup.decode(legacyData).usenet.asksAboutMultipleFollowUpNZBs)
-    #expect(!restored.preview.contains(code))
-    #expect(restored.preview.contains("8766"))
+    #expect(!restored.preview(encrypted: false).contains(code))
+    #expect(restored.preview(encrypted: false).contains("8766"))
     access.restoreConfiguration(.init(enabled: false, port: 8765, accessCode: ""), downloads: downloads)
     access.restoreConfiguration(restored.mobileAccess, downloads: downloads)
     #expect(MobileDownloadsAccess(defaults: defaults).configuration == configured)
@@ -719,13 +719,14 @@ func directSearchMigratesBuild94SettingsAndPersistsItsPosition(_ legacyEnabled: 
     legacy["directSearchEnabled"] = legacyEnabled
     var indexers = try JSONDecoder().decode(DirectIndexerSettings.self,
                                             from: JSONSerialization.data(withJSONObject: legacy))
-    #expect(Array(indexers.preferences.order.prefix(2)) == [.nzbKing, .nzbIndex])
+    // "NZBKing" was removed; saved settings and backups that name it still load.
+    #expect(indexers.preferences.order.first == .nzbIndex)
     #expect(indexers.preferences.order.last == .directSearch)
     #expect(indexers.preferences.disabled.contains(.directSearch) == (legacyEnabled != true))
     #expect(indexers.preferences.disabled.contains(.nzbIndex))
     indexers.preferences.move(.directSearch, by: -1)
     indexers.preferences.setEnabled(true, for: .directSearch)
-    indexers.configureForOnboarding([.nzbKing], keepingSavedCredentials: indexers)
+    indexers.configureForOnboarding([.binSearch], keepingSavedCredentials: indexers)
     #expect(!indexers.preferences.disabled.contains(.directSearch))
     let saved = try JSONEncoder().encode(indexers)
     #expect(try JSONDecoder().decode(DirectIndexerSettings.self, from: saved) == indexers)

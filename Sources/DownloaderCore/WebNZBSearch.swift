@@ -1,23 +1,19 @@
 import Foundation
 
-/// Follows the providers' public search forms; no embedded browser or JavaScript.
+/// Follows the public BinSearch form; no embedded browser or JavaScript.
 actor WebNZBSearch: NZBSearchProvider {
-    enum Provider: Sendable { case king, binsearch }
-    let provider: Provider
     let transport: any HTTPTransport
 
-    nonisolated var name: String { provider == .king ? "NZBKing" : "BinSearch" }
+    nonisolated var name: String { "BinSearch" }
 
-    init(provider: Provider, transport: any HTTPTransport) {
-        self.provider = provider
+    init(transport: any HTTPTransport) {
         self.transport = transport
     }
 
     func resolve(_ link: NZBLink) async throws -> URL {
-        let origin = URL(string: provider == .king ? "https://www.nzbking.com/" : "https://www.binsearch.info/")!
-        var search = URLComponents(url: provider == .king ? origin : origin.appendingPathComponent("search"), resolvingAgainstBaseURL: false)!
-        search.queryItems = [URLQueryItem(name: "q", value: link.header)]
-        if provider == .binsearch { search.queryItems?.append(URLQueryItem(name: "max", value: "25")) }
+        let origin = URL(string: "https://www.binsearch.info/")!
+        var search = URLComponents(url: origin.appendingPathComponent("search"), resolvingAgainstBaseURL: false)!
+        search.queryItems = [URLQueryItem(name: "q", value: link.header), URLQueryItem(name: "max", value: "25")]
         var request = URLRequest(url: search.url!)
         request.timeoutInterval = 15
         request.setValue("text/html", forHTTPHeaderField: "Accept")
@@ -34,21 +30,8 @@ actor WebNZBSearch: NZBSearchProvider {
             throw RelayError.message("The search response exceeds the supported size.")
         }
         let tags = SearchHTML.tags(in: String(decoding: response.data, as: UTF8.self))
-        let result = provider == .king ? kingDownload(tags, origin: origin) : binsearchDownload(tags, origin: origin)
-        guard let result else { throw RelayError.message("No download link was found in the search response.") }
+        guard let result = binsearchDownload(tags, origin: origin) else { throw RelayError.message("No download link was found in the search response.") }
         return result
-    }
-
-    private func kingDownload(_ tags: [SearchHTML.Tag], origin: URL) -> URL? {
-        for tag in tags where !tag.isClosing && tag.name == "a" {
-            guard let href = tag.attributes["href"],
-                  let url = URL(string: href, relativeTo: origin)?.absoluteURL,
-                  url.scheme == "https", url.host == origin.host,
-                  url.user == nil, url.password == nil,
-                  url.path.hasPrefix("/nzb:") else { continue }
-            return url
-        }
-        return nil
     }
 
     private func binsearchDownload(_ tags: [SearchHTML.Tag], origin: URL) -> URL? {

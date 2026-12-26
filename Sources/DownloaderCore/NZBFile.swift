@@ -41,6 +41,7 @@ public struct NZBFile: Sendable, Identifiable {
         }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 25)
         request.setValue("application/x-nzb, application/xml, text/xml, */*;q=0.1", forHTTPHeaderField: "Accept")
+        request.setValue(NewznabClient.userAgent, forHTTPHeaderField: "User-Agent")
         let bytes: URLSession.AsyncBytes
         let response: URLResponse
         do {
@@ -106,7 +107,7 @@ public struct NZBFile: Sendable, Identifiable {
     }
 }
 
-private final class NZBDownloadRedirectDelegate: NSObject, URLSessionTaskDelegate {
+final class NZBDownloadRedirectDelegate: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(request.url.map(NZBFile.isHTTPSDownloadURL) == true ? request : nil)

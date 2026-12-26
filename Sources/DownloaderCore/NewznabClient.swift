@@ -101,6 +101,33 @@ public actor NewznabClient: NZBSearchProvider {
         }
     }
 
+    /// A link copied from the provider's website carries no key and only works in a logged-in browser,
+    /// so the NZB is fetched through the API with the saved key. Returns nil for every other link.
+    public func fetchWebLink(_ url: URL) async throws -> NZBFile? {
+        guard !apiKey.isEmpty, let c = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              c.scheme?.lowercased() == "https", let host = c.host?.lowercased(),
+              host == endpoint.host || (service == .treasureMaps && host == Self.fileHost),
+              c.user == nil, c.password == nil, c.port == nil,
+              c.queryItems?.contains(where: { ["r", "apikey", "api_token"].contains($0.name) }) != true else { return nil }
+        let path = c.path.split(separator: "/").map(String.init)
+        guard (2...3).contains(path.count), ["getnzb", "details"].contains(path[0]), isValidIdentifier(path[1]) else { return nil }
+        let request = try makeRequest([("t", "get"), ("id", path[1]), ("apikey", apiKey)],
+                                      accept: "application/x-nzb, application/xml, text/xml")
+        let result = try await perform(request, failure: "The search service could not download the NZB file.")
+        try Self.checkDownload(status: result.status)
+        // The job is named after the release: as the server says, else as the link says, else by its ID.
+        let sent = result.filename.flatMap { $0.lowercased().hasSuffix(".nzb") && $0.count > 4 ? $0 : nil }
+        let linked = path.count == 3 ? path[2] : path[1]
+        return try NZBFile(data: result.data, filename: sent ?? (linked.lowercased().hasSuffix(".nzb") ? linked : linked + ".nzb"))
+    }
+
+    private static func checkDownload(status: Int) throws {
+        if status == 429 { throw RelayError.message("The download limit of the search service is reached. Try again later.") }
+        guard (200..<300).contains(status) else {
+            throw RelayError.message("The search service could not download the NZB file.")
+        }
+    }
+
     /// API-key-bearing NZB URLs are fetched here; callers receive the NZB bytes, never that URL.
     public func fetchIfApplicable(_ download: URL) async throws -> NZBFile? {
         let identifier: String
@@ -123,9 +150,7 @@ public actor NewznabClient: NZBSearchProvider {
         request.setValue("application/x-nzb, application/xml, text/xml", forHTTPHeaderField: "Accept")
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
         let result = try await perform(request, failure: "The search service could not download the NZB file.")
-        guard (200..<300).contains(result.status) else {
-            throw RelayError.message("The search service could not download the NZB file.")
-        }
+        try Self.checkDownload(status: result.status)
         return try NZBFile(data: result.data, filename: identifier + ".nzb")
     }
 
@@ -164,6 +189,21 @@ public actor NewznabClient: NZBSearchProvider {
               target.user == nil, target.password == nil, target.port == nil, target.fragment == nil
         else { return false }
         return true
+    }
+
+    static func allowsTreasureMapsRedirect(from original: URL?, to destination: URL?) -> Bool {
+        guard let original, let destination,
+              let source = URLComponents(url: original, resolvingAgainstBaseURL: false),
+              let target = URLComponents(url: destination, resolvingAgainstBaseURL: false),
+              source.scheme == "https", source.host == "treasure-maps.com", source.path == "/api",
+              source.queryItems?.contains(URLQueryItem(name: "t", value: "get")) == true,
+              target.scheme == "https", target.host == fileHost, target.path == "/getnzb",
+              target.user == nil, target.password == nil, target.port == nil, target.fragment == nil,
+              let items = target.queryItems else { return false }
+        return ["id", "r"].allSatisfy { name in
+            let values = items.filter { $0.name == name }
+            return values.count == 1 && values[0].value?.isEmpty == false
+        }
     }
 
     static func allowsDrunkenSlugRedirect(from original: URL?, to destination: URL?) -> Bool {
@@ -262,7 +302,9 @@ private struct NewznabTransport: HTTPTransport {
         defer { session.finishTasksAndInvalidate() }
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw RelayError.message("The service did not return an HTTP response.") }
-        return HTTPResult(data: data, status: http.statusCode)
+        // Without the header, the suggested name is only derived from the address.
+        let named = http.value(forHTTPHeaderField: "Content-Disposition") == nil ? nil : http.suggestedFilename
+        return HTTPResult(data: data, status: http.statusCode, filename: named)
     }
 }
 
@@ -274,6 +316,7 @@ private final class NewznabRedirectDelegate: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         let allowed = switch service {
+        case .treasureMaps: NewznabClient.allowsTreasureMapsRedirect(from: task.originalRequest?.url, to: request.url)
         case .newzBay: NewznabClient.allowsNewzBayRedirect(from: task.originalRequest?.url, to: request.url)
         case .ninjaCentral: NewznabClient.allowsNinjaRedirect(from: task.originalRequest?.url, to: request.url)
         case .drunkenSlug: NewznabClient.allowsDrunkenSlugRedirect(from: task.originalRequest?.url, to: request.url)
@@ -283,22 +326,23 @@ private final class NewznabRedirectDelegate: NSObject, URLSessionTaskDelegate {
     }
 }
 
-private struct NewznabRSSItem {
+struct NewznabRSSItem {
     var title = ""
     var enclosure: URL?
     var link = ""
     var guid = ""
     var guidAttribute: String?
+    var pubDate = ""
 }
 
-private struct NewznabRSSResult {
+struct NewznabRSSResult {
     var items: [NewznabRSSItem] = []
     var apiError = false
     var validXML = false
     var apiErrorCode: String?
 }
 
-private extension NewznabRSSItem {
+extension NewznabRSSItem {
     func identifier(host: String, allowUUID: Bool = false, allowLongHex: Bool = false) -> String? {
         for raw in [guidAttribute, guid].compactMap({ $0 }) {
             let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -328,7 +372,7 @@ private enum NewznabClientIdentifier {
     }
 }
 
-private final class NewznabRSSParser: NSObject, XMLParserDelegate {
+final class NewznabRSSParser: NSObject, XMLParserDelegate {
     private var result = NewznabRSSResult()
     private var current: NewznabRSSItem?
     private var elements: [String] = []
@@ -371,6 +415,7 @@ private final class NewznabRSSParser: NSObject, XMLParserDelegate {
         if elements == ["rss", "channel", "item", "title"] { current?.title += string }
         if elements == ["rss", "channel", "item", "guid"] { current?.guid += string }
         if elements == ["rss", "channel", "item", "link"] { current?.link += string }
+        if elements == ["rss", "channel", "item", "pubDate"] { current?.pubDate += string }
     }
 
     func parser(_ parser: XMLParser, foundCDATA data: Data) { self.parser(parser, foundCharacters: String(decoding: data, as: UTF8.self)) }

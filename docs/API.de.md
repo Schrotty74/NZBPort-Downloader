@@ -41,7 +41,7 @@ Die API liest das Entpackpasswort aus diesem XML-Element. `filename` gibt den Da
 
 ## NZBlnk hinzufügen
 
-Sende `POST /api/jobs` mit `Content-Type: application/json`. Das JSON-Objekt enthält `link` und optional `category`. Die App sucht die NZB mit den eingerichteten Suchdiensten. Die JSON-Anfrage darf bis zu 16 KiB groß sein.
+Sende `POST /api/jobs` mit `Content-Type: application/json`. Das JSON-Objekt enthält `link` und optional `category`. Die App sucht die NZB mit den eingerichteten Suchdiensten. `link` darf auch ein direkter HTTPS-Link zu einer NZB-Datei sein, den die App dann herunterlädt. Die JSON-Anfrage darf bis zu 16 KiB groß sein.
 
 ```json
 {

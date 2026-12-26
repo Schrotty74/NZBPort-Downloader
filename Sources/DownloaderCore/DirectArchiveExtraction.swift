@@ -1,5 +1,66 @@
 import Foundation
 
+public actor DestinationPublicationGate {
+    private var locked = false
+    private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, any Error>)] = []
+
+    public init() {}
+
+    public func acquire() async throws {
+        try Task.checkCancellation()
+        if !locked {
+            locked = true
+            return
+        }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                if !locked {
+                    locked = true
+                    continuation.resume()
+                } else if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                } else {
+                    waiters.append((id, continuation))
+                }
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(id) }
+        }
+        if Task.isCancelled {
+            release()
+            throw CancellationError()
+        }
+    }
+
+    private func cancelWaiter(_ id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+        let waiter = waiters.remove(at: index)
+        waiter.continuation.resume(throwing: CancellationError())
+    }
+
+    public func release() {
+        if !waiters.isEmpty {
+            let next = waiters.removeFirst()
+            next.continuation.resume()
+        } else {
+            locked = false
+        }
+    }
+
+    public nonisolated func withLock<T: Sendable>(_ operation: () async throws -> T) async throws -> T {
+        try await acquire()
+        do {
+            let result = try await operation()
+            await release()
+            return result
+        } catch {
+            await release()
+            throw error
+        }
+    }
+}
+
 enum DirectArchiveExtraction {
     static let videoExtensions: Set<String> = ["avi", "m2ts", "m4v", "mkv", "mov", "mp4", "mpeg", "mpg", "ts", "webm", "wmv"]
 
@@ -25,7 +86,9 @@ enum DirectArchiveExtraction {
     static func finish(_ job: DirectDownloadJob, archives: [URL], tool: URL, unrar: URL? = nil,
                        preparedRAR: PreparedRARExtraction? = nil, password: String?,
                        keepNFO: Bool = false, extensionFilter: DownloadExtensionFilter = .init(),
-                       replacesFolderDots: Bool = false, sorting: DownloadSorting = .init(), onPhase: DirectDownloadEngine.ProcessingProgress? = nil) async throws -> DirectDownloadEngine.Completion {
+                       replacesFolderDots: Bool = false, sorting: DownloadSorting = .init(),
+                       destinationGate: DestinationPublicationGate? = nil,
+                       onPhase: DirectDownloadEngine.ProcessingProgress? = nil) async throws -> DirectDownloadEngine.Completion {
         let fm = FileManager.default
         let rawPath = (job.downloadWorkspace ?? job.downloadOutput).resolvingSymlinksInPath().path
         func isOutsideRawFiles(_ destination: URL) -> Bool {
@@ -35,8 +98,15 @@ enum DirectArchiveExtraction {
         try fm.createDirectory(at: job.destination, withIntermediateDirectories: true)
         let inputs = try fm.contentsOfDirectory(at: job.downloadOutput, includingPropertiesForKeys: [.fileSizeKey])
         let downloadVolume = job.downloadOutput.deletingLastPathComponent()
+        let preparedOnly = preparedRAR != nil
+            && unrar != nil
+            && archives.count == 1
+            && archives[0].pathExtension.lowercased() == "rar"
+            && archives[0].lastPathComponent == preparedRAR?.firstVolume
         let extractsOnDownloadVolume = !archives.isEmpty
-            && canStageOnDownloadVolume(downloadVolume, insteadOf: job.destination, inputs: inputs)
+            && (preparedOnly
+                ? isDifferentVolume(downloadVolume, job.destination)
+                : canStageOnDownloadVolume(downloadVolume, insteadOf: job.destination, inputs: inputs))
         let stagingRoot = extractsOnDownloadVolume ? downloadVolume : job.destination
         let staging = try prepareStaging(in: stagingRoot, label: "unpacking", job: job)
         defer { try? fm.removeItem(at: staging) }
@@ -114,21 +184,28 @@ enum DirectArchiveExtraction {
             publicationRoot = destination
             publicationSource = staging
         }
-        await onPhase?(.checkingDestination)
-        guard isOutsideRawFiles(destination), isOutsideRawFiles(publicationRoot) else {
-            throw RelayError.message("The extraction destination is already occupied.")
+        func publish() async throws {
+            await onPhase?(.checkingDestination)
+            guard isOutsideRawFiles(destination), isOutsideRawFiles(publicationRoot) else {
+                throw RelayError.message("The extraction destination is already occupied.")
+            }
+            let moves = try publicationPlan(publicationSource, at: publicationRoot)
+            guard moves.allSatisfy({ isOutsideRawFiles($0.target) }) else {
+                throw RelayError.message("The extraction destination is already occupied.")
+            }
+            if !moves.isEmpty, extractsOnDownloadVolume {
+                await onPhase?(.copyingToDestination)
+                let transfer = try prepareStaging(in: job.destination, label: "publishing", job: job)
+                defer { try? fm.removeItem(at: transfer) }
+                try applyPublication(moves, via: transfer)
+            } else {
+                try applyPublication(moves)
+            }
         }
-        let moves = try publicationPlan(publicationSource, at: publicationRoot)
-        guard moves.allSatisfy({ isOutsideRawFiles($0.target) }) else {
-            throw RelayError.message("The extraction destination is already occupied.")
-        }
-        if !moves.isEmpty, extractsOnDownloadVolume {
-            await onPhase?(.copyingToDestination)
-            let transfer = try prepareStaging(in: job.destination, label: "publishing", job: job)
-            defer { try? fm.removeItem(at: transfer) }
-            try applyPublication(moves, via: transfer)
+        if let destinationGate {
+            try await destinationGate.withLock(publish)
         } else {
-            try applyPublication(moves)
+            try await publish()
         }
         return .files(destination)
     }
@@ -155,13 +232,16 @@ enum DirectArchiveExtraction {
 
     static func finishWithoutUnpacking(_ job: DirectDownloadJob, archives: [URL], tool: URL, par2: URL?,
                                        password: String?, replacesFolderDots: Bool,
+                                       destinationGate: DestinationPublicationGate? = nil,
                                        onPhase: DirectDownloadEngine.ProcessingProgress?) async throws
         -> DirectDownloadEngine.Completion {
         let fm = FileManager.default
         let inputs = try fm.contentsOfDirectory(at: job.downloadOutput,
                                                 includingPropertiesForKeys: [.fileSizeKey])
         try fm.createDirectory(at: job.destination, withIntermediateDirectories: true)
-        let staging = try prepareStaging(in: job.destination, label: "publishing", job: job)
+        let downloadVolume = job.downloadOutput.deletingLastPathComponent()
+        let stagesOnDownloadVolume = canStageOnDownloadVolume(downloadVolume, insteadOf: job.destination, inputs: inputs)
+        let staging = try prepareStaging(in: stagesOnDownloadVolume ? downloadVolume : job.destination, label: "publishing", job: job)
         defer { try? fm.removeItem(at: staging) }
         let payload = staging.appendingPathComponent("payload", isDirectory: true)
         try fm.createDirectory(at: payload, withIntermediateDirectories: false)
@@ -197,8 +277,23 @@ enum DirectArchiveExtraction {
         guard outputPath != rawPath, !outputPath.hasPrefix(rawPath + "/") else {
             throw RelayError.message("The extraction destination is already occupied.")
         }
-        await onPhase?(.checkingDestination)
-        try applyPublication(publicationPlan(payload, at: destination))
+        func publish() async throws {
+            await onPhase?(.checkingDestination)
+            let moves = try publicationPlan(payload, at: destination)
+            if !moves.isEmpty, stagesOnDownloadVolume {
+                await onPhase?(.copyingToDestination)
+                let transfer = try prepareStaging(in: job.destination, label: "publishing", job: job)
+                defer { try? fm.removeItem(at: transfer) }
+                try applyPublication(moves, via: transfer)
+            } else {
+                try applyPublication(moves)
+            }
+        }
+        if let destinationGate {
+            try await destinationGate.withLock(publish)
+        } else {
+            try await publish()
+        }
         return .files(destination)
     }
 
@@ -285,11 +380,16 @@ enum DirectArchiveExtraction {
         return .chooseFollowNZB(options)
     }
 
-    private static func canStageOnDownloadVolume(_ download: URL, insteadOf destination: URL, inputs: [URL]) -> Bool {
+    private static func isDifferentVolume(_ first: URL, _ second: URL) -> Bool {
         let fm = FileManager.default
-        guard let localDevice = try? fm.attributesOfItem(atPath: download.path)[.systemNumber] as? NSNumber,
-              let destinationDevice = try? fm.attributesOfItem(atPath: destination.path)[.systemNumber] as? NSNumber,
-              localDevice != destinationDevice,
+        guard let firstDevice = try? fm.attributesOfItem(atPath: first.path)[.systemNumber] as? NSNumber,
+              let secondDevice = try? fm.attributesOfItem(atPath: second.path)[.systemNumber] as? NSNumber
+        else { return false }
+        return firstDevice != secondDevice
+    }
+
+    private static func canStageOnDownloadVolume(_ download: URL, insteadOf destination: URL, inputs: [URL]) -> Bool {
+        guard isDifferentVolume(download, destination),
               var available = (try? download.resourceValues(forKeys: [.volumeAvailableCapacityKey]))?.volumeAvailableCapacity
         else { return false }
         for file in inputs {

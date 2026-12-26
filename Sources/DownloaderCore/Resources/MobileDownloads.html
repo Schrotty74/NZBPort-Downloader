@@ -130,10 +130,10 @@
       <section class="panel" aria-labelledby="add-heading">
         <h2 id="add-heading" data-i18n="addHeading">Add a download</h2>
         <form id="link-form">
-          <label for="link-input" data-i18n="linkLabel">NZBlnk or Usenet post details</label>
+          <label for="link-input" data-i18n="linkLabel">NZBlnk, NZB link or Usenet post details</label>
           <textarea id="link-input" name="link" rows="3" maxlength="16000" autocomplete="off" autocapitalize="off" spellcheck="false"
                     aria-describedby="link-hint" required></textarea>
-          <p id="link-hint" class="form-note" data-i18n="linkHint">Paste a link or the Group, Header and Password lines. You can add a Release: line with the name.</p>
+          <p id="link-hint" class="form-note" data-i18n="linkHint">Paste an NZBlnk, an HTTPS link to an NZB file, or the Group, Header and Password lines. You can add a Release: line with the name.</p>
           <label for="link-category" data-i18n="categoryLabel">Category</label>
           <select id="link-category" name="category"></select>
           <button class="submit" type="submit" data-i18n="addLink">Add link</button>
@@ -253,15 +253,15 @@
         en: {
           title: "Downloads", subtitle: "Add a link or NZB file to your Mac’s download queue.",
           accessHeading: "Connect to your Mac", accessCode: "Access code", rememberCode: "Remember on this device", signOut: "Sign out",
-          connect: "Connect", shortcut: "Download Shortcut", addHeading: "Add a download", linkLabel: "NZBlnk or Usenet post details", categoryLabel: "Category",
-          linkHint: "Paste a link or the Group, Header and Password lines. You can add a Release: line with the name.",
+          connect: "Connect", shortcut: "Download Shortcut", addHeading: "Add a download", linkLabel: "NZBlnk, NZB link or Usenet post details", categoryLabel: "Category",
+          linkHint: "Paste an NZBlnk, an HTTPS link to an NZB file, or the Group, Header and Password lines. You can add a Release: line with the name.",
           addLink: "Search and add", fileLabel: "NZB file", addFile: "Upload NZB", queueHeading: "Queue", refresh: "Refresh",
           loading: "Loading queue…", auto: "Automatic", standard: "Standard folder", empty: "Your queue is empty.",
           pauseQueue: "Pause queue", resumeQueue: "Resume queue", queuePaused: "Queue paused",
           progress: "{value}% complete", pause: "Pause", resume: "Resume", paused: "Paused", waiting: "Waiting",
           downloading: "Downloading", unpacking: "Unpacking", sorting: "Sorting", complete: "Complete", failed: "Failed",
           unknown: "{status}", connected: "Connected to your Mac.", badCode: "That access code was not accepted. Try again.",
-          noConnection: "Could not reach your Mac. Check the local address and try again.", invalidLink: "Paste an NZBlnk or Usenet post details.",
+          noConnection: "Could not reach your Mac. Check the local address and try again.", invalidLink: "Paste an NZBlnk, an NZB link or Usenet post details.",
           chooseFile: "Choose an NZB file.", nzbOnly: "Choose a file ending in .nzb.",
           added: "Download added to the queue.", addFailed: "Could not add the download.", queueFailed: "Could not load the queue.",
           actionFailed: "Could not update this download.", working: "Sending…",
@@ -281,15 +281,15 @@
         de: {
           title: "Downloads", subtitle: "Füge einen Link oder eine NZB-Datei zur Warteschlange auf deinem Mac hinzu.",
           accessHeading: "Mit deinem Mac verbinden", accessCode: "Zugangscode", rememberCode: "Auf diesem Gerät merken", signOut: "Abmelden",
-          connect: "Verbinden", shortcut: "Kurzbefehl laden", addHeading: "Download hinzufügen", linkLabel: "NZBlnk oder Usenet-Angaben", categoryLabel: "Kategorie",
-          linkHint: "Füge einen Link oder die Zeilen Group, Header und Passwort ein. Den Namen kannst du in einer Zeile mit Release: ergänzen.",
+          connect: "Verbinden", shortcut: "Kurzbefehl laden", addHeading: "Download hinzufügen", linkLabel: "NZBlnk, NZB-Link oder Usenet-Angaben", categoryLabel: "Kategorie",
+          linkHint: "Füge einen NZBlnk, einen HTTPS-Link zu einer NZB-Datei oder die Zeilen Group, Header und Passwort ein. Den Namen kannst du in einer Zeile mit Release: ergänzen.",
           addLink: "Suchen und hinzufügen", fileLabel: "NZB-Datei", addFile: "NZB hochladen", queueHeading: "Warteschlange", refresh: "Aktualisieren",
           loading: "Warteschlange wird geladen …", auto: "Automatisch", standard: "Standardordner", empty: "Die Warteschlange ist leer.",
           pauseQueue: "Warteschlange pausieren", resumeQueue: "Warteschlange fortsetzen", queuePaused: "Warteschlange pausiert",
           progress: "{value}% abgeschlossen", pause: "Pausieren", resume: "Fortsetzen", paused: "Pausiert", waiting: "Wartet",
           downloading: "Lädt herunter", unpacking: "Entpackt", sorting: "Sortiert ein", complete: "Abgeschlossen", failed: "Fehlgeschlagen",
           unknown: "{status}", connected: "Mit deinem Mac verbunden.", badCode: "Der Zugangscode wurde nicht angenommen. Versuche es erneut.",
-          noConnection: "Dein Mac ist nicht erreichbar. Prüfe die lokale Adresse und versuche es erneut.", invalidLink: "Füge einen NZBlnk oder Usenet-Angaben ein.",
+          noConnection: "Dein Mac ist nicht erreichbar. Prüfe die lokale Adresse und versuche es erneut.", invalidLink: "Füge einen NZBlnk, NZB-Link oder Usenet-Angaben ein.",
           chooseFile: "Wähle eine NZB-Datei aus.", nzbOnly: "Wähle eine Datei mit der Endung .nzb aus.",
           added: "Download wurde zur Warteschlange hinzugefügt.", addFailed: "Download konnte nicht hinzugefügt werden.", queueFailed: "Warteschlange konnte nicht geladen werden.",
           actionFailed: "Download konnte nicht aktualisiert werden.", working: "Wird gesendet …",

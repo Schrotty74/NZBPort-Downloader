@@ -101,6 +101,19 @@ import Testing
     #expect(try await request("/api/jobs", data: link, type: "application/json", authorized: false).0 == 401)
     #expect(try await request("/api/jobs", data: link, type: "application/json").0 == 201)
     #expect(try await request("/api/jobs", data: link, type: "application/json").0 == 409)
+    model.downloadNZB = { url in
+        guard url.host() == "nzb.example" else { throw URLError(.badURL) }
+        return try NZBFile(directDownloadData: Data("""
+            <nzb><file subject="&quot;a.bin&quot;"><groups><group>a.b</group></groups>
+            <segments><segment bytes="1" number="1">a@b</segment></segments></file></nzb>
+            """.utf8), filename: "Https.nzb")
+    }
+    let https = Data(#"{"link":" https://nzb.example/Https.nzb ","category":"default"}"#.utf8)
+    #expect(try await request("/api/jobs", data: https, type: "application/json").0 == 201)
+    let added = try #require(model.jobs.first { $0.title == "Https" })
+    #expect(try await request("/api/jobs/\(added.id)/remove", data: Data()).0 == 200)
+    let broken = Data(#"{"link":"https://other.example/x.nzb","category":"default"}"#.utf8)
+    #expect(try await request("/api/jobs", data: broken, type: "application/json").0 == 422)
     let job = try #require(model.jobs.first)
     #expect(job.category == "series" && job.state == .paused)
     let autoState = try await request("/api/state")

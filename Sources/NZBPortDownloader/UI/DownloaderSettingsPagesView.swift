@@ -19,6 +19,7 @@ struct DownloaderSettingsPageContent: View {
     let loginItem: LoginItemSettings
     let watcher: WatchedNZBFolderMonitor
     let mobileAccess: MobileDownloadsAccess
+    let feeds: RSSFeedMonitor
     let applyBackup: (DownloaderSettingsBackup) -> Void
     let resetSettings: () -> Void
     let resetApp: () -> Void
@@ -33,7 +34,7 @@ struct DownloaderSettingsPageContent: View {
             case .indexers:
                 DirectIndexerSettingsView(model: model, draft: model.settings.indexers, close: goBack,
                                           reportOverflow: reportOverflow)
-            case .archiveExtraction, .fileExtensions, .sorting, .setup, .backup, .mobileAccess, .about:
+            case .archiveExtraction, .fileExtensions, .sorting, .setup, .backup, .mobileAccess, .rss, .about:
                 ScrollView {
                     settingsBody
                         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -64,6 +65,8 @@ struct DownloaderSettingsPageContent: View {
             if let notice = model.notice, notice.isError { Text(notice.text).foregroundStyle(.secondary) }
         case .mobileAccess:
             MobileDownloadsSettingsView(access: mobileAccess, downloads: model)
+        case .rss:
+            RSSFeedsSettingsView(model: model, monitor: feeds)
         case .about:
             DownloaderAboutView()
         case .categories, .indexers:
