@@ -24,6 +24,8 @@
 - Automatische Deobfuskierung stellt verschleierte Dateinamen im Standard- und Reparaturmodus wieder her. Die App erkennt PAR2-Dateien anhand ihres Headers, übernimmt passende Dateinamen aus den PAR2-Metadaten und greift bei Dateien ohne bekannte Endung auf Dateisignaturen (u. a. MKV, MP4, AVI, RAR, 7z, ZIP und NZB) zurück. Im Modus „Nur herunterladen“ bleiben die Dateinamen unverändert.
 
 - Neue Aufträge lassen sich pausiert hinzufügen, damit du die Warteschlange vor dem Start prüfen kannst. Pausiere einzelne Aufträge oder die ganze Warteschlange und setze sie später fort. Unfertige Aufträge lassen sich nach Bestätigung entfernen.
+- Gib Aufträgen eine Priorität von **Niedrig**, **Normal**, **Hoch** oder **Sofort** und benenne sie bei Bedarf um.
+- Vor doppelten Downloads und Varianten eines Releases warnt die App. Du entscheidest, ob sie den Auftrag trotzdem hinzufügt. Mit **Korrigierte Releases zulassen** kommt die erste als PROPER, REAL oder REPACK erkannte Korrektur ohne Variantenwarnung durch.
 - Gleichzeitig laufende Downloads teilen sich das Verbindungslimit pro Server. Direct Unpack kann für mehrere Aufträge bis zur eingestellten Anzahl laufen. Die übrige Nachbearbeitung folgt der Auftragsreihenfolge.
 - Abgeschlossene Aufträge verschwinden aus der aktiven Liste und bleiben im Verlauf. Den Status der Warteschlange siehst du in der Menüleiste. Für fertige und fehlgeschlagene Aufträge kannst du macOS-Mitteilungen einschalten.
 - Der Verlauf lässt sich in einem eigenen Fenster öffnen und in der Größe anpassen. Über das Menü kannst du Einträge nach einer Bestätigung löschen. Heruntergeladene Dateien bleiben dabei erhalten. Größe und Position des Hauptfensters werden nach einer manuellen Größenänderung beim nächsten Start wiederhergestellt.
@@ -44,6 +46,8 @@
 - Das App-Icon passt sich der Systemdarstellung an. Im Hauptfenster und in der Menüleiste erscheint dasselbe Download-Motiv.
 - Mit Autostart erscheint die App bei der Anmeldung in der Menüleiste. Das Hauptfenster bleibt geschlossen.
 - Die Oberfläche ist auf Deutsch und Englisch verfügbar und kann der Systemsprache folgen. Du kannst ein Farbschema und eine helle oder dunkle Darstellung wählen oder die Systemdarstellung übernehmen.
+- Unter **Über NZBPort Downloader** siehst du die Version und suchst auf GitHub nach Updates, auf Wunsch auch nach Vorabversionen. Neue Versionen lädst du selbst herunter.
+- **Tooltips anzeigen** blendet Hinweise zu den Bedienelementen ein oder aus.
 - Du kannst Einstellungen als JSON sichern, vor dem Wiederherstellen eine Vorschau ansehen oder die Einstellungen zurücksetzen. Die Sicherung enthält Kategorien, Sortiervorlagen, Dateifilter, die Konfiguration des Handy-Zugriffs und weitere Einstellungen. Server- und Suchdienst-Zugangsdaten werden lokal gespeichert. Bewahre Sicherungen privat auf, denn sie können diese Zugangsdaten im Klartext enthalten.
 - Du kannst nur die Konfiguration oder die ganze App zurücksetzen. Der vollständige Reset leert Warteschlange, Verlauf und Cache und startet die Einrichtung. Fertige Downloads bleiben auf dem Datenträger.
 

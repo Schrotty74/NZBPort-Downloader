@@ -24,6 +24,8 @@
 - Automatic deobfuscation restores filenames for obfuscated uploads in standard and repair modes. The app detects PAR2 files by their header, renames matching files from PAR2 metadata, and falls back to file signatures (such as MKV, MP4, AVI, RAR, 7z, ZIP and NZB) when names still lack a recognized extension. Download-only mode leaves filenames unchanged.
 
 - Add new jobs in a paused state if you want to review the queue before downloading. Pause or resume individual jobs or the entire queue. Remove unfinished jobs with confirmation.
+- Set a job’s priority to **Low**, **Normal**, **High** or **Force**, and rename it if needed.
+- The app warns you about duplicate downloads and variants of a release, and you decide whether to add the job anyway. With **Allow corrected releases** on, the first correction recognized as PROPER, REAL or REPACK is added without a variant warning.
 - Server connection limits are shared across overlapping downloads. Direct Unpack can run for multiple jobs within the configured limit. Other post-processing follows queue order.
 - Completed jobs leave the active queue and remain in the history. You can see queue status in the menu bar and enable macOS notifications for completed and failed jobs.
 - The history opens in a resizable window. Clear it from the menu after confirmation; this removes history entries and leaves downloaded files in place. The main window restores its size and position after you resize it.
@@ -45,6 +47,8 @@
 - On first launch, configure multiple Usenet servers and choose several search providers. Enter credentials for providers you select, then set the color scheme, color theme and window background. The setup runs in the main window, can be opened again from Settings, and can be skipped. Resetting settings starts a fresh setup; it leaves the queue, history and downloaded files in place.
 - The macOS app icon adapts to system appearances. The main window and menu bar use the same download mark.
 - The interface is available in English and German and can follow the system language. Choose a color theme and follow the system appearance or select light or dark mode.
+- **About NZBPort Downloader** shows the version and checks GitHub for updates, including prereleases if you like. You download new versions yourself.
+- **Show tooltips** turns the hints on controls on or off.
 - Export settings to a JSON backup, preview an import before restoring it, or reset preferences. Backups include categories, sorting templates, file filters, the mobile access configuration and other app settings. The app stores server and search credentials locally. Backup files can contain those credentials in plain text, so keep the files private.
 - Reset only the configuration or reset the app to return to first launch. A full reset clears the queue, history and cache. Finished downloads stay on disk.
 
