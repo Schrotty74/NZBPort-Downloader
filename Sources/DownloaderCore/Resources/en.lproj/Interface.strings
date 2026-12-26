@@ -715,3 +715,11 @@
 "Handy-Zugriff: %@ (Port %@)" = "Mobile access: %@ (port %@)";
 "Die Datei ist mit einem Passwort verschlüsselt." = "The file is encrypted with a password.";
 "Die JSON-Datei enthält Zugangsdaten im Klartext." = "The JSON file contains credentials in plain text.";
+"Direct Unpack" = "Direct Unpack";
+"Download läuft …" = "Downloading…";
+"Favorit" = "Favorite";
+"Kategorien" = "Categories";
+"Titelregeln" = "Title Rules";
+"Usenet-Server bereit" = "Usenet server ready";
+"Usenet-Server einrichten" = "Set up Usenet server";
+"Über NZBPort Downloader" = "About NZBPort Downloader";

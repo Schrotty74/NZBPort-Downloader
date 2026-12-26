@@ -540,3 +540,11 @@
 "Alle Server gleichzeitig" = "Alle Server gleichzeitig";
 "Info zur parallelen Direktsuche" = "Info zur parallelen Direktsuche";
 "Durchsucht alle aktiven Usenet-Server gleichzeitig und übernimmt den ersten vollständigen Treffer. Ist diese Option aus, werden die Server der Reihe nach geprüft." = "Durchsucht alle aktiven Usenet-Server gleichzeitig und übernimmt den ersten vollständigen Treffer. Ist diese Option aus, werden die Server der Reihe nach geprüft.";
+"Direct Unpack" = "Direct Unpack";
+"Download läuft …" = "Download läuft …";
+"Favorit" = "Favorit";
+"Kategorien" = "Kategorien";
+"Titelregeln" = "Titelregeln";
+"Usenet-Server bereit" = "Usenet-Server bereit";
+"Usenet-Server einrichten" = "Usenet-Server einrichten";
+"Über NZBPort Downloader" = "Über NZBPort Downloader";
