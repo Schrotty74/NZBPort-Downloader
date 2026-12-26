@@ -10,9 +10,13 @@ The app downloads directly over NNTP/TLS and can use multiple active servers, wi
 
 Settings can be exported to and restored from JSON. The backup includes mobile-access settings, categories, sorting templates and file filters. Credentials in backups are plain text, so backup files must remain private. The app can unpack with 7-Zip or UnRAR. Direct Unpack is an optional UnRAR setting for recognized multipart RAR archives. The NZB file list shows names, declared sizes, segment counts and recognized multipart RAR sets. Jobs support standard processing, download-only and download-with-repair modes; repair uses available PAR2 recovery files. The build bundles pinned 7-Zip, UnRAR and PAR2 helpers. The download history has its own resizable window and can be cleared without deleting downloaded files. The first-launch guide now runs in the main window and can be reopened from Settings. Built-in and custom categories can be renamed or removed. Category and default-folder views show paths only when the user has selected a custom destination.
 
+## 1.0.0
+
+[1.0.0, Build 115](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v1.0.0) is the first final release. It has the same features as RC 4. The user confirmed concurrent Direct Unpack and series-pack folder flattening on 26 December 2026. New features are planned for 1.1.0.
+
 ## Release candidate 4
 
-[0.1.0 RC 4, Build 114](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-rc.4) adds a configurable limit for concurrent Direct Unpack operations, defaulting to 3. Follow-up jobs can use available server connections to prioritize early archive volumes. For series packs, matching episode files are moved out of their individual folders before sorting. Live multi-download and series-pack behavior still needs confirmation on this build.
+[0.1.0 RC 4, Build 114](https://github.com/Schrotty74/NZBPort-Downloader/releases/tag/v0.1.0-rc.4) adds a configurable limit for concurrent Direct Unpack operations, defaulting to 3. Follow-up jobs can use available server connections to prioritize early archive volumes. For series packs, matching episode files are moved out of their individual folders before sorting.
 
 ## Release candidate 3
 
