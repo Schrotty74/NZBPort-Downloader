@@ -60,7 +60,7 @@ zsh Scripts/build.sh
 
 The script downloads and verifies the pinned 7-Zip, UnRAR and PAR2 helpers. It also downloads a checksum-verified Go toolchain into `Build/Go` to compile the NNTP direct search helper. The ad hoc signed app is written to `Build/NZBPort Downloader.app` and includes the helper. Run `swift test` from the checkout to run the Swift package tests.
 
-[Project status and plans](project/PROJECT_CONTEXT.md) · [Security](SECURITY.md)
+[Security](SECURITY.md)
 
 ## License
 

@@ -60,7 +60,7 @@ zsh Scripts/build.sh
 
 Das Skript lädt die festgelegten Versionen von 7-Zip, UnRAR und PAR2 und prüft ihre Prüfsummen. Für den Bau des NNTP-Suchhelfers lädt es eine Go-Toolchain nach `Build/Go` und prüft auch deren Prüfsumme. Die ad hoc signierte App enthält den Helfer und liegt unter `Build/NZBPort Downloader.app`. Mit `swift test` führst du im Projektordner die Swift-Pakettests aus.
 
-[Projektstand und Planung](project/PROJECT_CONTEXT.md) · [Sicherheit (Englisch)](SECURITY.md)
+[Sicherheit (Englisch)](SECURITY.md)
 
 ## Lizenz
 
