@@ -9,12 +9,7 @@ struct DirectIndexerSettingsView: View {
     @State private var selectedIndexer: IndexerPreferences.Indexer?
     @State private var expandedIndexer: IndexerPreferences.Indexer?
     @State private var showParallelInfo = false
-    @State private var dragged: IndexerPreferences.Indexer?
-    @State private var dragOffset: CGFloat = 0
-    /// Distance already covered by swaps during the current drag.
-    @State private var swapped: CGFloat = 0
-    @State private var rowHeights: [IndexerPreferences.Indexer: CGFloat] = [:]
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var reorder = RowReorder<IndexerPreferences.Indexer>()
     @Environment(\.colorTheme) private var colorTheme
     private static let rowSpacing: CGFloat = 6
 
@@ -50,15 +45,8 @@ struct DirectIndexerSettingsView: View {
                     VStack(alignment: .leading, spacing: Self.rowSpacing) {
                     Divider().opacity(indexer == draft.preferences.order.first ? 0 : 1)
                     HStack(spacing: 6) {
-                        Image(systemName: "line.3.horizontal")
-                            .fontWeight(.semibold)
-                            .frame(width: 28, height: 28)
-                            .glassEffect(.regular.interactive(), in: .circle)
-                            .contentShape(.circle)
-                            .pointerStyle(.grabIdle)
-                            .gesture(reorder(indexer))
-                            .appTooltip(L("Zum Sortieren ziehen"))
-                            .accessibilityHidden(true)
+                        ReorderHandle(id: indexer, state: $reorder, spacing: Self.rowSpacing,
+                                      order: { draft.preferences.order }) { draft.preferences.move(indexer, by: $0) }
                         Toggle(name, isOn: Binding(
                             get: { !draft.preferences.disabled.contains(indexer) },
                             set: { draft.preferences.setEnabled($0, for: indexer) }
@@ -133,13 +121,7 @@ struct DirectIndexerSettingsView: View {
                             .padding(.bottom, 4)
                     }
                     }
-                    // The dragged row lifts and follows the pointer; the others slide aside.
-                    .background(colorTheme.accent.opacity(dragged == indexer ? 0.18 : 0),
-                                in: .rect(cornerRadius: 10))
-                    .shadow(color: .black.opacity(dragged == indexer ? 0.35 : 0), radius: 8, y: 3)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeights[indexer] = $0 }
-                    .offset(y: dragged == indexer ? dragOffset : 0)
-                    .zIndex(dragged == indexer ? 1 : 0)
+                    .reorderableRow(indexer, $reorder)
                 }
                 Label(L("Zugangsdaten bearbeitest du über das Schlüsselsymbol."), systemImage: "key")
                     .font(.caption).foregroundStyle(.secondary)
@@ -151,43 +133,12 @@ struct DirectIndexerSettingsView: View {
         .sheet(item: $selectedIndexer) { indexer in
             IndexerTestView(indexer: indexer, apiKey: draft.apiKeys[indexer.rawValue, default: ""],
                             username: draft.easynewsUsername, password: draft.easynewsPassword)
+                .relayDialogBackground(colorTheme)
         }
     }
 
-    private func reorder(_ indexer: IndexerPreferences.Indexer) -> some Gesture {
-        DragGesture(minimumDistance: 2, coordinateSpace: .global)
-            .onChanged { value in
-                dragged = indexer
-                var offset = value.translation.height - swapped
-                // One direction per event, so the loop always ends.
-                let step = offset > 0 ? 1 : -1
-                while let index = draft.preferences.order.firstIndex(of: indexer),
-                      draft.preferences.order.indices.contains(index + step),
-                      let height = rowHeights[draft.preferences.order[index + step]],
-                      offset * CGFloat(step) > (height + Self.rowSpacing) / 2 {
-                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
-                        draft.preferences.move(indexer, by: step)
-                    }
-                    swapped += CGFloat(step) * (height + Self.rowSpacing)
-                    offset = value.translation.height - swapped
-                }
-                dragOffset = offset
-            }
-            .onEnded { _ in
-                withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) {
-                    dragged = nil
-                    dragOffset = 0
-                }
-                swapped = 0
-            }
-    }
-
-    @ViewBuilder
     private func moveButtons(_ indexer: IndexerPreferences.Indexer, name: String) -> some View {
-        Button(L("\(name) nach oben"), systemImage: "arrow.up") { draft.preferences.move(indexer, by: -1) }
-            .disabled(indexer == draft.preferences.order.first)
-        Button(L("\(name) nach unten"), systemImage: "arrow.down") { draft.preferences.move(indexer, by: 1) }
-            .disabled(indexer == draft.preferences.order.last)
+        MoveButtons(id: indexer, name: name, order: draft.preferences.order) { draft.preferences.move(indexer, by: $0) }
     }
 }
 

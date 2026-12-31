@@ -74,6 +74,18 @@ Send `POST /api/jobs/{job-id}/processing` with `Content-Type: application/json`.
 
 `mode` accepts `standard` (verify and unpack), `downloadOnly`, or `downloadAndRepair`. Repair uses available PAR2 recovery files. The response is `200` when the mode is saved, `400` for an invalid body, `404` when the job is no longer in the queue, or `409` when the job cannot currently be changed.
 
+## Limit the download speed
+
+Send `POST /api/queue/speed` with `Content-Type: application/json`. `percent` accepts values from `10` to `100` in steps of ten; `100` means no limit.
+
+```json
+{
+  "percent": 50
+}
+```
+
+While the schedule is active, the new value applies to its time window, otherwise to the general limit. `GET /api/state` returns the current value as `speedPercent` and, during the schedule, its end time as `speedScheduleEnd`. The response is `200` on success, `400` for an invalid value, or `409` if no line speed is set on the Mac. In that case `speedPercent` is missing as well.
+
 ## Responses
 
 | Status | Meaning |

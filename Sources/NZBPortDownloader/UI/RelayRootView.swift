@@ -75,6 +75,7 @@ struct RelayRootView: View {
             .padding(.horizontal, RelayTheme.pagePadding).padding(.vertical, 12)
             Divider()
         }
+        .background(appearance.theme.barColor)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _, height in
             headerHeight = height
             reportHeight()
@@ -205,6 +206,7 @@ struct RelayRootView: View {
             .font(.system(size: 11)).foregroundStyle(.secondary)
             .padding(.horizontal, RelayTheme.pagePadding).padding(.vertical, 9)
         }
+        .background(appearance.theme.barColor)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _, height in
             footerHeight = height
             reportHeight()
@@ -228,6 +230,7 @@ struct RelayRootView: View {
                 }
                 .padding(.horizontal, RelayTheme.pagePadding)
                 .padding(.vertical, 12)
+                .background(appearance.theme.barColor)
                 Divider()
                 DownloaderSettingsPageContent(
                     panel: panel, model: model, loginItem: loginItem, watcher: watcher,
@@ -261,9 +264,10 @@ struct RelayRootView: View {
         .environment(\.locale, Localization.locale)
         .environment(\.colorTheme, appearance.theme)
         .tint(appearance.theme.accent)
+        .groupBoxStyle(RelayGroupBoxStyle(theme: appearance.theme))
         // AppKit sets the window minimum. Let the scroll viewport fit the content area it receives.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background { RelayBackground(style: appearance.background) }
+        .background { RelayBackground(style: appearance.background, colorTheme: appearance.theme) }
         .relayGlassControls()
         .id(language.effectiveLanguage)
         .onReceive(NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)) { _ in

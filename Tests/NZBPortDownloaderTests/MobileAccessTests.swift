@@ -124,6 +124,20 @@ import Testing
     #expect(autoRow["categoryName"] as? String == CategoryRecognition.Kind.series.title)
     #expect(autoRow["canChangeCategory"] as? Bool == true)
 
+    #expect(html.contains("/api/queue/speed"))
+    #expect(autoQueue["speedPercent"] == nil)
+    let speed = Data(#"{"percent":40}"#.utf8)
+    #expect(try await request("/api/queue/speed", data: speed, type: "application/json", authorized: false).0 == 401)
+    #expect(try await request("/api/queue/speed", data: speed, type: "application/json").0 == 409)
+    model.setSetting(\.lineSpeed, to: 10)
+    #expect(try await request("/api/queue/speed", data: Data(#"{"percent":45}"#.utf8), type: "application/json").0 == 400)
+    #expect(try await request("/api/queue/speed", data: speed, type: "application/json").0 == 200)
+    #expect(model.settings.speedLimitPercent == 40)
+    let speedState = try await request("/api/state")
+    let speedQueue = try #require(JSONSerialization.jsonObject(with: speedState.1) as? [String: Any])
+    #expect(speedQueue["speedPercent"] as? Int == 40)
+    model.setSetting(\.lineSpeed, to: 0)
+
     #expect(autoRow["processingMode"] as? String == "standard")
     #expect(autoRow["canChangeProcessing"] as? Bool == true)
     let processing = "/api/jobs/\(job.id)/processing"

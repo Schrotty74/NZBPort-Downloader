@@ -36,6 +36,9 @@ public struct DirectDownloadJob: Codable, Identifiable, Sendable {
     public var searchTitle: String?
     public var searchProvider: String?
     public var processingMode: ProcessingMode?
+    /// Entered by the user; takes precedence over the password in the NZB.
+    public var archivePassword: String?
+    public var needsArchivePassword: Bool?
     public var effectiveProcessingMode: ProcessingMode { processingMode ?? .standard }
 
     public init(title: String, destination: URL) {
@@ -220,7 +223,7 @@ public struct DirectDownloadStore: Sendable {
         uri.queryItems = [URLQueryItem(name: "h", value: job.searchHeader ?? title),
                           URLQueryItem(name: "t", value: title)]
             + (job.searchGroups ?? []).map { URLQueryItem(name: "g", value: $0) }
-        if let password = original.archivePassword {
+        if let password = job.archivePassword ?? original.archivePassword {
             uri.queryItems?.append(URLQueryItem(name: "p", value: password))
         }
         uri.percentEncodedQuery = uri.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
@@ -302,12 +305,20 @@ public struct DirectDownloadEngine: Sendable {
         public let connections: Int
         let makeSource: SourceFactory
         let configuredServer: NNTPServer?
+        /// Used only for articles that a regular server reported as missing or damaged.
+        let isReserve: Bool
+        let onReceive: (@Sendable (Int) -> Void)?
 
-        public init(server: NNTPServer, connections: Int) {
-            self.init(connections: connections, configuredServer: server) { DirectNNTP(server: server) }
+        public init(server: NNTPServer, connections: Int, isReserve: Bool = false,
+                    onReceive: (@Sendable (Int) -> Void)? = nil) {
+            self.init(connections: connections, configuredServer: server, isReserve: isReserve,
+                      onReceive: onReceive) { DirectNNTP(server: server) }
         }
 
-        init(connections: Int, configuredServer: NNTPServer? = nil, makeSource: @escaping SourceFactory) {
+        init(connections: Int, configuredServer: NNTPServer? = nil, isReserve: Bool = false,
+             onReceive: (@Sendable (Int) -> Void)? = nil, makeSource: @escaping SourceFactory) {
+            self.isReserve = isReserve
+            self.onReceive = onReceive
             self.connections = min(max(connections, 1), 15)
             self.configuredServer = configuredServer
             self.makeSource = makeSource
@@ -481,6 +492,7 @@ public struct DirectDownloadEngine: Sendable {
         async let preparedRAR: PreparedRARExtraction? = {
             guard !volumes.isEmpty, let unrar, let workspace = job.downloadWorkspace else { return nil }
             let prepared = await DirectRARExtraction.prepare(volumes: volumes, manifest: manifest, writer: writer, workspace: workspace, tool: unrar,
+                                                           password: job.archivePassword ?? manifest.archivePassword,
                                                            mayStart: mayStartDirectUnpack, authorizeVolume: { index in
                 guard let progressive else { return true }
                 return await progressive.confirmation(for: index)
@@ -611,6 +623,9 @@ public struct DirectDownloadEngine: Sendable {
         let slots = (0..<maximum).flatMap { lane in
             servers.indices.filter { servers[$0].connections > lane }
         }
+        // Reserve servers wait for missing articles, unless no regular server is active.
+        let reserve = servers.allSatisfy(\.isReserve) ? [] : Set(servers.indices.filter { servers[$0].isReserve })
+        let regularCount = servers.count - reserve.count
         var previousAttempts: [Int: Set<Int>] = [:]
         var missingResponses: [Int: Int] = [:]
         var repairableResponses: [Int: Int] = [:]
@@ -622,8 +637,10 @@ public struct DirectDownloadEngine: Sendable {
             for index in waiting {
                 try Task.checkCancellation()
                 let attempted = previousAttempts[index] ?? []
+                let needsReserve = attempted.subtracting(reserve).count == regularCount
                 guard let offset = (0..<slots.count).first(where: {
-                    !attempted.contains(slots[(nextSlot + $0) % slots.count])
+                    let server = slots[(nextSlot + $0) % slots.count]
+                    return !attempted.contains(server) && reserve.contains(server) == needsReserve
                 }) else {
                     throw RelayError.message("No active Usenet server could supply a required article.")
                 }
@@ -668,11 +685,15 @@ public struct DirectDownloadEngine: Sendable {
             waiting = []
             for failure in failed {
                 previousAttempts[failure.index, default: []].insert(failure.server)
-                if let error = failure.error as? DirectNNTPError,
-                   case .serverRejected(let status) = error, status == 423 || status == 430 {
+                // An unreachable or used-up reserve server must not prevent a repair with PAR2.
+                let isReserve = reserve.contains(failure.server)
+                if isReserve {
+                    missingResponses[failure.index, default: 0] += 1
+                } else if let error = failure.error as? DirectNNTPError,
+                          case .serverRejected(let status) = error, status == 423 || status == 430 {
                     missingResponses[failure.index, default: 0] += 1
                 }
-                if failure.isRepairable { repairableResponses[failure.index, default: 0] += 1 }
+                if failure.isRepairable || isReserve { repairableResponses[failure.index, default: 0] += 1 }
                 if previousAttempts[failure.index]?.count == servers.count {
                     if allowsRepair, repairableResponses[failure.index] == servers.count {
                         damaged.insert(failure.index)
@@ -681,6 +702,11 @@ public struct DirectDownloadEngine: Sendable {
                     if missingResponses[failure.index] == servers.count {
                         throw IncompleteUsenetDownload.missingArticles
                     }
+                    throw failure.error
+                }
+                // A lost connection or rejected login must not move the whole download to a reserve server.
+                if !reserve.isEmpty, repairableResponses[failure.index] == nil,
+                   previousAttempts[failure.index]?.subtracting(reserve).count == regularCount {
                     throw failure.error
                 }
                 waiting.append(failure.index)
@@ -780,6 +806,7 @@ public struct DirectDownloadEngine: Sendable {
                         lines = []
                     } else {
                         lines = try await currentConnection.body(messageID: item.segment.messageID)
+                        server.onReceive?(lines.reduce(0) { $0 + $1.count + 2 })
                     }
                 } catch DirectNNTPError.serverRejected(let status) where status == 423 || status == 430 {
                     failures.append(.init(index: index, server: serverIndex, error: DirectNNTPError.serverRejected(status),
@@ -814,6 +841,7 @@ public struct DirectDownloadEngine: Sendable {
                     try Task.checkCancellation()
                     try await writer.write(part, file: item.file, number: item.segment.number)
                     fileActivity?.completeSegment(file: item.file)
+                    try await DownloadRateLimit.shared.consume(part.data.count)
                     await tracker.advance(downloadedBytes: part.data.count)
                 }
                 if isLookahead, let budget,
@@ -919,12 +947,14 @@ public struct DirectDownloadEngine: Sendable {
     }
 
     public func finish(_ job: DirectDownloadJob, using tool: URL, unrar: URL? = nil,
-                       preparedRAR: PreparedRARExtraction? = nil, keepNFO: Bool = false, par2: URL? = nil,
+                       preparedRAR: PreparedRARExtraction? = nil, otherPasswords: [String] = [],
+                       keepNFO: Bool = false, par2: URL? = nil,
                        extensionFilter: DownloadExtensionFilter = .init(), replacesFolderDots: Bool = false,
                        sorting: DownloadSorting = .init(),
                        destinationGate: DestinationPublicationGate? = nil,
                        onPhase: ProcessingProgress? = nil) async throws -> Completion {
-        let password = try store.manifest(for: job.id).archivePassword
+        let suppliedPassword = try store.manifest(for: job.id).archivePassword
+        let password = job.archivePassword ?? suppliedPassword
         if job.effectiveProcessingMode != .downloadOnly {
             try DirectDeobfuscation.deobfuscateWithPAR2(in: job.downloadOutput)
         }
@@ -943,6 +973,7 @@ public struct DirectDownloadEngine: Sendable {
         }
         return try await DirectArchiveExtraction.finish(job, archives: archives, tool: tool, unrar: unrar,
                                                         preparedRAR: preparedRAR, password: password,
+                                                        otherPasswords: [suppliedPassword].compactMap { $0 } + otherPasswords,
                                                         keepNFO: keepNFO, extensionFilter: extensionFilter,
                                                         replacesFolderDots: replacesFolderDots, sorting: sorting,
                                                         destinationGate: destinationGate, onPhase: onPhase)

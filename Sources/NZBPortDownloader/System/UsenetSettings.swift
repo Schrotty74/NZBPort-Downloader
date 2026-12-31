@@ -20,6 +20,13 @@ struct UsenetServerProfile: Codable, Identifiable {
     var password = ""
     var enabled = true
     private var connectionLimit: Int?
+    private var reserve: Bool?
+
+    /// Reserve servers only supply articles that the other servers are missing.
+    var isReserve: Bool {
+        get { reserve ?? false }
+        set { reserve = newValue }
+    }
 
     var connections: Int {
         get { min(max(connectionLimit ?? 4, 1), 15) }
@@ -66,6 +73,13 @@ struct UsenetSettings: Codable {
     var trashesImportedNZBs = false
     var archiveExtractionMode: ArchiveExtractionMode = .sevenZip
     var directUnpackLimit = 3
+    /// Line speed in MB/s as entered by the user; 0 means not set.
+    var lineSpeed = 0.0
+    var speedLimitPercent = 100
+    var speedSchedule = SpeedSchedule()
+    var keepsMacAwake = true
+    /// Tried in this order if an archive needs a password that neither the job nor its NZB provides.
+    var archivePasswords: [String] = []
     var onlyPostProcessesVerifiedJobs = true
     var verifiesPAR2DuringDownload = false
     var alwaysDownloadsPAR2 = false
@@ -81,6 +95,10 @@ struct UsenetSettings: Codable {
         let visible = categories.filter { !hiddenCategories.contains($0.id) }
         return categoryFavorites.compactMap { id in visible.first { $0.id == id } }
             + visible.filter { !categoryFavorites.contains($0.id) }
+    }
+
+    var visibleFavorites: [String] {
+        categoryFavorites.filter { id in !hiddenCategories.contains(id) && categories.contains { $0.id == id } }
     }
 
     func folder(for category: DirectCategory) -> URL {
@@ -132,6 +150,11 @@ struct UsenetSettings: Codable {
         trashesImportedNZBs = try values.decodeIfPresent(Bool.self, forKey: .trashesImportedNZBs) ?? false
         archiveExtractionMode = try values.decodeIfPresent(ArchiveExtractionMode.self, forKey: .archiveExtractionMode) ?? .sevenZip
         directUnpackLimit = max(1, try values.decodeIfPresent(Int.self, forKey: .directUnpackLimit) ?? directUnpackLimit)
+        lineSpeed = max(0, try values.decodeIfPresent(Double.self, forKey: .lineSpeed) ?? 0)
+        speedLimitPercent = min(max(try values.decodeIfPresent(Int.self, forKey: .speedLimitPercent) ?? 100, 10), 100)
+        speedSchedule = try values.decodeIfPresent(SpeedSchedule.self, forKey: .speedSchedule) ?? .init()
+        keepsMacAwake = try values.decodeIfPresent(Bool.self, forKey: .keepsMacAwake) ?? true
+        archivePasswords = try values.decodeIfPresent([String].self, forKey: .archivePasswords) ?? []
         onlyPostProcessesVerifiedJobs = try values.decodeIfPresent(Bool.self, forKey: .onlyPostProcessesVerifiedJobs) ?? true
         verifiesPAR2DuringDownload = try values.decodeIfPresent(Bool.self, forKey: .verifiesPAR2DuringDownload) ?? false
         alwaysDownloadsPAR2 = try values.decodeIfPresent(Bool.self, forKey: .alwaysDownloadsPAR2) ?? false
@@ -156,7 +179,7 @@ struct UsenetSettings: Codable {
     }
 
     private enum CodingKeys: String, CodingKey { case servers, destination, categoryFolders, automaticallyCategorizes, allowsCorrectedReleases, addsDownloadsPaused, keepsNFOFiles, trashesImportedNZBs, archiveExtractionMode, onlyPostProcessesVerifiedJobs, alwaysDownloadsPAR2, checksAvailabilityBeforeDownload, extensionFilter, replacesFolderDots, sorting, indexers, rssFeeds
-        case verifiesPAR2DuringDownload, directUnpackLimit
+        case verifiesPAR2DuringDownload, directUnpackLimit, lineSpeed, speedLimitPercent, speedSchedule, keepsMacAwake, archivePasswords
         case standardCategories, customCategories, hiddenCategories, categoryFavorites, categoryRules, categoryMappings, queuePaused, resumeAfterQueuePause, asksAboutMultipleFollowUpNZBs }
     private enum LegacyKeys: String, CodingKey { case host, port, username, password }
 }

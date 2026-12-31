@@ -381,6 +381,8 @@ private struct ArchiveExtractionSettingsView: View {
             ))
             .toggleStyle(.checkbox)
             .appTooltip(L("Fragt vor dem Laden ab, welche Artikel auf den Servern verfügbar sind."))
+            Divider()
+            ArchivePasswordListView(model: model)
         }
     }
 
@@ -439,5 +441,39 @@ private struct ArchiveExtractionSettingsView: View {
                     .padding(16)
             }
         }
+    }
+}
+
+private struct ArchivePasswordListView: View {
+    let model: DirectDownloadsModel
+    @State private var text = ""
+
+    private var entered: [String] {
+        var seen = Set<String>()
+        return text.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("Archivpasswörter")).font(.headline)
+            Text(L("Ein Passwort pro Zeile. Die App probiert sie der Reihe nach, wenn ein Archiv geschützt ist und kein passendes Passwort mitgeliefert wurde. Sie werden unverschlüsselt gespeichert."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            TextEditor(text: $text)
+                .font(.body.monospaced())
+                .autocorrectionDisabled()
+                .scrollContentBackground(.hidden)
+                .padding(4)
+                .frame(height: 90)
+                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.separator) }
+                .accessibilityLabel(L("Archivpasswörter"))
+            Button(L("Speichern")) { model.setSetting(\.archivePasswords, to: entered) }
+                .disabled(entered == model.settings.archivePasswords)
+                .appTooltip(L("Speichern"))
+        }
+        .onAppear { text = model.settings.archivePasswords.joined(separator: "\n") }
     }
 }

@@ -85,3 +85,5 @@
 "The address did not return an RSS feed." = "The address did not return an RSS feed.";
 "Could not retrieve the RSS feed." = "Could not retrieve the RSS feed.";
 "The download limit of the search service is reached. Try again later." = "The download limit of the search service is reached. Try again later.";
+"Not enough free space on %@: about %@ needed, %@ available. Free up space, or choose Resume to download anyway." = "Not enough free space on %@: about %@ needed, %@ available. Free up space, or choose Resume to download anyway.";
+"The archive is password protected and no known password fits. Enter the password to unpack it. The downloaded files were kept." = "The archive is password protected and no known password fits. Enter the password to unpack it. The downloaded files were kept.";

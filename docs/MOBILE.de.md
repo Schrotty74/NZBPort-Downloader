@@ -7,7 +7,7 @@
 
 ## Downloads in Safari hinzufügen
 
-Füge in der Weboberfläche einen NZBlnk oder einen direkten HTTPS-Link zu einer NZB-Datei ein oder wähle eine `.nzb`-Datei zum Hochladen. Wähle die Kategorie und Verarbeitung für den Auftrag. Standard prüft und entpackt, die anderen Modi laden nur herunter oder laden herunter und reparieren mit vorhandenen PAR2-Dateien. In der Warteschlange siehst du die Kategorie, kannst Kategorie oder Verarbeitung ändern und inaktive Aufträge entfernen. Außerdem siehst du den Fortschritt und kannst die Warteschlange pausieren oder fortsetzen. Bei mehreren gefundenen Folge-NZBs legt eine Einstellung fest, ob die Weboberfläche nachfragt, welche übernommen werden sollen.
+Füge in der Weboberfläche einen NZBlnk oder einen direkten HTTPS-Link zu einer NZB-Datei ein oder wähle eine `.nzb`-Datei zum Hochladen. Wähle die Kategorie und Verarbeitung für den Auftrag. Standard prüft und entpackt, die anderen Modi laden nur herunter oder laden herunter und reparieren mit vorhandenen PAR2-Dateien. In der Warteschlange siehst du die Kategorie, kannst Kategorie oder Verarbeitung ändern und inaktive Aufträge entfernen. Außerdem siehst du den Fortschritt und kannst die Warteschlange pausieren oder fortsetzen. Unter **Downloadgeschwindigkeit** begrenzt du das Tempo; dafür muss am Mac die Leitungsgeschwindigkeit eingetragen sein. Bei mehreren gefundenen Folge-NZBs legt eine Einstellung fest, ob die Weboberfläche nachfragt, welche übernommen werden sollen.
 
 ## Downloads über das Teilen-Menü senden (optional)
 

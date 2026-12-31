@@ -33,6 +33,21 @@ final class DirectDownloadsModel {
     var followNZBOptions: [UUID: [DirectDownloadEngine.FollowNZBOption]] = [:]
     var runningOrder: [UUID] = []
     var activeJob: UUID? { runningOrder.first }
+    /// Jobs that ended since the queue last became idle.
+    var endedInRun = 0
+    /// Share of the running queue that is done, or nil while nothing runs. Every job counts the same.
+    var queueProgress: Double? {
+        guard !transfers.isEmpty else { return nil }
+        let waiting = jobs.count { $0.state == .queued && $0.startsAutomatically == true && transfers[$0.id] == nil }
+        let running = transfers.values.reduce(0.0) {
+            $0 + ($1.totalSegments > 0 ? Double($1.presentSegments) / Double($1.totalSegments) : 0)
+        }
+        return (Double(endedInRun) + running) / Double(endedInRun + transfers.count + waiting)
+    }
+    /// Received bytes per server since its counter was last reset.
+    var serverUsage: [UUID: Int64] = [:]
+    @ObservationIgnored let usageRecorder = ServerUsageRecorder()
+    @ObservationIgnored var speedScheduleTask: Task<Void, Never>?
     var removingJob: UUID?
     var downloadBytesPerSecond: Int64? {
         let speeds = transfers.values.compactMap(\.speed)
@@ -101,6 +116,13 @@ final class DirectDownloadsModel {
     @ObservationIgnored var serverBatch: (servers: [DirectDownloadEngine.ServerPool], budget: DownloadConnectionBudget)?
     @ObservationIgnored var activeDirectSearches = 0
     @ObservationIgnored var canStartLookahead = false
+    @ObservationIgnored var sleepAssertion: (any NSObjectProtocol)?
+    /// Jobs that were stopped for lack of space; resuming one of them by hand skips the check.
+    @ObservationIgnored var lowSpaceJobs: Set<UUID> = []
+    @ObservationIgnored var ignoresLowSpace: Set<UUID> = []
+    @ObservationIgnored var diskSpaceShortage: @Sendable (DirectDownloadStore, DirectDownloadJob) -> InsufficientDiskSpace? = {
+        try? $0.diskSpaceShortage(for: $1)
+    }
 
     init(defaults: UserDefaults = .standard, directory: URL? = nil,
          resolveLink: (@Sendable (NZBLink) async throws -> NZBFile)? = nil) {
@@ -113,6 +135,7 @@ final class DirectDownloadsModel {
             try? JSONDecoder().decode(UsenetSettings.self, from: $0)
         }
         settings = saved ?? UsenetSettings()
+        serverUsage = Self.savedServerUsage(in: defaults)
         do {
             let state = try store.loadQueueState()
             jobs = state.jobs
@@ -129,6 +152,7 @@ final class DirectDownloadsModel {
             defaults.set(existingInstallation, forKey: Self.onboardingKey)
         }
         showsOnboarding = !hasCompletedOnboarding
+        applySpeedLimit()
     }
 
     var hasCompletedOnboarding: Bool { defaults.bool(forKey: Self.onboardingKey) }
@@ -168,6 +192,8 @@ final class DirectDownloadsModel {
         do {
             defaults.set(try JSONEncoder().encode(next), forKey: UsenetSettings.storageKey)
             settings = next
+            applySpeedLimit()
+            updateSleepPrevention()
             notice = nil
             onSettingsChanged?()
             return true
@@ -277,21 +303,22 @@ final class DirectDownloadsModel {
     }
 
     func measureTransfer(for id: UUID, fileActivity: DirectDownloadEngine.FileActivity) async {
-        var previousBytes: Int64 = 0
-        var previousTime = ProcessInfo.processInfo.systemUptime
+        // Average over the last five seconds; articles finish in bursts.
+        var samples = [(bytes: Int64(0), time: ProcessInfo.processInfo.systemUptime)]
         while !Task.isCancelled {
             do { try await Task.sleep(for: .seconds(1)) }
             catch { return }
             guard !Task.isCancelled, let transfer = transfers[id] else { return }
+            collectServerUsage()
             let now = ProcessInfo.processInfo.systemUptime
             let bytes = transfer.downloadedBytes
             let files = fileActivity.snapshot
             if files != transfer.files { transfers[id]?.files = files }
-            if bytes >= previousBytes, transfer.totalSegments > 0, transfer.completedSegments < transfer.totalSegments {
-                transfers[id]?.speed = Int64(Double(bytes - previousBytes) / (now - previousTime))
+            samples.append((bytes, now))
+            if samples.count > 6 { samples.removeFirst() }
+            if let first = samples.first, transfer.totalSegments > 0, transfer.completedSegments < transfer.totalSegments {
+                transfers[id]?.speed = Int64(Double(bytes - first.bytes) / (now - first.time))
             }
-            previousBytes = bytes
-            previousTime = now
         }
     }
 }

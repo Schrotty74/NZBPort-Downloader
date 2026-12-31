@@ -15,6 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     let history = DownloadHistoryController()
     private var receivedExternalInput = false
     private var statusSummary: NSMenuItem?
+    private var speedMenuItem: NSMenuItem?
+    private let dockProgress = DockProgress()
     private var window: NSWindow?
     private var historyWindow: NSWindow?
     private var fileListWindow: DownloadFileListWindow?
@@ -61,7 +63,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
         downloads.onInteractionRequired = { [weak self] in self?.openDownloadOverview() }
         history.downloadSize = { [weak downloads] in downloads?.declaredSize(for: $0) }
+        history.nzbData = { [weak downloads] in try? downloads?.store.manifestData(for: $0) }
+        history.isQueued = { [weak downloads] id in downloads?.jobs.contains { $0.id == id && $0.state != .finished } == true }
+        history.addDownload = { [weak downloads] in downloads?.downloadAgain($0, nzb: $1) ?? false }
         history.restoreExistingJobs(downloads.jobs)
+        dockProgress.observe(downloads)
         downloads.completedReleaseTitles = { [weak history] in history?.completedReleaseTitles ?? [] }
         UNUserNotificationCenter.current().delegate = self
         downloads.onTerminalJob = { [weak self] job in self?.history.recordTerminal(job) }
@@ -88,7 +94,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         mobileAccess.refreshAddresses()
     }
 
-    func applicationWillTerminate(_ notification: Notification) { mobileAccess.stop() }
+    func applicationWillTerminate(_ notification: Notification) {
+        mobileAccess.stop()
+        downloads.saveServerUsage()
+    }
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
@@ -332,6 +341,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             if let identifier = Bundle.main.bundleIdentifier {
                 UserDefaults.standard.removePersistentDomain(forName: identifier)
             }
+            self.downloads.resetServerUsage()
             NSWindow.removeFrame(usingName: self.mainWindowFrameName)
             self.resizedByUser = false
             self.applyBackup(.standard(), startsOnboarding: true)
@@ -377,6 +387,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu === statusItem?.menu else { return }
+        updateSpeedMenu()
         let count = downloads.jobs.filter { $0.state != .finished && $0.state != .failed }.count
             + downloads.pendingIntakes.count + (downloads.categorySelection == nil ? 0 : 1)
             + (downloads.currentIntake == nil ? 0 : 1) + (downloads.duplicateIntake == nil ? 0 : 1)
@@ -389,6 +400,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             statusSummary?.title = L("In der Warteschlange: \(count) · \(speed)/s")
         }
     }
+
+    private func makeSpeedMenuItem() -> NSMenuItem {
+        let item = NSMenuItem(title: L("Geschwindigkeit"), action: nil, keyEquivalent: "")
+        item.toolTip = AppTooltips.text(L("Begrenzt die Downloadgeschwindigkeit."))
+        item.setAppMenuSymbol("speedometer")
+        let menu = NSMenu(title: item.title)
+        menu.autoenablesItems = false
+        for percent in UsenetSettings.speedSteps {
+            let entry = NSMenuItem(title: "\(percent) %", action: #selector(selectSpeed(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.tag = percent
+            menu.addItem(entry)
+        }
+        item.submenu = menu
+        return item
+    }
+
+    private func updateSpeedMenu() {
+        guard let item = speedMenuItem else { return }
+        let available = downloads.settings.lineSpeed > 0
+        let active = downloads.settings.activeSpeedPercent()
+        item.title = if !available { L("Geschwindigkeit (Leitung nicht eingetragen)") }
+            else if let end = downloads.speedScheduleEnd { L("Geschwindigkeit: \(active) % bis \(end)") }
+            else { L("Geschwindigkeit: \(active) %") }
+        for entry in item.submenu?.items ?? [] {
+            entry.isEnabled = available
+            entry.state = available && entry.tag == active ? .on : .off
+        }
+    }
+
+    @objc private func selectSpeed(_ sender: NSMenuItem) { downloads.setActiveSpeedPercent(sender.tag) }
 
     @objc private func openWindow() { openDownloadOverview() }
 
@@ -432,6 +474,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             menu.addItem(entry)
         }
         menu.addItem(.separator())
+        let speed = makeSpeedMenuItem()
+        speedMenuItem = speed
+        menu.addItem(speed)
         let settings = NSMenuItem(title: L("Einstellungen"), action: nil, keyEquivalent: "")
         settings.toolTip = AppTooltips.text(L("Öffnet die Einstellungen der App."))
         settings.setAppMenuSymbol(WindowOptionsEntry.settings.symbol)

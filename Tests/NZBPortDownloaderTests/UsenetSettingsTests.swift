@@ -917,3 +917,13 @@ func directSearchMigratesBuild94SettingsAndPersistsItsPosition(_ legacyEnabled: 
     await model.linkTask?.value
     #expect(model.jobs.map(\.title) == ["Example"])
 }
+
+@Test func speedLimitAppliesOnlyBelowFullAndSurvivesSaving() throws {
+    var settings = try JSONDecoder().decode(UsenetSettings.self, from: Data("{}".utf8))
+    #expect(settings.speedLimitPercent == 100 && settings.speedLimitBytesPerSecond == nil)
+    settings.speedLimitPercent = 50
+    #expect(settings.speedLimitBytesPerSecond == nil)
+    settings.lineSpeed = 12
+    let saved = try JSONDecoder().decode(UsenetSettings.self, from: JSONEncoder().encode(settings))
+    #expect(saved.speedLimitBytesPerSecond == 6_000_000)
+}

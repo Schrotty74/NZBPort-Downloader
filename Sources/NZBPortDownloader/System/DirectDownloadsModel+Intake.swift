@@ -370,6 +370,43 @@ extension DirectDownloadsModel {
         if !paused { startNextAutomaticJob() }
     }
 
+    /// Loads a download from the history again. A failed job that is still in the queue continues instead.
+    func downloadAgain(_ entry: DownloadHistoryEntry, nzb: Data?) -> Bool {
+        guard canUseQueue else { return false }
+        if jobs.contains(where: { $0.id == entry.id && $0.state != .finished }) {
+            requestStart(entry.id)
+            return true
+        }
+        guard let nzb, let original = entry.job else { return false }
+        var job = DirectDownloadJob(title: original.title, destination: original.destination)
+        job.category = original.category
+        job.categoryName = original.categoryName
+        job.mediaKind = original.mediaKind
+        job.usesExactDestination = original.usesExactDestination
+        job.searchTitle = original.searchTitle
+        job.searchProvider = original.searchProvider
+        job.searchHeader = original.searchHeader
+        job.searchGroups = original.searchGroups
+        job.priority = original.priority
+        job.processingMode = original.processingMode
+        job.archivePassword = original.archivePassword
+        job.downloadDestination = settings.destination
+        job.usesDownloadWorkspace = true
+        job.usesDirectWrite = true
+        job.startsAutomatically = !settings.addsDownloadsPaused
+        if settings.addsDownloadsPaused { job.state = .paused }
+        do {
+            try store.saveManifest(nzb, for: job)
+            try persist(jobs + [job])
+        } catch {
+            try? store.clearCache(for: job.id)
+            notice = Notice(error: error)
+            return false
+        }
+        startNextAutomaticJob()
+        return true
+    }
+
     func enqueue(_ file: NZBFile, destination: URL, category: DirectCategory?,
                          priority: DirectDownloadJob.Priority, paused: Bool, source: DirectIntake.Source,
                          watchedImportKey: String? = nil) throws {

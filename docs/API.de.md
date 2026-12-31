@@ -72,6 +72,18 @@ Sende `POST /api/jobs/{job-id}/processing` mit `Content-Type: application/json`.
 
 `mode` akzeptiert `standard` (prüfen und entpacken), `downloadOnly` oder `downloadAndRepair`. Für die Reparatur verwendet die App verfügbare PAR2-Wiederherstellungsdateien. Bei Erfolg antwortet der Server mit `200`, bei ungültigem Inhalt mit `400`, wenn der Auftrag nicht mehr in der Warteschlange ist mit `404` und wenn er gerade nicht geändert werden kann mit `409`.
 
+## Geschwindigkeit begrenzen
+
+Sende `POST /api/queue/speed` mit `Content-Type: application/json`. `percent` nimmt Werte von `10` bis `100` in Zehnerschritten an; bei `100` wird nicht begrenzt.
+
+```json
+{
+  "percent": 50
+}
+```
+
+Läuft gerade der Zeitplan, gilt der neue Wert für dessen Zeitraum, sonst für die allgemeine Begrenzung. `GET /api/state` liefert den aktuellen Wert als `speedPercent` und bei laufendem Zeitplan dessen Ende als `speedScheduleEnd`. Der Server antwortet mit `200`, bei einem ungültigen Wert mit `400` und mit `409`, solange am Mac keine Leitungsgeschwindigkeit eingetragen ist. Dann fehlt auch `speedPercent`.
+
 ## Antworten
 
 | Status | Bedeutung |

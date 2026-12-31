@@ -99,6 +99,10 @@ struct DownloaderSettingsMenu: View {
             Button(L("In macOS erlauben …")) { loginItem.openSystemSettings() }
                 .appTooltip(L("Öffnet die macOS-Einstellungen für Anmeldeobjekte."))
         }
+        Toggle(L("Mac beim Laden wach halten"), isOn: Binding(
+            get: { model.settings.keepsMacAwake }, set: { model.setSetting(\.keepsMacAwake, to: $0) }
+        ))
+        .appTooltip(L("Verhindert den Ruhezustand, solange Downloads laufen. Der Bildschirm darf sich ausschalten."))
         Toggle(L("Übernommene NZB-Dateien in den Papierkorb legen"), isOn: Binding(
             get: { model.settings.trashesImportedNZBs }, set: { model.setSetting(\.trashesImportedNZBs, to: $0) }
         ))

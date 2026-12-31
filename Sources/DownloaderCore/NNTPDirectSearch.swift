@@ -74,7 +74,9 @@ public enum NNTPDirectSearch {
                                  parallelServers: Bool,
                                  onProgress: (@Sendable (Progress) -> Void)?) async throws -> NZBFile {
         var activeServers: [(index: Int, position: Int, server: NNTPServer, connections: Int)] = []
-        for (index, pool) in servers.enumerated() {
+        let hasRegularServer = servers.contains { !$0.isReserve }
+        // Header searches would use up the volume of a reserve server.
+        for (index, pool) in servers.enumerated() where !(hasRegularServer && pool.isReserve) {
             guard let server = pool.configuredServer else { continue }
             activeServers.append((index: index, position: activeServers.count + 1,
                                   server: server, connections: pool.connections))

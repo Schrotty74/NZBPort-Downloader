@@ -7,7 +7,7 @@
 
 ## Add downloads in Safari
 
-Paste an NZBlnk or a direct HTTPS link to an NZB file into the web interface, or select a `.nzb` file to upload. Select a category and processing mode for the job. The standard mode verifies and unpacks; the other modes download only or download and repair with available PAR2 files. In the queue, you can see the assigned category, change the category or processing mode, and remove an inactive job. You can also view progress and pause or resume the queue. When several follow-up NZBs are found, a setting controls whether the web interface asks which ones to add.
+Paste an NZBlnk or a direct HTTPS link to an NZB file into the web interface, or select a `.nzb` file to upload. Select a category and processing mode for the job. The standard mode verifies and unpacks; the other modes download only or download and repair with available PAR2 files. In the queue, you can see the assigned category, change the category or processing mode, and remove an inactive job. You can also view progress and pause or resume the queue. **Download speed** limits the speed once the line speed is set on the Mac. When several follow-up NZBs are found, a setting controls whether the web interface asks which ones to add.
 
 ## Send downloads from the share sheet (optional)
 

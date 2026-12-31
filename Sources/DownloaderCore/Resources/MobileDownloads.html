@@ -165,6 +165,11 @@
           </label>
           <p id="follow-up-help" class="form-note" data-i18n="followUpHelp">Turn off to add all valid follow-up NZBs automatically.</p>
         </div>
+        <div class="queue-preference">
+          <label for="speed-limit" data-i18n="speedLimit">Download speed</label>
+          <select id="speed-limit" aria-describedby="speed-help" disabled></select>
+          <p id="speed-help" class="form-note"></p>
+        </div>
         <p id="queue-loading" class="hint" role="status" data-i18n="loading">Loading queue…</p>
         <p id="queue-message" class="notice" role="status" hidden></p>
         <div id="job-list" class="job-list" aria-live="polite" aria-busy="false"></div>
@@ -274,6 +279,8 @@
           askFollowUp: "Ask when there are multiple follow-up NZBs", followUpHelp: "Turn off to add all valid follow-up NZBs automatically.",
           chooseFollowUp: "Choose follow-up NZBs", followUpFiles: "Follow-up NZBs", followUpPending: "Choice needed",
           allFollowUp: "All NZBs", applyFollowUp: "Add to queue", followUpAdded: "Follow-up NZBs added to the queue.",
+          speedLimit: "Download speed", speedHelp: "100% means no limit.", speedMissing: "Enter your line speed in the Mac app first.",
+          speedSchedule: "The schedule runs until {time}. A change applies to this time window.",
           settingSaved: "Setting saved.", settingFailed: "Could not save the setting.",
           remove: "Remove", removeTitle: "Remove download?", removeLabel: "Remove download",
           removeWarning: "The job and its temporary files will be deleted.", removed: "Job removed."
@@ -302,6 +309,8 @@
           askFollowUp: "Bei mehreren Folge-NZBs nachfragen", followUpHelp: "Ohne Nachfrage werden alle gültigen Folge-NZBs übernommen.",
           chooseFollowUp: "Folge-NZBs auswählen", followUpFiles: "Folge-NZBs", followUpPending: "Auswahl nötig",
           allFollowUp: "Alle NZBs", applyFollowUp: "Übernehmen", followUpAdded: "Auswahl zur Warteschlange hinzugefügt.",
+          speedLimit: "Downloadgeschwindigkeit", speedHelp: "Bei 100 % wird nicht begrenzt.", speedMissing: "Trage zuerst in der Mac-App die Leitungsgeschwindigkeit ein.",
+          speedSchedule: "Der Zeitplan gilt bis {time}. Eine Änderung betrifft diesen Zeitraum.",
           settingSaved: "Einstellung gespeichert.", settingFailed: "Einstellung konnte nicht gespeichert werden.",
           remove: "Entfernen", removeTitle: "Download entfernen?", removeLabel: "Download entfernen",
           removeWarning: "Der Auftrag und seine temporären Dateien werden gelöscht.", removed: "Auftrag entfernt."
@@ -352,6 +361,9 @@
       const saveProcessing = document.getElementById("save-processing");
       const cancelProcessing = document.getElementById("cancel-processing");
       const followUpPreference = document.getElementById("follow-up-preference");
+      const speedLimit = document.getElementById("speed-limit");
+      const speedHelp = document.getElementById("speed-help");
+      for (let percent = 100; percent >= 10; percent -= 10) speedLimit.append(new Option(`${percent} %`, String(percent)));
       const followUpDialog = document.getElementById("follow-up-dialog");
       const followUpForm = document.getElementById("follow-up-form");
       const followUpSelect = document.getElementById("follow-up-selection");
@@ -371,6 +383,7 @@
       let availableCategories = [];
       let editingJob = null;
       let savingFollowUpPreference = false;
+      let savingSpeed = false;
 
       function readCode(storage) {
         try { return window[storage].getItem(tokenKey) || ""; }
@@ -412,7 +425,7 @@
           if (renameDialog.open) renameDialog.close();
           if (processingDialog.open) processingDialog.close();
           if (followUpDialog.open) followUpDialog.close();
-          followUpPreference.disabled = true;
+          followUpPreference.disabled = speedLimit.disabled = true;
           if (removeDialog.open) removeDialog.close();
           writeCode("sessionStorage", "");
           writeCode("localStorage", "");
@@ -657,6 +670,13 @@
             followUpPreference.checked = state.asksAboutMultipleFollowUpNZBs !== false;
             followUpPreference.disabled = false;
           }
+          if (!savingSpeed && document.activeElement !== speedLimit) {
+            const available = typeof state.speedPercent === "number";
+            speedLimit.value = String(available ? state.speedPercent : 100);
+            speedLimit.disabled = !available;
+            speedHelp.textContent = !available ? text.speedMissing
+              : state.speedScheduleEnd ? text.speedSchedule.replace("{time}", state.speedScheduleEnd) : text.speedHelp;
+          }
           queueLoading.hidden = true;
           queueLoading.textContent = text.loading;
         } catch (error) {
@@ -855,6 +875,26 @@
         } finally {
           saveProcessing.disabled = processingSelect.disabled = cancelProcessing.disabled = false;
         }
+      });
+      speedLimit.addEventListener("change", async () => {
+        savingSpeed = true;
+        speedLimit.disabled = true;
+        let saved = false;
+        try {
+          await request("/api/queue/speed", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ percent: Number(speedLimit.value) })
+          });
+          saved = true;
+        } catch (error) {
+          if (error.message === "unauthorized") return;
+        } finally {
+          savingSpeed = false;
+          speedLimit.blur();
+          await loadState();
+        }
+        queueMessage.hidden = false;
+        showMessage(queueMessage, saved ? text.settingSaved : text.settingFailed, saved ? "success" : "error");
       });
       followUpPreference.addEventListener("change", async () => {
         const ask = followUpPreference.checked;

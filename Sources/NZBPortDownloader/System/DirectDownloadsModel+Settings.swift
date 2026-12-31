@@ -32,7 +32,7 @@ extension DirectDownloadsModel {
     }
 
     func removeServer(_ id: UUID) {
-        changeSettings { $0.servers.removeAll { $0.id == id } }
+        if changeSettings({ $0.servers.removeAll { $0.id == id } }) { resetServerUsage(id) }
     }
 
     func moveServer(_ id: UUID, by offset: Int) {
@@ -138,9 +138,12 @@ extension DirectDownloadsModel {
 
     func moveFavorite(_ id: String, by offset: Int) {
         changeSettings {
-            guard let index = $0.categoryFavorites.firstIndex(of: id),
-                  $0.categoryFavorites.indices.contains(index + offset) else { return }
-            $0.categoryFavorites.swapAt(index, index + offset)
+            // Hidden favorites are not listed in between, so they are skipped.
+            let visible = $0.visibleFavorites
+            guard let position = visible.firstIndex(of: id), visible.indices.contains(position + offset),
+                  let index = $0.categoryFavorites.firstIndex(of: id),
+                  let target = $0.categoryFavorites.firstIndex(of: visible[position + offset]) else { return }
+            $0.categoryFavorites.swapAt(index, target)
         }
     }
 

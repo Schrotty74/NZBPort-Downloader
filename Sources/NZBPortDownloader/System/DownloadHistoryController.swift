@@ -16,9 +16,13 @@ struct DownloadHistoryEntry: Codable, Identifiable, Sendable {
     let error: String?
     /// Declared NZB size; nil for entries whose NZB is unknown.
     var size: Int64?
+    /// The original job and whether its NZB is stored, for loading it again; nil in older entries.
+    let job: DirectDownloadJob?
+    var hasNZB: Bool?
 
     init(job: DirectDownloadJob, date: Date = .now, size: Int64? = nil) {
         self.size = size
+        self.job = job
         id = job.id
         title = job.title
         originalReleaseTitle = job.searchTitle == job.title ? nil : job.searchTitle
@@ -30,7 +34,7 @@ struct DownloadHistoryEntry: Codable, Identifiable, Sendable {
     }
 }
 
-/// Keeps the ten most recent terminal downloads in the Downloader's own support folder.
+/// Keeps the most recent terminal downloads and their NZB files in the Downloader's own support folder.
 @MainActor @Observable
 final class DownloadHistoryController {
     private(set) var entries: [DownloadHistoryEntry]
@@ -38,8 +42,16 @@ final class DownloadHistoryController {
     private(set) var notificationMessage: String?
     private(set) var requestingNotificationPermission = false
 
+    static let limit = 100
+    /// Older entries are listed but do not trigger duplicate warnings or block RSS downloads.
+    private static let duplicateCheckLimit = 10
+
+    @ObservationIgnored var nzbData: (UUID) -> Data? = { _ in nil }
+    @ObservationIgnored var isQueued: (UUID) -> Bool = { _ in false }
+    @ObservationIgnored var addDownload: (DownloadHistoryEntry, Data?) -> Bool = { _, _ in false }
     @ObservationIgnored var downloadSize: (UUID) -> Int64? = { _ in nil }
     @ObservationIgnored private let historyURL: URL
+    @ObservationIgnored private let nzbFolder: URL
     @ObservationIgnored private var needsLegacyImport: Bool
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let requestNotificationPermission: () async throws -> Bool
@@ -54,17 +66,18 @@ final class DownloadHistoryController {
         let supportRoot = root ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(Bundle.main.bundleIdentifier ?? "io.github.Schrotty74.NZBPortDownloader", isDirectory: true)
         historyURL = supportRoot.appendingPathComponent("DownloadHistory.json")
+        nzbFolder = supportRoot.appendingPathComponent("HistoryNZB", isDirectory: true)
         notificationsEnabled = defaults.bool(forKey: notificationPreferenceKey)
         let saved = try? JSONDecoder().decode([DownloadHistoryEntry].self, from: Data(contentsOf: historyURL))
         needsLegacyImport = saved == nil
-        entries = Array((saved ?? []).sorted { $0.date > $1.date }.prefix(10))
+        entries = Array((saved ?? []).sorted { $0.date > $1.date }.prefix(Self.limit))
     }
 
     func restoreExistingJobs(_ jobs: [DirectDownloadJob]) {
         defer { fillMissingSizes() }
         guard needsLegacyImport, entries.isEmpty else { return }
         let terminal = jobs.filter { $0.state == .finished || $0.state == .failed }
-        entries = terminal.reversed().prefix(10).map { job in
+        entries = terminal.reversed().prefix(Self.limit).map { job in
             let modified = (try? job.output.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
             return DownloadHistoryEntry(job: job, date: modified ?? .distantPast)
         }
@@ -73,12 +86,42 @@ final class DownloadHistoryController {
 
     func recordTerminal(_ job: DirectDownloadJob) {
         guard job.state == .finished || job.state == .failed else { return }
-        let entry = DownloadHistoryEntry(job: job, size: downloadSize(job.id))
+        var entry = DownloadHistoryEntry(job: job, size: downloadSize(job.id))
+        entry.hasNZB = storeNZB(for: job.id)
         entries.removeAll { $0.id == entry.id }
         entries.insert(entry, at: 0)
-        entries = Array(entries.prefix(10))
+        for dropped in entries.dropFirst(Self.limit) { try? FileManager.default.removeItem(at: nzbURL(dropped.id)) }
+        entries = Array(entries.prefix(Self.limit))
         saveHistory()
         postNotification(for: entry)
+    }
+
+    private func nzbURL(_ id: UUID) -> URL { nzbFolder.appendingPathComponent(id.uuidString + ".nzb.lzfse") }
+
+    private func storeNZB(for id: UUID) -> Bool {
+        guard let data = nzbData(id) else { return false }
+        do {
+            try FileManager.default.createDirectory(at: nzbFolder, withIntermediateDirectories: true)
+            try (data as NSData).compressed(using: .lzfse).write(to: nzbURL(id), options: .atomic)
+            return true
+        } catch { return false }
+    }
+
+    func canDownloadAgain(_ entry: DownloadHistoryEntry) -> Bool {
+        (entry.hasNZB == true && entry.job != nil) || isQueued(entry.id)
+    }
+
+    func downloadAgain(_ entry: DownloadHistoryEntry) -> Bool {
+        let stored = try? NSData(contentsOf: nzbURL(entry.id)).decompressed(using: .lzfse) as Data
+        return addDownload(entry, stored)
+    }
+
+    func entries(matching search: String) -> [DownloadHistoryEntry] {
+        let words = search.split(whereSeparator: { $0.isWhitespace || $0 == "." }).map(String.init)
+        return entries.filter { entry in
+            let text = [entry.title, entry.originalReleaseTitle, entry.category].compactMap { $0 }.joined(separator: " ")
+            return words.allSatisfy { text.localizedStandardContains($0) }
+        }
     }
 
     var totalSize: Int64 {
@@ -103,7 +146,7 @@ final class DownloadHistoryController {
     }
 
     var completedReleaseTitles: [String] {
-        entries.filter { $0.state == .finished }.flatMap { entry in
+        entries.prefix(Self.duplicateCheckLimit).filter { $0.state == .finished }.flatMap { entry in
             [entry.originalReleaseTitle, entry.title].compactMap { $0 }
         }
     }
@@ -115,6 +158,8 @@ final class DownloadHistoryController {
     func clearHistory() throws {
         try writeHistory([])
         entries.removeAll()
+        do { try FileManager.default.removeItem(at: nzbFolder) }
+        catch let error as CocoaError where error.code == .fileNoSuchFile {}
     }
 
     private func saveHistory() {
@@ -189,7 +234,9 @@ struct DownloadHistoryView: View {
     let appearance: AppearanceSettings
     let language: LanguageSettings
     @State private var confirmsClear = false
-    @State private var clearFailed = false
+    @State private var message: String?
+    @State private var search = ""
+    @State private var reloaded: Set<UUID> = []
 
     func makeWindow() -> NSWindow {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 440),
@@ -211,22 +258,33 @@ struct DownloadHistoryView: View {
                 ContentUnavailableView(L("Der Downloadverlauf ist leer."), systemImage: "clock")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(controller.entries) { entry in
-                            historyRow(entry)
-                            if entry.id != controller.entries.last?.id { Divider() }
-                        }
-                    }
+                let entries = controller.entries(matching: search)
+                TextField(L("Verlauf durchsuchen"), text: $search)
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled()
                     .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                Divider()
+                if entries.isEmpty {
+                    ContentUnavailableView.search(text: search)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(entries) { entry in
+                                historyRow(entry)
+                                if entry.id != entries.last?.id { Divider() }
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                    }
                 }
             }
             Divider()
             HStack {
-                if clearFailed {
-                    Text(L("Verlauf konnte nicht geleert werden.")).foregroundStyle(.secondary)
-                }
-                if controller.totalSize > 0 {
+                if let message {
+                    Text(message).foregroundStyle(.secondary).lineLimit(2)
+                } else if controller.totalSize > 0 {
                     Text("\(L("Gesamt (NZB-Größe)")): \(DownloadHistoryController.formatted(controller.totalSize))"
                          + (controller.hasUnknownSizes ? " (\(L("unvollständig")))" : ""))
                         .foregroundStyle(.secondary)
@@ -243,7 +301,7 @@ struct DownloadHistoryView: View {
         .environment(\.locale, Localization.locale)
         .environment(\.colorTheme, appearance.theme)
         .tint(appearance.theme.accent)
-        .background { RelayBackground(style: appearance.background) }
+        .background { RelayBackground(style: appearance.background, colorTheme: appearance.theme) }
         .id(language.effectiveLanguage)
         .alert(L("Downloadverlauf leeren?"), isPresented: $confirmsClear) {
             Button(L("Abbrechen"), role: .cancel) {}
@@ -251,9 +309,9 @@ struct DownloadHistoryView: View {
             Button(L("Verlauf leeren"), role: .destructive) {
                 do {
                     try controller.clearHistory()
-                    clearFailed = false
+                    message = nil
                 } catch {
-                    clearFailed = true
+                    message = L("Verlauf konnte nicht geleert werden.")
                 }
             }
             .appTooltip(L("Verlauf leeren"))
@@ -272,6 +330,7 @@ struct DownloadHistoryView: View {
                 Text(entry.state == .finished ? L("Fertig") : L("Fehlgeschlagen"))
                     .foregroundStyle(entry.state == .finished ? Color.secondary : Color.red)
                     .fixedSize(horizontal: true, vertical: false)
+                actions(for: entry).labelStyle(.iconOnly).buttonStyle(.borderless)
             }
             HStack {
                 Text(entry.category ?? L("Standardordner"))
@@ -293,5 +352,34 @@ struct DownloadHistoryView: View {
             }
         }
         .padding(.vertical, 10)
+        .contentShape(.rect)
+        .contextMenu { actions(for: entry) }
+    }
+
+    @ViewBuilder private func actions(for entry: DownloadHistoryEntry) -> some View {
+        let canReload = controller.canDownloadAgain(entry)
+        Button(L("Im Finder zeigen"), systemImage: "folder") { showInFinder(entry) }
+            .appTooltip(L("Im Finder zeigen"))
+        Button(L("Erneut laden"), systemImage: "arrow.clockwise") { downloadAgain(entry) }
+            .disabled(!canReload || reloaded.contains(entry.id))
+            .appTooltip(canReload ? L("Erneut laden") : L("Für diesen Eintrag ist keine NZB-Datei gespeichert."))
+    }
+
+    private func showInFinder(_ entry: DownloadHistoryEntry) {
+        guard FileManager.default.fileExists(atPath: entry.outputPath) else {
+            message = L("Der Ordner ist nicht mehr vorhanden oder das Laufwerk ist nicht verbunden.")
+            return
+        }
+        message = nil
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: entry.outputPath)])
+    }
+
+    private func downloadAgain(_ entry: DownloadHistoryEntry) {
+        if controller.downloadAgain(entry) {
+            reloaded.insert(entry.id)
+            message = L("„\(entry.title)“ ist wieder in der Warteschlange.")
+        } else {
+            message = L("Der Auftrag konnte nicht erneut hinzugefügt werden.")
+        }
     }
 }

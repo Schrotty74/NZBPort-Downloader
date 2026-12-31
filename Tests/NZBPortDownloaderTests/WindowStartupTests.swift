@@ -515,7 +515,7 @@ func completionNotificationsFollowPermissionAndPersist(granted: Bool) async thro
     let toggles = [
         L("Neue Downloads pausiert hinzufügen"), L("Korrigierte Releases zulassen"),
         L("Bei mehreren Folge-NZBs nachfragen"), L("Punkte in Ordnernamen ersetzen"),
-        L("Mitteilungen bei Abschluss und Fehler"), L("Beim Anmelden starten"),
+        L("Mitteilungen bei Abschluss und Fehler"), L("Beim Anmelden starten"), L("Mac beim Laden wach halten"),
         L("Übernommene NZB-Dateien in den Papierkorb legen"), L("Tooltips anzeigen")
     ]
     #expect(Set(toggles).isSubset(of: switchMenu.items.map(\.title)))
@@ -601,22 +601,22 @@ func downloadGuideAndServiceLabelsUseTheAppLanguage(language: AppLanguage, filen
         return view.subviews.lazy.compactMap { effectView(in: $0) }.first
     }
 
-    let host = NSHostingView(rootView: RelayBackground(style: .translucent))
+    let host = NSHostingView(rootView: RelayBackground(style: .translucent, colorTheme: .standard))
     host.frame = NSRect(x: 0, y: 0, width: 300, height: 200)
     host.layoutSubtreeIfNeeded()
     let effect = try #require(effectView(in: host))
     #expect(effect.state == .active)
 
-    host.rootView = RelayBackground(style: .system)
+    host.rootView = RelayBackground(style: .system, colorTheme: .standard)
     host.layoutSubtreeIfNeeded()
     #expect(effectView(in: host) === effect)
     #expect(effect.state == .followsWindowActiveState)
 
-    host.rootView = RelayBackground(style: .opaque)
+    host.rootView = RelayBackground(style: .opaque, colorTheme: .standard)
     host.layoutSubtreeIfNeeded()
     #expect(effectView(in: host) == nil)
 
-    host.rootView = RelayBackground(style: .translucent)
+    host.rootView = RelayBackground(style: .translucent, colorTheme: .standard)
     host.layoutSubtreeIfNeeded()
     #expect(effectView(in: host)?.state == .active)
 }

@@ -180,6 +180,9 @@ enum MobileDownloadsAPI {
         let categories: [Category]
         let queuePaused: Bool
         let asksAboutMultipleFollowUpNZBs: Bool
+        /// Nil while no line speed is set on the Mac.
+        let speedPercent: Int?
+        let speedScheduleEnd: String?
     }
 
     private struct Row: Encodable {
@@ -214,6 +217,10 @@ enum MobileDownloadsAPI {
 
     private struct FollowUpChoice: Decodable {
         let selection: String
+    }
+
+    private struct SpeedInput: Decodable {
+        let percent: Int
     }
 
     private struct FollowUpPreference: Decodable {
@@ -261,7 +268,9 @@ enum MobileDownloadsAPI {
             let rows = downloads.jobs.filter { $0.state != .finished }.map { row(for: $0, downloads: downloads) }
             let categories = downloads.settings.visibleCategories.map { Category(id: $0.id, title: $0.title) }
             return .json(.ok, Queue(jobs: rows, categories: categories, queuePaused: downloads.settings.queuePaused,
-                                    asksAboutMultipleFollowUpNZBs: downloads.settings.asksAboutMultipleFollowUpNZBs))
+                                    asksAboutMultipleFollowUpNZBs: downloads.settings.asksAboutMultipleFollowUpNZBs,
+                                    speedPercent: downloads.settings.lineSpeed > 0 ? downloads.settings.activeSpeedPercent() : nil,
+                                    speedScheduleEnd: downloads.speedScheduleEnd))
         case ("POST", "/api/jobs"):
             return await importJob(request, query: url.queryItems ?? [], downloads: downloads)
         case ("POST", "/api/queue/pause"), ("POST", "/api/queue/resume"):
@@ -271,6 +280,16 @@ enum MobileDownloadsAPI {
                 return .message(.internalError, L("Die Warteschlange konnte nicht geändert werden."))
             }
             return .message(.ok, paused ? L("Warteschlange pausiert") : L("Warteschlange fortgesetzt"))
+        case ("POST", "/api/queue/speed"):
+            guard request.body.count <= 1024,
+                  let input = try? JSONDecoder().decode(SpeedInput.self, from: request.body),
+                  UsenetSettings.speedSteps.contains(input.percent) else {
+                return .message(.badRequest, L("Ungültige Anfrage."))
+            }
+            guard downloads.setActiveSpeedPercent(input.percent) else {
+                return .message(.conflict, L("Trage zuerst am Mac die Leitungsgeschwindigkeit ein."))
+            }
+            return .message(.ok, L("Einstellung gespeichert."))
         case ("POST", "/api/queue/follow-up-preference"):
             guard request.body.count <= 1024,
                   let input = try? JSONDecoder().decode(FollowUpPreference.self, from: request.body) else {

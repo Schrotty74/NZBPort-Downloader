@@ -102,3 +102,5 @@
 "The address did not return an RSS feed." = "Die Adresse hat keinen RSS-Feed geliefert.";
 "Could not retrieve the RSS feed." = "Der RSS-Feed konnte nicht abgerufen werden.";
 "The download limit of the search service is reached. Try again later." = "Das Download-Limit beim Suchdienst ist erreicht. Versuche es später erneut.";
+"Not enough free space on %@: about %@ needed, %@ available. Free up space, or choose Resume to download anyway." = "Zu wenig freier Speicherplatz auf %@: etwa %@ benötigt, %@ frei. Schaffe Platz oder klicke auf „Fortsetzen“, um trotzdem zu laden.";
+"The archive is password protected and no known password fits. Enter the password to unpack it. The downloaded files were kept." = "Das Archiv ist mit einem Passwort geschützt und kein bekanntes Passwort passt. Gib das Passwort ein, um es zu entpacken. Die geladenen Dateien wurden behalten.";

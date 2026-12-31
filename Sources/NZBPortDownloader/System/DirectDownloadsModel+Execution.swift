@@ -63,6 +63,7 @@ extension DirectDownloadsModel {
 
     func requestStart(_ id: UUID) {
         guard transfers[id] == nil, removingJob == nil, followNZBOptions[id] == nil else { return }
+        if lowSpaceJobs.remove(id) != nil { ignoresLowSpace.insert(id) }
         if hasServer, !settings.queuePaused, activeJob == nil,
            settings.resumeAfterQueuePause == nil,
            !jobs.contains(where: { $0.id != id && $0.state == .queued && $0.startsAutomatically == true }) {
@@ -176,7 +177,11 @@ extension DirectDownloadsModel {
     func currentServerBatch() throws -> (servers: [DirectDownloadEngine.ServerPool], budget: DownloadConnectionBudget) {
         if let serverBatch { return serverBatch }
         let servers = try settings.servers.filter(\.enabled).map { profile in
-            DirectDownloadEngine.ServerPool(server: try profile.connection(), connections: profile.connections)
+            let id = profile.id
+            return DirectDownloadEngine.ServerPool(server: try profile.connection(), connections: profile.connections,
+                                                   isReserve: profile.isReserve) { [usageRecorder] bytes in
+                usageRecorder.add(bytes, server: id)
+            }
         }
         guard !servers.isEmpty else { throw RelayError.message("Enable at least one Usenet server.") }
         return (servers, DownloadConnectionBudget(serverLimits: servers.map(\.connections)))
@@ -197,11 +202,14 @@ extension DirectDownloadsModel {
             if needsSave {
                 job.state = .paused
                 job.error = nil
+                job.needsArchivePassword = nil
                 try save(job)
             }
             serverBatch = batch
             runningOrder.append(id)
             transfers[id] = Transfer()
+            updateSleepPrevention()
+            let checksSpace = ignoresLowSpace.remove(id) == nil
             notice = nil
             let engine = DirectDownloadEngine(store: store)
             let fileActivity = DirectDownloadEngine.FileActivity()
@@ -217,6 +225,9 @@ extension DirectDownloadsModel {
             tasks[id] = Task {
                 defer { endTransfer(id) }
                 do {
+                    if checksSpace { try await waitForDiskSpace(for: job) }
+                    // The job ahead may have finished while this one waited for space.
+                    let isLookahead = isLookahead && activeJob != id
                     let generation = isLookahead ? await batch.budget.beginLookaheadGeneration() : 0
                     try Task.checkCancellation()
                     let preparedRAR: PreparedRARExtraction?
@@ -271,7 +282,8 @@ extension DirectDownloadsModel {
                     await allowLookahead(after: id, generation: generation, budget: batch.budget)
                     try Task.checkCancellation()
                     let result = try await engine.finish(job, using: helpers.appendingPathComponent("7zz"),
-                                                         unrar: unrar, preparedRAR: preparedRAR, keepNFO: settings.keepsNFOFiles,
+                                                         unrar: unrar, preparedRAR: preparedRAR,
+                                                         otherPasswords: settings.archivePasswords, keepNFO: settings.keepsNFOFiles,
                                                          par2: par2, extensionFilter: settings.extensionFilter,
                                                          replacesFolderDots: settings.replacesFolderDots, sorting: settings.sorting,
                                                          destinationGate: destinationPublicationGate) { phase in
@@ -310,9 +322,16 @@ extension DirectDownloadsModel {
                     if !Task.isCancelled {
                         notice = Notice(text: "Download unterbrochen. Du kannst ihn fortsetzen.", isError: false)
                     }
+                } catch let error as InsufficientDiskSpace {
+                    guard !Task.isCancelled else { return }
+                    lowSpaceJobs.insert(id)
+                    job.error = error.localizedDescription
+                    job.startsAutomatically = false
+                    do { try save(job) } catch { notice = Notice(error: error) }
                 } catch {
                     guard !Task.isCancelled else { return }
                     notice = Notice(error: error)
+                    job.needsArchivePassword = error is ArchivePasswordRequired ? true : nil
                     if job.state != .finished {
                         job.state = .failed
                         job.error = error.localizedDescription
@@ -489,6 +508,7 @@ extension DirectDownloadsModel {
 
     func endTransfer(_ id: UUID) {
         if activeJob == id { canStartLookahead = false }
+        if let state = jobs.first(where: { $0.id == id })?.state, state == .finished || state == .failed { endedInRun += 1 }
         runningOrder.removeAll { $0 == id }
         transfers[id] = nil
         tasks[id] = nil
@@ -498,6 +518,49 @@ extension DirectDownloadsModel {
             serverBatch = nil
         }
         startNextAutomaticJob()
+        if transfers.isEmpty { endedInRun = 0 }
+        saveServerUsage()
+        updateSleepPrevention()
+    }
+
+    /// Keeps the Mac, not the display, awake while downloads run.
+    func updateSleepPrevention() {
+        let isNeeded = settings.keepsMacAwake && !transfers.isEmpty
+        if isNeeded, sleepAssertion == nil {
+            sleepAssertion = ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled,
+                                                                   reason: "Usenet downloads are running")
+        } else if !isNeeded, let assertion = sleepAssertion {
+            ProcessInfo.processInfo.endActivity(assertion)
+            sleepAssertion = nil
+        }
+    }
+
+    private func waitForDiskSpace(for job: DirectDownloadJob) async throws {
+        while true {
+            let isNext = activeJob == job.id
+            let shortage = await Task.detached(priority: .userInitiated) { [store, diskSpaceShortage] in
+                diskSpaceShortage(store, job)
+            }.value
+            try Task.checkCancellation()
+            guard let shortage else { return }
+            // The job ahead frees its raw files when it is done, so only then is the result final.
+            if isNext { throw shortage }
+            try await Task.sleep(for: .seconds(2))
+        }
+    }
+
+    /// An empty password removes the entered one. A failed job continues with the new password.
+    @discardableResult
+    func setArchivePassword(_ password: String, for id: UUID) -> Bool {
+        guard password.rangeOfCharacter(from: .controlCharacters) == nil,
+              var job = jobs.first(where: { $0.id == id }), canChangeDestination(of: job) else { return false }
+        job.archivePassword = password.isEmpty ? nil : password
+        do { try save(job) } catch {
+            notice = Notice(error: error)
+            return false
+        }
+        if job.state == .failed, !password.isEmpty { requestStart(id) }
+        return true
     }
 
     func waitForProcessingTurn(_ id: UUID) async {

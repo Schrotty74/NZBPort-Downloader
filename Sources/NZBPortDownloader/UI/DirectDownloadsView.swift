@@ -5,13 +5,17 @@ struct DirectDownloadsView: View {
     @Bindable var model: DirectDownloadsModel
     let userGuideURL: URL
     let openFileList: (DirectDownloadJob) -> Void
+    @Environment(\.colorTheme) private var colorTheme
     @State private var linkDraft = ""
     @State private var showsServer = false
+    @State private var serverReorder = RowReorder<UUID>()
     @State private var editing: UsenetServerProfile?
     @State private var removing: UsenetServerProfile?
     @State private var removingDownload: DirectDownloadJob?
     @State private var renamingDownload: DirectDownloadJob?
     @State private var downloadName = ""
+    @State private var passwordJob: DirectDownloadJob?
+    @State private var archivePassword = ""
 
     var body: some View {
         let pendingJobs = model.jobs.filter { $0.state != .finished }
@@ -29,6 +33,7 @@ struct DirectDownloadsView: View {
 
             DisclosureGroup(isExpanded: $showsServer) {
                 serverList.padding(.top, 8)
+                SpeedLimitFields(model: model).padding(.top, 8)
             } label: {
                 Text(L("Usenet-Server")).appTooltip(L("Blendet die eingerichteten Usenet-Server ein oder aus."))
             }
@@ -58,6 +63,7 @@ struct DirectDownloadsView: View {
         .onAppear { if !model.hasServer { showsServer = true } }
         .sheet(item: $editing) { server in
             UsenetServerEditor(server: server, model: model)
+                .relayDialogBackground(colorTheme)
         }
         .confirmationDialog(L("Usenet-Server entfernen?"), isPresented: Binding(
             get: { removing != nil }, set: { if !$0 { removing = nil } }
@@ -78,6 +84,20 @@ struct DirectDownloadsView: View {
                 .appTooltip(L("Speichern"))
             Button(L("Abbrechen"), role: .cancel) {}
                 .appTooltip(L("Abbrechen"))
+        }
+        .alert(L("Archivpasswort"), isPresented: Binding(
+            get: { passwordJob != nil }, set: { if !$0 { passwordJob = nil } }
+        ), presenting: passwordJob) { job in
+            TextField(L("Passwort"), text: $archivePassword)
+            Button(job.state == .failed ? L("Speichern und fortsetzen") : L("Speichern")) {
+                model.setArchivePassword(archivePassword, for: job.id)
+            }
+            .disabled(job.state == .failed && archivePassword.isEmpty)
+            .appTooltip(L("Speichern"))
+            Button(L("Abbrechen"), role: .cancel) {}
+                .appTooltip(L("Abbrechen"))
+        } message: { _ in
+            Text(L("Das Passwort wird zum Entpacken dieses Auftrags verwendet und unverschlüsselt gespeichert."))
         }
         .alert(L("Download entfernen?"), isPresented: Binding(
             get: { removingDownload != nil }, set: { if !$0 { removingDownload = nil } }
@@ -116,6 +136,11 @@ struct DirectDownloadsView: View {
         }
     }
 
+    private func askForPassword(_ job: DirectDownloadJob) {
+        archivePassword = job.archivePassword ?? ""
+        passwordJob = job
+    }
+
     private func submitLink() {
         Task {
             let submitted = linkDraft
@@ -134,14 +159,34 @@ struct DirectDownloadsView: View {
         return values.joined(separator: " · ")
     }
 
+    private func serverDetails(_ server: UsenetServerProfile) -> String? {
+        let usage = model.serverUsage[server.id].map {
+            L("\(ByteCountFormatter.string(fromByteCount: $0, countStyle: .decimal)) geladen")
+        }
+        let parts = [server.isReserve ? L("Reserve") : nil, usage].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private func moveButtons(_ server: UsenetServerProfile, order: [UUID]) -> some View {
+        MoveButtons(id: server.id, name: server.title, order: order) { model.moveServer(server.id, by: $0) }
+    }
+
     private var serverList: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let spacing: CGFloat = 8
+        let order = model.settings.servers.map(\.id)
+        return VStack(alignment: .leading, spacing: spacing) {
             if !model.settings.servers.isEmpty {
-                Text(L("Aktive Server laden parallel. Fehlende Teile werden bei den übrigen Servern gesucht."))
+                Text(model.settings.servers.contains(where: \.isReserve)
+                     ? L("Aktive Server laden parallel. Reserve-Server springen nur ein, wenn dort Teile fehlen.")
+                     : L("Aktive Server laden parallel. Fehlende Teile werden bei den übrigen Servern gesucht."))
                     .font(.caption).foregroundStyle(.secondary)
                 ForEach(model.settings.servers) { server in
                     HStack(spacing: 8) {
-                        Toggle(isOn: Binding(
+                        if order.count > 1 {
+                            ReorderHandle(id: server.id, state: $serverReorder, spacing: spacing,
+                                          order: { model.settings.servers.map(\.id) }) { model.moveServer(server.id, by: $0) }
+                        }
+                        RowToggle(title: server.title, isOn: Binding(
                             get: { model.settings.servers.first { $0.id == server.id }?.enabled ?? false },
                             set: { model.setEnabled($0, for: server.id) }
                         )) {
@@ -150,6 +195,9 @@ struct DirectDownloadsView: View {
                                 if server.title != server.host {
                                     Text(server.host).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 }
+                                if let details = serverDetails(server) {
+                                    Text(details).font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                                }
                             }
                         }
                         .appTooltip(L("Server aktivieren oder deaktivieren"))
@@ -157,14 +205,6 @@ struct DirectDownloadsView: View {
                         Text(L("\(server.connections) Verb.")).font(.caption).foregroundStyle(.secondary)
                         Button(L("Bearbeiten")) { editing = server }
                             .appTooltip(L("Bearbeiten"))
-                        Button(L("Nach oben"), systemImage: "arrow.up") { model.moveServer(server.id, by: -1) }
-                            .labelStyle(.iconOnly)
-                            .disabled(server.id == model.settings.servers.first?.id)
-                            .appTooltip(L("Nach oben"))
-                        Button(L("Nach unten"), systemImage: "arrow.down") { model.moveServer(server.id, by: 1) }
-                            .labelStyle(.iconOnly)
-                            .disabled(server.id == model.settings.servers.last?.id)
-                            .appTooltip(L("Nach unten"))
                         relayDestructiveButton { removing = server } label: {
                             Label(L("Entfernen"), systemImage: "minus.circle")
                                 .labelStyle(.iconOnly)
@@ -172,6 +212,10 @@ struct DirectDownloadsView: View {
                         .appTooltip(L("Entfernen"))
                     }
                     .controlSize(.small)
+                    .contextMenu { moveButtons(server, order: order) }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityActions { moveButtons(server, order: order) }
+                    .reorderableRow(server.id, $serverReorder)
                 }
             }
             Button(L("Server hinzufügen …"), systemImage: "plus") { editing = UsenetServerProfile() }
@@ -297,6 +341,11 @@ struct DirectDownloadsView: View {
             if let error = job.error {
                 Text(error).font(.caption).foregroundStyle(.secondary)
             }
+            if job.needsArchivePassword == true, transfer == nil {
+                Button(L("Archivpasswort …"), systemImage: "key") { askForPassword(job) }
+                    .disabled(!model.canChangeDestination(of: job))
+                    .appTooltip(L("Passwort zum Entpacken eingeben"))
+            }
         }
         .contextMenu {
             Button(L("Umbenennen …"), systemImage: "pencil") {
@@ -305,6 +354,9 @@ struct DirectDownloadsView: View {
             }
             .disabled(!model.canChangeDestination(of: job))
             .appTooltip(L("Umbenennen …"))
+            Button(L("Archivpasswort …"), systemImage: "key") { askForPassword(job) }
+                .disabled(!model.canChangeDestination(of: job))
+                .appTooltip(L("Passwort zum Entpacken eingeben"))
             Button(L("Dateiliste öffnen"), systemImage: "list.bullet.rectangle") { openFileList(job) }
                 .appTooltip(L("Dateiliste öffnen"))
             Menu(L("Priorität")) {
@@ -390,6 +442,82 @@ struct DownloadJobStatus: View {
     }
 }
 
+private struct SpeedLimitFields: View {
+    let model: DirectDownloadsModel
+    @State private var lineSpeed = ""
+
+    /// Empty means not set; accepts a comma or a dot.
+    private var entered: Double? {
+        let text = lineSpeed.trimmingCharacters(in: .whitespaces)
+        if text.isEmpty { return 0 }
+        return Double(text.replacingOccurrences(of: ",", with: ".")).flatMap { $0 >= 0 && $0.isFinite ? $0 : nil }
+    }
+
+    private var canSave: Bool { entered != nil && entered != model.settings.lineSpeed }
+
+    private func save() {
+        if canSave, let entered { model.setSetting(\.lineSpeed, to: entered) }
+    }
+
+    private func showSaved() {
+        let saved = model.settings.lineSpeed
+        lineSpeed = saved > 0 ? saved.formatted(.number.grouping(.never)) : ""
+    }
+
+    private func setting<Value>(_ path: WritableKeyPath<UsenetSettings, Value>) -> Binding<Value> {
+        Binding(get: { model.settings[keyPath: path] }, set: { model.setSetting(path, to: $0) })
+    }
+
+    private func time(_ path: WritableKeyPath<UsenetSettings, Int>) -> Binding<Date> {
+        Binding(get: { SpeedSchedule.date(minutes: model.settings[keyPath: path]) },
+                set: { model.setSetting(path, to: SpeedSchedule.minutes(of: $0)) })
+    }
+
+    private func percentPicker(_ title: String, _ path: WritableKeyPath<UsenetSettings, Int>) -> some View {
+        Picker(title, selection: setting(path)) {
+            ForEach(UsenetSettings.speedSteps, id: \.self) { Text("\($0) %").tag($0) }
+        }
+        .fixedSize()
+        .appTooltip(L("Bei 100 % wird nicht begrenzt. Weniger ist erst nach Eintragen der Leitungsgeschwindigkeit möglich."))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Text(L("Leitungsgeschwindigkeit"))
+                TextField(L("Leitungsgeschwindigkeit"), text: $lineSpeed)
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 70)
+                    .onSubmit(save)
+                    .onAppear(perform: showSaved)
+                    .onChange(of: model.settings.lineSpeed) { showSaved() }
+                    .appTooltip(L("Maximale Geschwindigkeit deiner Leitung in MB/s. 0 bedeutet nicht eingetragen."))
+                Text("MB/s")
+                Button(L("Speichern"), action: save)
+                    .disabled(!canSave)
+                    .appTooltip(L("Speichern"))
+            }
+            Group {
+                percentPicker(model.settings.speedSchedule.enabled ? L("Sonst begrenzen auf") : L("Begrenzen auf"),
+                              \.speedLimitPercent)
+                Toggle(L("Zeitplan verwenden"), isOn: setting(\.speedSchedule.enabled))
+                    .toggleStyle(.checkbox)
+                    .appTooltip(L("Verwendet täglich in einem Zeitraum eine andere Begrenzung."))
+                if model.settings.speedSchedule.enabled {
+                    HStack(spacing: 8) {
+                        DatePicker(L("Von"), selection: time(\.speedSchedule.start), displayedComponents: .hourAndMinute)
+                        DatePicker(L("bis"), selection: time(\.speedSchedule.end), displayedComponents: .hourAndMinute)
+                        percentPicker(L("auf"), \.speedSchedule.percent)
+                    }
+                    .fixedSize()
+                }
+            }
+            .disabled(model.settings.lineSpeed <= 0)
+        }
+    }
+}
+
 private struct UsenetServerEditor: View {
     @State var server: UsenetServerProfile
     let model: DirectDownloadsModel
@@ -400,6 +528,14 @@ private struct UsenetServerEditor: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("Usenet-Server")).font(.headline)
             UsenetServerFields(server: $server)
+            if let usage = model.serverUsage[server.id] {
+                HStack {
+                    Text(L("\(ByteCountFormatter.string(fromByteCount: usage, countStyle: .decimal)) geladen"))
+                        .foregroundStyle(.secondary)
+                    Button(L("Zähler zurücksetzen")) { model.resetServerUsage(server.id) }
+                        .appTooltip(L("Zählt die geladene Menge dieses Servers wieder ab null."))
+                }
+            }
             if let error { Text(error).font(.caption).foregroundStyle(.orange) }
             HStack {
                 Spacer()
@@ -432,6 +568,9 @@ struct UsenetServerFields: View {
             }
             Stepper(L("Verbindungen: \(server.connections)"), value: $server.connections, in: 1...15)
                 .appTooltip(L("Anzahl gleichzeitiger Serververbindungen"))
+            Toggle(L("Nur als Reserve verwenden"), isOn: $server.isReserve)
+                .toggleStyle(.checkbox)
+                .appTooltip(L("Lädt nur Teile, die auf den anderen Servern fehlen. Geeignet für Volumen-Pakete."))
             TextField(L("Benutzername"), text: $server.username)
             SecureField(L("Passwort"), text: $server.password)
             Text(L("Die Zugangsdaten werden lokal und unverschlüsselt gespeichert."))

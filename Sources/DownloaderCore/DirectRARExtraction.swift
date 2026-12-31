@@ -49,7 +49,7 @@ enum DirectRARExtraction {
     }
 
     static func prepare(volumes: [Volume], manifest: DirectNZB, writer: DirectWriteStorage, workspace: URL, tool: URL,
-                        mayStart: @Sendable () async -> Bool,
+                        password: String?, mayStart: @Sendable () async -> Bool,
                         authorizeVolume: @Sendable (Int) async -> Bool? = { _ in true },
                         onStart: (@Sendable () async -> Void)?) async -> PreparedRARExtraction? {
         guard let first = volumes.first, FileManager.default.isExecutableFile(atPath: tool.path) else { return nil }
@@ -83,7 +83,7 @@ enum DirectRARExtraction {
 
             let firstURL = try await stage(first, manifest: manifest, writer: writer, in: inputs)
             let process = try UnRARProcess(tool: tool, archive: firstURL, target: output,
-                                           password: manifest.archivePassword, pausesForVolumes: true)
+                                           password: password, pausesForVolumes: true)
             defer { process.stop() }
             await onStart?()
             var next = 1
@@ -133,6 +133,7 @@ enum DirectRARExtraction {
         while process.isRunning { try await Task.sleep(for: .milliseconds(150)) }
         try Task.checkCancellation()
         guard process.didSucceed else {
+            if process.needsPassword { throw ArchivePasswordRequired() }
             throw RelayError.message("The RAR archive could not be extracted with UnRAR. The downloaded files were kept.")
         }
     }
@@ -142,9 +143,14 @@ private final class UnRARProcess {
     private let process: Process
     private let input = Pipe()
     private var inputClosed = false
+    private let log: ExtractionLog?
 
     var isRunning: Bool { process.isRunning }
     var didSucceed: Bool { process.terminationStatus == 0 }
+    /// Exit code 11 means a wrong password. Old RAR formats only report a checksum error in an encrypted file.
+    var needsPassword: Bool {
+        process.terminationStatus == 11 || log?.contains(anyOf: ["in the encrypted file", "wrong password"]) == true
+    }
 
     init(tool: URL, archive: URL, target: URL, password: String?, pausesForVolumes: Bool = false) throws {
         guard FileManager.default.isExecutableFile(atPath: tool.path) else {
@@ -157,6 +163,7 @@ private final class UnRARProcess {
             ["x", "-cfg-", "-idp", "-c-", "-ai", "-ol-", "-or", password == nil ? "-p-" : "-p"]
                 + (pausesForVolumes ? ["-vp"] : []) + [archive.path, output + "/"]
         }
+        log = pausesForVolumes ? nil : try ExtractionLog(for: process)
         process.standardInput = input
         let fd = input.fileHandleForWriting.fileDescriptor
         guard fcntl(fd, F_SETNOSIGPIPE, 1) == 0, fcntl(fd, F_SETFL, O_NONBLOCK) == 0 else {

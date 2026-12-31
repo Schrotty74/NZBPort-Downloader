@@ -84,8 +84,8 @@ enum DirectArchiveExtraction {
     }
 
     static func finish(_ job: DirectDownloadJob, archives: [URL], tool: URL, unrar: URL? = nil,
-                       preparedRAR: PreparedRARExtraction? = nil, password: String?,
-                       keepNFO: Bool = false, extensionFilter: DownloadExtensionFilter = .init(),
+                       preparedRAR: PreparedRARExtraction? = nil, password knownPassword: String?,
+                       otherPasswords: [String] = [], keepNFO: Bool = false, extensionFilter: DownloadExtensionFilter = .init(),
                        replacesFolderDots: Bool = false, sorting: DownloadSorting = .init(),
                        destinationGate: DestinationPublicationGate? = nil,
                        onPhase: DirectDownloadEngine.ProcessingProgress? = nil) async throws -> DirectDownloadEngine.Completion {
@@ -117,6 +117,8 @@ enum DirectArchiveExtraction {
         }) {
             throw RelayError.message("The first volume of the archive is missing.")
         }
+        var password = knownPassword
+        let passwords = [knownPassword] + otherPasswords.filter { $0 != knownPassword }
         if !archives.isEmpty {
             for (index, archive) in archives.enumerated() {
                 try Task.checkCancellation()
@@ -132,13 +134,17 @@ enum DirectArchiveExtraction {
                             try fm.moveItem(at: item, to: target.appendingPathComponent(item.lastPathComponent))
                         }
                     } else {
-                        try await DirectRARExtraction.extract(archive, to: target, tool: unrar, password: password)
+                        password = try await ArchivePasswords.unpack(to: target, passwords: passwords) {
+                            try await DirectRARExtraction.extract(archive, to: target, tool: unrar, password: $0)
+                        }
                     }
                 } else {
                     guard fm.isExecutableFile(atPath: tool.path) else {
                         throw RelayError.message("7-Zip is missing from this build of NZBPort Downloader.")
                     }
-                    try await extract(archive, to: target, tool: tool, password: password, keepNFO: keepNFO)
+                    password = try await ArchivePasswords.unpack(to: target, passwords: passwords) {
+                        try await extract(archive, to: target, tool: tool, password: $0, keepNFO: keepNFO)
+                    }
                 }
             }
         }
@@ -528,8 +534,11 @@ enum DirectArchiveExtraction {
                 + (keepNFO ? [] : ["-ssc-", "-xr!*.nfo"]) + ["--", archive.path]
         }
         process.standardInput = try archiveInput(password: password)
+        let log = try ExtractionLog(for: process)
         try await runProcess(process)
         guard process.terminationStatus == 0 else {
+            // 7-Zip asks for a password only if the archive is encrypted.
+            if log.contains(anyOf: ["Enter password", "Wrong password"]) { throw ArchivePasswordRequired() }
             throw RelayError.message("The archive could not be extracted. The downloaded files were kept.")
         }
     }

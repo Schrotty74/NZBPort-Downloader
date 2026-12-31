@@ -12,6 +12,9 @@ struct DirectCategoriesView: View {
     @State private var categoryToRename: DirectCategory?
     @State private var renamedCategory = ""
     @State private var categoryToRemove: DirectCategory?
+    @State private var favoriteReorder = RowReorder<String>()
+    @State private var ruleReorder = RowReorder<UUID>()
+    private static let rowSpacing: CGFloat = 10
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -33,7 +36,7 @@ struct DirectCategoriesView: View {
             .labelsHidden()
             .appTooltip(L("Kategorien"))
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: Self.rowSpacing) {
                     if editingRules { rules } else { categories }
                 }
                 .padding(3)
@@ -99,11 +102,20 @@ struct DirectCategoriesView: View {
             let order = model.settings.visibleCategories + model.settings.categories.filter {
                 model.settings.hiddenCategories.contains($0.id)
             }
+            let favorites = model.settings.visibleFavorites
             ForEach(order) { category in
                 let id = category.id
                 let favorite = model.settings.categoryFavorites.contains(id)
+                let canMove = favorites.count > 1 && favorites.contains(id)
                 HStack {
-                    Toggle(isOn: Binding(
+                    // Keeps its space in every row, so the columns line up.
+                    if favorites.count > 1 {
+                        ReorderHandle(id: id, state: $favoriteReorder, spacing: Self.rowSpacing,
+                                      order: { model.settings.visibleFavorites }) { model.moveFavorite(id, by: $0) }
+                            .opacity(canMove ? 1 : 0)
+                            .allowsHitTesting(canMove)
+                    }
+                    RowToggle(title: category.title, isOn: Binding(
                         get: { !model.settings.hiddenCategories.contains(id) },
                         set: { model.setCategoryHidden(!$0, for: id) }
                     )) {
@@ -129,14 +141,6 @@ struct DirectCategoriesView: View {
                                 categoryToRename = category
                             }
                             .appTooltip(L("Kategorie umbenennen"))
-                            if favorite {
-                                Button(L("Nach oben"), systemImage: "arrow.up") { model.moveFavorite(id, by: -1) }
-                                    .disabled(model.settings.categoryFavorites.first == id)
-                                    .appTooltip(L("Nach oben"))
-                                Button(L("Nach unten"), systemImage: "arrow.down") { model.moveFavorite(id, by: 1) }
-                                    .disabled(model.settings.categoryFavorites.last == id)
-                                    .appTooltip(L("Nach unten"))
-                            }
                             relayDestructiveButton {
                                 categoryToRemove = category
                             } label: {
@@ -152,12 +156,27 @@ struct DirectCategoriesView: View {
                     }
                     .fixedSize(horizontal: true, vertical: false)
                 }
+                .contextMenu { if canMove { moveButtons(category, favorites: favorites) } }
+                .accessibilityElement(children: .contain)
+                .accessibilityActions { if canMove { moveButtons(category, favorites: favorites) } }
+                .reorderableRow(id, $favoriteReorder)
             }
         }
     }
 
+    private func moveButtons(_ category: DirectCategory, favorites: [String]) -> some View {
+        MoveButtons(id: category.id, name: category.title, order: favorites) { model.moveFavorite(category.id, by: $0) }
+    }
+
+    private func moveButtons(_ rule: CategoryRecognition.Rule, order: [UUID]) -> some View {
+        MoveButtons(id: rule.id, name: rule.pattern.isEmpty ? L("Titelregel") : rule.pattern, order: order) {
+            moveRule(rule.id, by: $0)
+        }
+    }
+
     private var rules: some View {
-        Group {
+        let order = model.settings.categoryRules.map(\.id)
+        return Group {
             ForEach(CategoryRecognition.Kind.allCases, id: \.self) { kind in
                 Picker(kind.title, selection: Binding(
                     get: { model.settings.categoryMappings[kind.rawValue] ?? "" },
@@ -172,6 +191,10 @@ struct DirectCategoriesView: View {
             Text(L("Die erste passende Titelregel gilt.")).font(.caption).foregroundStyle(.secondary)
             ForEach(model.settings.categoryRules) { rule in
                 HStack {
+                    if order.count > 1 {
+                        ReorderHandle(id: rule.id, state: $ruleReorder, spacing: Self.rowSpacing,
+                                      order: { model.settings.categoryRules.map(\.id) }) { moveRule(rule.id, by: $0) }
+                    }
                     TextField(L("Text im Titel"), text: Binding(
                         get: { currentRule(rule).pattern },
                         set: { value in editRule(rule.id) { $0.pattern = value } }
@@ -185,14 +208,6 @@ struct DirectCategoriesView: View {
                     }
                     .labelsHidden()
                     .appTooltip(L("Kategorie"))
-                    Button(L("Nach oben"), systemImage: "arrow.up") { moveRule(rule.id, by: -1) }
-                        .labelStyle(.iconOnly)
-                        .disabled(model.settings.categoryRules.first?.id == rule.id)
-                        .appTooltip(L("Nach oben"))
-                    Button(L("Nach unten"), systemImage: "arrow.down") { moveRule(rule.id, by: 1) }
-                        .labelStyle(.iconOnly)
-                        .disabled(model.settings.categoryRules.last?.id == rule.id)
-                        .appTooltip(L("Nach unten"))
                     relayDestructiveButton {
                         model.setSetting(\.categoryRules, to: model.settings.categoryRules.filter { $0.id != rule.id })
                     } label: {
@@ -201,6 +216,10 @@ struct DirectCategoriesView: View {
                     }
                     .appTooltip(L("Titelregel entfernen"))
                 }
+                .contextMenu { moveButtons(rule, order: order) }
+                .accessibilityElement(children: .contain)
+                .accessibilityActions { moveButtons(rule, order: order) }
+                .reorderableRow(rule.id, $ruleReorder)
             }
             Button(L("Titelregel hinzufügen"), systemImage: "plus") {
                 model.setSetting(\.categoryRules, to: model.settings.categoryRules + [.init()])
