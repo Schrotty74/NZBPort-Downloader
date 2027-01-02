@@ -16,6 +16,7 @@ extension View {
 struct DownloaderSettingsPageContent: View {
     let panel: DownloaderPanel
     let model: DirectDownloadsModel
+    let appearance: AppearanceSettings
     let loginItem: LoginItemSettings
     let watcher: WatchedNZBFolderMonitor
     let mobileAccess: MobileDownloadsAccess
@@ -34,7 +35,7 @@ struct DownloaderSettingsPageContent: View {
             case .indexers:
                 DirectIndexerSettingsView(model: model, draft: model.settings.indexers, close: goBack,
                                           reportOverflow: reportOverflow)
-            case .archiveExtraction, .fileExtensions, .sorting, .setup, .backup, .mobileAccess, .rss, .about:
+            case .archiveExtraction, .fileExtensions, .sorting, .setup, .backup, .mobileAccess, .rss, .transparency, .about:
                 ScrollView {
                     settingsBody
                         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -67,6 +68,8 @@ struct DownloaderSettingsPageContent: View {
             MobileDownloadsSettingsView(access: mobileAccess, downloads: model)
         case .rss:
             RSSFeedsSettingsView(model: model, monitor: feeds)
+        case .transparency:
+            TransparencySettingsView(appearance: appearance)
         case .about:
             DownloaderAboutView()
         case .categories, .indexers:

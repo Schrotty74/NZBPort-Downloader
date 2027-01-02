@@ -29,7 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private let mainWindowFrameName = "NZBPortDownloader.MainWindow"
     private var statusItem: NSStatusItem?
     private var showsAppTooltips = AppTooltips.isEnabled()
-    private lazy var appearanceMenu = AppearanceMenu(settings: appearance)
+    private lazy var appearanceMenu = AppearanceMenu(settings: appearance) { [weak self] in self?.openPanel(.transparency) }
     private lazy var languageMenu = LanguageMenu(settings: language)
     private lazy var loginItemMenu = LoginItemMenu(settings: loginItem)
 
@@ -360,6 +360,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         appearance.mode = backup.appearance
         appearance.theme = backup.colorTheme
         appearance.background = backup.backgroundStyle
+        appearance.transparency = AppearanceSettings.transparency(in: .standard)
         language.selection = backup.language
         mobileAccess.restoreConfiguration(backup.mobileAccess, downloads: downloads)
         let mustChooseFolder = watcher.restoreBackupPath(backup.watchedFolderPath)

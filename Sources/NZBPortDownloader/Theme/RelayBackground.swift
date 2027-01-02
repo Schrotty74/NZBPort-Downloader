@@ -5,12 +5,22 @@ struct RelayBackground: View {
     let style: BackgroundStyle
     /// Passed in: a window background sits outside the view that sets the theme environment.
     let colorTheme: ColorTheme
+    /// Only used by the transparent style.
+    var transparency = AppearanceSettings.defaultTransparency
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     /// "Transparent" still lets the desktop through; "System" shows the theme almost fully.
     private var tint: Double {
-        guard colorTheme != .standard else { return 0 }
-        return style == .translucent ? 0.55 : 0.85
+        let base = colorTheme == .standard ? 0 : style == .translucent ? 0.55 : 0.85
+        guard style == .translucent else { return base }
+        // Towards 0 the window color covers the material, towards 1 it fades out.
+        let offset = transparency * 2 - 1
+        return offset < 0 ? base + (0.9 - base) * -offset : base * (1 - 0.7 * offset)
+    }
+
+    /// Above the middle the regular material fades out over a clearer one.
+    private var materialOpacity: Double {
+        style == .translucent ? min(1, 2 - transparency * 2) : 1
     }
 
     var body: some View {
@@ -18,7 +28,10 @@ struct RelayBackground: View {
             Color(nsColor: colorTheme.windowColor)
         } else {
             ZStack {
-                NativeMaterial(material: RelayTheme.material(for: style),
+                if materialOpacity < 1 {
+                    NativeMaterial(material: .hudWindow, state: .active)
+                }
+                NativeMaterial(material: RelayTheme.material(for: style), opacity: materialOpacity,
                                state: style == .translucent ? .active : .followsWindowActiveState)
                 Color(nsColor: colorTheme.windowColor).opacity(tint)
             }
@@ -54,16 +67,19 @@ extension View {
 
 private struct NativeMaterial: NSViewRepresentable {
     let material: NSVisualEffectView.Material
+    var opacity = 1.0
     let state: NSVisualEffectView.State
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.blendingMode = .behindWindow
         view.state = state
         view.material = material
+        view.alphaValue = opacity
         return view
     }
     func updateNSView(_ view: NSVisualEffectView, context: Context) {
         view.state = state
         view.material = material
+        view.alphaValue = opacity
     }
 }

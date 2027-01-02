@@ -36,12 +36,24 @@ final class AppearanceSettings {
     var background: BackgroundStyle {
         didSet { defaults.set(background.rawValue, forKey: "backgroundStyle") }
     }
+    /// 0 to 1, used only by the transparent background. The default is the look without adjustment.
+    var transparency: Double {
+        didSet { defaults.set(transparency, forKey: Self.transparencyKey) }
+    }
     var theme: ColorTheme {
         didSet {
             defaults.set(theme.rawValue, forKey: "colorTheme")
             onModeChange?()
         }
     }
+    nonisolated static let transparencyKey = "backgroundTransparency"
+    nonisolated static let defaultTransparency = 0.5
+
+    nonisolated static func transparency(in defaults: UserDefaults) -> Double {
+        guard let value = defaults.object(forKey: transparencyKey) as? Double, value.isFinite else { return defaultTransparency }
+        return min(max(value, 0), 1)
+    }
+
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored var onModeChange: (() -> Void)?
 
@@ -49,6 +61,7 @@ final class AppearanceSettings {
         self.defaults = defaults
         mode = AppAppearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
         background = BackgroundStyle(rawValue: defaults.string(forKey: "backgroundStyle") ?? "") ?? .system
+        transparency = Self.transparency(in: defaults)
         theme = ColorTheme(rawValue: defaults.string(forKey: "colorTheme") ?? "") ?? .standard
     }
 }

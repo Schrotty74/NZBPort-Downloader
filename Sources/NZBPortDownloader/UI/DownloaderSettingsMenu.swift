@@ -57,6 +57,9 @@ struct DownloaderSettingsMenu: View {
                 ForEach(BackgroundStyle.allCases) { style in Text(style.title).tag(style) }
             }
             .appTooltip(L("Wählt den Fensterhintergrund."))
+            Button(L("Transparenz …")) { open(.transparency) }
+                .disabled(appearance.background != .translucent)
+                .appTooltip(L("Stellt ein, wie stark der Schreibtisch durchscheint."))
         }
         .appTooltip(L("Ändert Farben und Hintergrund der App."))
         Divider()

@@ -3,10 +3,15 @@ import AppKit
 
 /// Native appearance submenu for the application menu.
 @MainActor
-final class AppearanceMenu: NSObject, NSMenuDelegate {
+final class AppearanceMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
     private let settings: AppearanceSettings
 
-    init(settings: AppearanceSettings) { self.settings = settings }
+    private let openTransparency: () -> Void
+
+    init(settings: AppearanceSettings, openTransparency: @escaping () -> Void) {
+        self.settings = settings
+        self.openTransparency = openTransparency
+    }
 
     func makeItem() -> NSMenuItem {
         let item = NSMenuItem(title: L("Erscheinungsbild"), action: nil, keyEquivalent: "")
@@ -38,6 +43,10 @@ final class AppearanceMenu: NSObject, NSMenuDelegate {
             entry.toolTip = AppTooltips.text(L("Wählt diesen Fensterhintergrund."))
             menu.addItem(entry)
         }
+        let transparency = NSMenuItem(title: L("Transparenz …"), action: #selector(showTransparency), keyEquivalent: "")
+        transparency.target = self
+        transparency.toolTip = AppTooltips.text(L("Stellt ein, wie stark der Schreibtisch durchscheint."))
+        menu.addItem(transparency)
         item.toolTip = AppTooltips.text(L("Ändert Farben und Hintergrund der App."))
         item.submenu = menu
         return item
@@ -54,6 +63,12 @@ final class AppearanceMenu: NSObject, NSMenuDelegate {
             }
         }
     }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.action != #selector(showTransparency) || settings.background == .translucent
+    }
+
+    @objc private func showTransparency() { openTransparency() }
 
     @objc private func selectAppearance(_ sender: NSMenuItem) {
         guard let value = sender.representedObject as? String, let appearance = AppAppearance(rawValue: value) else { return }

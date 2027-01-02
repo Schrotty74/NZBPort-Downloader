@@ -301,7 +301,9 @@ struct DownloadHistoryView: View {
         .environment(\.locale, Localization.locale)
         .environment(\.colorTheme, appearance.theme)
         .tint(appearance.theme.accent)
-        .background { RelayBackground(style: appearance.background, colorTheme: appearance.theme) }
+        .background {
+            RelayBackground(style: appearance.background, colorTheme: appearance.theme, transparency: appearance.transparency)
+        }
         .id(language.effectiveLanguage)
         .alert(L("Downloadverlauf leeren?"), isPresented: $confirmsClear) {
             Button(L("Abbrechen"), role: .cancel) {}

@@ -11,7 +11,7 @@ enum DownloaderAppLinks {
             ?? Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
             ?? "0.1.0"
     }
-    static let homepage = URL(string: "https://schrotty74.github.io/Portfolio/")!
+    static let homepage = URL(string: "https://schrotty74.github.io/apps/nzbport-downloader/")!
 }
 
 struct DownloaderAboutView: View {
@@ -23,8 +23,8 @@ struct DownloaderAboutView: View {
             Text("Version \(DownloaderAppLinks.version)").foregroundStyle(.secondary)
             Link(DownloadHistoryController.localized("Projekt auf GitHub", "Project on GitHub"), destination: DownloaderAppLinks.project)
                 .appTooltip(L("Projekt auf GitHub"))
-            Link(DownloadHistoryController.localized("Portfolio / Homepage", "Portfolio / Homepage"), destination: DownloaderAppLinks.homepage)
-                .appTooltip(L("Portfolio / Homepage"))
+            Link(DownloadHistoryController.localized("Homepage", "Homepage"), destination: DownloaderAppLinks.homepage)
+                .appTooltip(L("Homepage"))
             Divider()
             DownloaderUpdateCheckView(checker: updateChecker)
         }

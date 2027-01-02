@@ -620,3 +620,64 @@ func downloadGuideAndServiceLabelsUseTheAppLanguage(language: AppLanguage, filen
     host.layoutSubtreeIfNeeded()
     #expect(effectView(in: host)?.state == .active)
 }
+
+@MainActor @Test func transparencyOnlyChangesTheTransparentBackground() throws {
+    func effects(_ style: NZBPortDownloader.BackgroundStyle, _ transparency: Double) -> [NSVisualEffectView] {
+        func collect(_ view: NSView) -> [NSVisualEffectView] {
+            (view as? NSVisualEffectView).map { [$0] } ?? view.subviews.flatMap(collect)
+        }
+        let host = NSHostingView(rootView: RelayBackground(style: style, colorTheme: .standard, transparency: transparency))
+        host.frame = NSRect(x: 0, y: 0, width: 300, height: 200)
+        host.layoutSubtreeIfNeeded()
+        return collect(host)
+    }
+
+    let middle = effects(.translucent, 0.5)
+    #expect(middle.map(\.material) == [.sidebar])
+    #expect(middle.first?.alphaValue == 1)
+    let clear = effects(.translucent, 0.75)
+    #expect(Set(clear.map(\.material)) == [.hudWindow, .sidebar])
+    #expect(clear.first { $0.material == .sidebar }?.alphaValue == 0.5)
+    #expect(effects(.system, 1).map(\.alphaValue) == [1])
+    #expect(effects(.opaque, 1).isEmpty)
+}
+
+@MainActor @Test func transparencyIsStoredBackedUpAndKeptByOlderBackups() throws {
+    let suite = "NZBPortDownloader.Transparency.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let appearance = AppearanceSettings(defaults: defaults)
+    #expect(appearance.transparency == 0.5)
+    appearance.background = .translucent
+    appearance.transparency = 0.8
+    #expect(AppearanceSettings(defaults: defaults).transparency == 0.8)
+
+    let backup = DownloaderSettingsBackup(settings: UsenetSettings(), defaults: defaults,
+                                          launchAtLogin: false, watchedFolderPath: nil)
+    var older = try DownloaderSettingsBackup.decode(backup.encoded())
+    older.backgroundTransparency = nil
+    appearance.transparency = 0.2
+    try DownloaderSettingsBackup.decode(older.encoded()).writePreferences(to: defaults)
+    #expect(AppearanceSettings.transparency(in: defaults) == 0.2)
+    try DownloaderSettingsBackup.decode(backup.encoded()).writePreferences(to: defaults)
+    #expect(AppearanceSettings.transparency(in: defaults) == 0.8)
+    DownloaderSettingsBackup.standard().writePreferences(to: defaults)
+    #expect(AppearanceSettings.transparency(in: defaults) == 0.5)
+    defaults.set(7.0, forKey: AppearanceSettings.transparencyKey)
+    #expect(AppearanceSettings.transparency(in: defaults) == 1)
+}
+
+@MainActor @Test func transparencyMenuItemNeedsTheTransparentBackground() throws {
+    let suite = "NZBPortDownloader.TransparencyMenu.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let appearance = AppearanceSettings(defaults: defaults)
+    var opened = false
+    let menu = AppearanceMenu(settings: appearance) { opened = true }
+    let item = try #require(menu.makeItem().submenu?.items.first { $0.title == L("Transparenz …") })
+    #expect(!menu.validateMenuItem(item))
+    appearance.background = .translucent
+    #expect(menu.validateMenuItem(item))
+    _ = (item.target as? NSObject)?.perform(item.action)
+    #expect(opened)
+}

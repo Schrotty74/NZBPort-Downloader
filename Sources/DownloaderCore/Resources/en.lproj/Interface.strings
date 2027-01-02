@@ -588,7 +588,6 @@
 
 "Projekt auf GitHub" = "Project on GitHub";
 
-"Portfolio / Homepage" = "Portfolio / Homepage";
 
 "Vorabversionen einbeziehen" = "Include prereleases";
 
@@ -762,3 +761,12 @@
 "Geschwindigkeit: %lld %% bis %@" = "Speed: %lld %% until %@";
 "Geschwindigkeit: %lld %%" = "Speed: %lld %%";
 "Titelregel" = "Title rule";
+"Transparenz" = "Transparency";
+"Transparenz …" = "Transparency …";
+"Durchsichtig" = "Clear";
+"Getönt" = "Tinted";
+"Stellt ein, wie stark der Schreibtisch durchscheint." = "Sets how much of the desktop shows through.";
+"In den macOS-Bedienungshilfen ist „Transparenz reduzieren“ eingeschaltet." = "“Reduce transparency” is turned on in the macOS accessibility settings.";
+"Gilt nur, wenn der Fensterhintergrund auf „Transparent“ steht." = "Only applies when Window Background is set to Transparent.";
+"Standard wiederherstellen" = "Restore Default";
+"Setzt die Transparenz auf 50 %." = "Sets the transparency to 50%.";

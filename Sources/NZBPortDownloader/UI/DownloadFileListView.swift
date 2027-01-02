@@ -110,7 +110,9 @@ struct DownloadFileListView: View {
         .environment(\.locale, Localization.locale)
         .environment(\.colorTheme, appearance.theme)
         .tint(appearance.theme.accent)
-        .background { RelayBackground(style: appearance.background, colorTheme: appearance.theme) }
+        .background {
+            RelayBackground(style: appearance.background, colorTheme: appearance.theme, transparency: appearance.transparency)
+        }
         .id(language.effectiveLanguage)
         .task(id: job.map { "\($0.id)-\(manifestRevision)" }) {
             guard let job else { return }

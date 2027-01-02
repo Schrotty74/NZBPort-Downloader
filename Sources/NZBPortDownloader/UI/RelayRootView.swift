@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum DownloaderPanel: String, CaseIterable {
-    case categories, indexers, archiveExtraction, fileExtensions, sorting, setup, backup, mobileAccess, rss, about
+    case categories, indexers, archiveExtraction, fileExtensions, sorting, setup, backup, mobileAccess, rss, transparency, about
 
     var compactContentSize: NSSize? {
         switch self {
@@ -25,6 +25,7 @@ enum DownloaderPanel: String, CaseIterable {
         case .backup: L("Sicherung")
         case .mobileAccess: L("Handy-Zugriff")
         case .rss: L("RSS-Abos")
+        case .transparency: L("Transparenz")
         case .about: L("Über NZBPort Downloader")
         }
     }
@@ -233,7 +234,7 @@ struct RelayRootView: View {
                 .background(appearance.theme.barColor)
                 Divider()
                 DownloaderSettingsPageContent(
-                    panel: panel, model: model, loginItem: loginItem, watcher: watcher,
+                    panel: panel, model: model, appearance: appearance, loginItem: loginItem, watcher: watcher,
                     mobileAccess: mobileAccess, feeds: feeds, applyBackup: applyBackup, resetSettings: resetSettings,
                     resetApp: resetApp, goBack: goBack,
                     reportOverflow: { fitSettings(panel, $0) }
@@ -267,7 +268,9 @@ struct RelayRootView: View {
         .groupBoxStyle(RelayGroupBoxStyle(theme: appearance.theme))
         // AppKit sets the window minimum. Let the scroll viewport fit the content area it receives.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background { RelayBackground(style: appearance.background, colorTheme: appearance.theme) }
+        .background {
+            RelayBackground(style: appearance.background, colorTheme: appearance.theme, transparency: appearance.transparency)
+        }
         .relayGlassControls()
         .id(language.effectiveLanguage)
         .onReceive(NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)) { _ in

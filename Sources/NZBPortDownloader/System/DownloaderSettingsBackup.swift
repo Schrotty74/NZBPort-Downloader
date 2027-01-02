@@ -17,6 +17,8 @@ struct DownloaderSettingsBackup: Codable, Sendable {
     var language: AppLanguage
     var appearance: AppAppearance
     var backgroundStyle: BackgroundStyle
+    /// Missing in older backups, which then keep the current value.
+    var backgroundTransparency: Double?
     var colorTheme: ColorTheme
     var launchAtLogin: Bool
     var completionNotifications: Bool
@@ -34,6 +36,7 @@ struct DownloaderSettingsBackup: Codable, Sendable {
         language = AppLanguage(rawValue: defaults.string(forKey: Localization.preferenceKey) ?? "") ?? .system
         appearance = AppAppearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
         backgroundStyle = BackgroundStyle(rawValue: defaults.string(forKey: "backgroundStyle") ?? "") ?? .system
+        backgroundTransparency = AppearanceSettings.transparency(in: defaults)
         colorTheme = ColorTheme(rawValue: defaults.string(forKey: "colorTheme") ?? "") ?? .standard
         self.launchAtLogin = launchAtLogin
         completionNotifications = defaults.bool(forKey: "downloaderCompletionNotificationsEnabled")
@@ -44,13 +47,14 @@ struct DownloaderSettingsBackup: Codable, Sendable {
     }
 
     private init(usenet: UsenetSettings, language: AppLanguage, appearance: AppAppearance,
-                 backgroundStyle: BackgroundStyle, colorTheme: ColorTheme, launchAtLogin: Bool,
+                 backgroundStyle: BackgroundStyle, backgroundTransparency: Double, colorTheme: ColorTheme, launchAtLogin: Bool,
                  completionNotifications: Bool, includePrereleases: Bool, showsTooltips: Bool, watchedFolderPath: String?,
                  mobileAccess: MobileDownloadsAccess.Configuration? = nil) {
         self.usenet = usenet
         self.language = language
         self.appearance = appearance
         self.backgroundStyle = backgroundStyle
+        self.backgroundTransparency = backgroundTransparency
         self.colorTheme = colorTheme
         self.launchAtLogin = launchAtLogin
         self.completionNotifications = completionNotifications
@@ -98,6 +102,7 @@ struct DownloaderSettingsBackup: Codable, Sendable {
         defaults.set(language.rawValue, forKey: Localization.preferenceKey)
         defaults.set(appearance.rawValue, forKey: "appearance")
         defaults.set(backgroundStyle.rawValue, forKey: "backgroundStyle")
+        if let backgroundTransparency { defaults.set(backgroundTransparency, forKey: AppearanceSettings.transparencyKey) }
         defaults.set(colorTheme.rawValue, forKey: "colorTheme")
         defaults.set(completionNotifications, forKey: "downloaderCompletionNotificationsEnabled")
         defaults.set(includePrereleases, forKey: "downloaderIncludePrereleases")
@@ -129,7 +134,7 @@ struct DownloaderSettingsBackup: Codable, Sendable {
 
     @MainActor static func standard() -> Self {
         Self(usenet: UsenetSettings(), language: .system, appearance: .system, backgroundStyle: .system,
-             colorTheme: .standard, launchAtLogin: false, completionNotifications: false,
+             backgroundTransparency: AppearanceSettings.defaultTransparency, colorTheme: .standard, launchAtLogin: false, completionNotifications: false,
              includePrereleases: false, showsTooltips: true, watchedFolderPath: nil,
              mobileAccess: .init(enabled: false, port: MobileDownloadsAccess.defaultPort, accessCode: ""))
     }
