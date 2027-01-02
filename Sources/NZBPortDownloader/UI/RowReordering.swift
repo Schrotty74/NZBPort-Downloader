@@ -35,7 +35,11 @@ struct ReorderHandle<ID: Hashable>: View {
     private var drag: some Gesture {
         DragGesture(minimumDistance: 2, coordinateSpace: .global)
             .onChanged { value in
-                state.dragged = id
+                if state.dragged != id {
+                    // The previous drag may have lost its row, such as a finished download.
+                    state.dragged = id
+                    state.swapped = 0
+                }
                 var offset = value.translation.height - state.swapped
                 // One direction per event, so the loop always ends.
                 let step = offset > 0 ? 1 : -1
@@ -63,14 +67,15 @@ struct ReorderHandle<ID: Hashable>: View {
 /// Moves a row without dragging, for the context menu and VoiceOver.
 struct MoveButtons<ID: Hashable>: View {
     let id: ID
-    let name: String
+    /// Left out where long names would stretch the menu.
+    var name: String?
     let order: [ID]
     let move: (Int) -> Void
 
     var body: some View {
-        Button(L("\(name) nach oben"), systemImage: "arrow.up") { move(-1) }
+        Button(name.map { L("\($0) nach oben") } ?? L("Nach oben"), systemImage: "arrow.up") { move(-1) }
             .disabled(id == order.first)
-        Button(L("\(name) nach unten"), systemImage: "arrow.down") { move(1) }
+        Button(name.map { L("\($0) nach unten") } ?? L("Nach unten"), systemImage: "arrow.down") { move(1) }
             .disabled(id == order.last)
     }
 }

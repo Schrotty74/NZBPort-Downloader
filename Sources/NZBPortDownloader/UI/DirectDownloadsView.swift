@@ -9,6 +9,8 @@ struct DirectDownloadsView: View {
     @State private var linkDraft = ""
     @State private var showsServer = false
     @State private var serverReorder = RowReorder<UUID>()
+    @State private var jobReorder = RowReorder<UUID>()
+    @State private var fitsOneLineRows = false
     @State private var editing: UsenetServerProfile?
     @State private var removing: UsenetServerProfile?
     @State private var removingDownload: DirectDownloadJob?
@@ -18,7 +20,7 @@ struct DirectDownloadsView: View {
     @State private var archivePassword = ""
 
     var body: some View {
-        let pendingJobs = model.jobs.filter { $0.state != .finished }
+        let pendingJobs = model.pendingJobs
         VStack(alignment: .leading, spacing: RelayTheme.sectionSpacing) {
             HStack {
                 Text(L("Direktdownloads")).font(RelayTheme.pageTitleFont)
@@ -54,12 +56,25 @@ struct DirectDownloadsView: View {
             } else {
                 VStack(spacing: 0) {
                     ForEach(pendingJobs) { job in
-                        if job.id != pendingJobs.first?.id { Divider() }
-                        jobRow(job).padding(.vertical, 8)
+                        VStack(spacing: 0) {
+                            Divider().opacity(job.id == pendingJobs.first?.id ? 0 : 1)
+                            HStack(alignment: .top, spacing: 8) {
+                                if pendingJobs.count > 1 {
+                                    ReorderHandle(id: job.id, state: $jobReorder, spacing: 0,
+                                                  order: { model.pendingJobs.map(\.id) }) { model.moveJob(job.id, by: $0) }
+                                }
+                                jobRow(job)
+                            }
+                            .padding(.vertical, 8)
+                        }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityActions { if pendingJobs.count > 1 { moveButtons(job) } }
+                        .reorderableRow(job.id, $jobReorder)
                     }
                 }
             }
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 660 } action: { fitsOneLineRows = $0 }
         .onAppear { if !model.hasServer { showsServer = true } }
         .sheet(item: $editing) { server in
             UsenetServerEditor(server: server, model: model)
@@ -171,6 +186,10 @@ struct DirectDownloadsView: View {
         MoveButtons(id: server.id, name: server.title, order: order) { model.moveServer(server.id, by: $0) }
     }
 
+    private func moveButtons(_ job: DirectDownloadJob) -> some View {
+        MoveButtons(id: job.id, order: model.pendingJobs.map(\.id)) { model.moveJob(job.id, by: $0) }
+    }
+
     private var serverList: some View {
         let spacing: CGFloat = 8
         let order = model.settings.servers.map(\.id)
@@ -237,105 +256,135 @@ struct DirectDownloadsView: View {
         }
     }
 
+    /// Play and pause share a width, so the buttons of all rows line up.
+    private func stateIcon(_ title: String, _ symbol: String) -> some View {
+        Label(title, systemImage: symbol).labelStyle(.iconOnly).frame(width: 14)
+    }
+
+    private func destinationMenu(_ job: DirectDownloadJob) -> some View {
+        Menu {
+            if job.usesExactDestination == true {
+                Text(job.destination.path)
+                Divider()
+            }
+            ForEach(model.settings.visibleCategories) { option in
+                Button { model.changeDestination(of: job.id, to: option) } label: {
+                    if job.category == option.id, job.usesExactDestination != true {
+                        Label(option.title, systemImage: "checkmark")
+                    } else {
+                        Text(option.title)
+                    }
+                }
+                .appTooltip(option.title)
+            }
+            Divider()
+            Button(L("Zielordner wählen …")) { model.chooseDestination(for: job) }
+                .appTooltip(L("Zielordner wählen …"))
+        } label: {
+            Label(model.settings.displayCategory(for: job) ?? L("Standardordner"), systemImage: "folder")
+                .lineLimit(1)
+        }
+        .menuStyle(.borderlessButton)
+        .frame(maxWidth: 150, alignment: .trailing)
+        .appTooltip(L("Ziel ändern") + " · " + job.destination.path)
+        .disabled(!model.canChangeDestination(of: job))
+    }
+
+    private func jobTitle(_ job: DirectDownloadJob) -> some View {
+        Text(job.title).font(.headline).lineLimit(2).truncationMode(.middle)
+            .appTooltip(job.title)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func jobStatus(_ job: DirectDownloadJob) -> some View {
+        // A full line has room for the longest status; beside the controls it needs two.
+        DownloadJobStatus(text: model.status(for: job), isTransferring: model.transfers[job.id] != nil && !fitsOneLineRows)
+            .font(.caption)
+    }
+
+    private func jobControls(_ job: DirectDownloadJob) -> some View {
+        let transfer = model.transfers[job.id]
+        return HStack(spacing: fitsOneLineRows ? 8 : 4) {
+            destinationMenu(job)
+            Menu {
+                Picker(L("Verarbeitung"), selection: Binding(
+                    get: { model.jobs.first { $0.id == job.id }?.effectiveProcessingMode ?? .standard },
+                    set: { model.setProcessingMode($0, for: job.id) }
+                )) {
+                    ForEach(DirectDownloadJob.ProcessingMode.allCases, id: \.self) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+            } label: {
+                Label(L("Verarbeitung"), systemImage: "gearshape")
+                    .labelStyle(.iconOnly)
+            }
+            .menuStyle(.borderlessButton)
+            .appTooltip(L("Verarbeitung") + " · " + job.effectiveProcessingMode.title)
+            .disabled(!model.canChangeDestination(of: job))
+            Button(L("Dateiliste öffnen"), systemImage: "list.bullet.rectangle") { openFileList(job) }
+                .labelStyle(.iconOnly)
+                .appTooltip(L("Dateiliste öffnen"))
+            if let transfer {
+                Button { model.pause(job.id) } label: { stateIcon(L("Pausieren"), "pause") }
+                    .disabled(transfer.isPausing || model.removingJob == job.id)
+                    .appTooltip(L("Pausieren"))
+            } else if let options = model.followNZBOptions[job.id] {
+                Menu(L("NZB auswählen")) {
+                    Button(L("Alle NZBs übernehmen")) {
+                        Task { await model.chooseFollowNZBs(for: job.id) }
+                    }
+                    .appTooltip(L("Alle NZBs übernehmen"))
+                    Divider()
+                    ForEach(options) { option in
+                        Button(option.name) {
+                            Task { await model.chooseFollowNZBs(for: job.id, optionID: option.id) }
+                        }
+                        .appTooltip(option.name)
+                    }
+                }
+                .disabled(model.removingJob != nil)
+                .appTooltip(L("NZB auswählen"))
+            } else if job.state == .queued && job.startsAutomatically == true {
+                Button { model.pauseScheduledDownload(job.id) } label: { stateIcon(L("Pausieren"), "pause") }
+                    .disabled(model.removingJob == job.id)
+                    .appTooltip(L("Pausieren"))
+            } else {
+                Button { model.requestStart(job.id) } label: {
+                    stateIcon(job.state == .queued ? L("Starten") : L("Fortsetzen"), "play")
+                }
+                    .disabled(model.removingJob != nil)
+                    .appTooltip(job.state == .queued ? L("Starten") : L("Fortsetzen"))
+            }
+            relayDestructiveButton { removingDownload = job } label: {
+                Label(L("Download entfernen"), systemImage: "minus.circle")
+                    .labelStyle(.iconOnly)
+            }
+            .appTooltip(L("Download entfernen"))
+            .disabled(!model.canRemoveDownload(job))
+        }
+        .fixedSize()
+    }
+
     private func jobRow(_ job: DirectDownloadJob) -> some View {
-        let destination = model.settings.displayCategory(for: job) ?? L("Standardordner")
         let transfer = model.transfers[job.id]
         return VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(job.title).font(.headline).lineLimit(2)
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Menu {
-                            if job.usesExactDestination == true {
-                                Text(job.destination.path)
-                                Divider()
-                            }
-                            ForEach(model.settings.visibleCategories) { option in
-                                Button { model.changeDestination(of: job.id, to: option) } label: {
-                                    if job.category == option.id, job.usesExactDestination != true {
-                                        Label(option.title, systemImage: "checkmark")
-                                    } else {
-                                        Text(option.title)
-                                    }
-                                }
-                                .appTooltip(option.title)
-                            }
-                            Divider()
-                            Button(L("Zielordner wählen …")) { model.chooseDestination(for: job) }
-                                .appTooltip(L("Zielordner wählen …"))
-                        } label: {
-                            Label(destination, systemImage: "folder")
-                                .fontWeight(.semibold)
-                                .lineLimit(1)
-                        }
-                        .menuStyle(.borderlessButton)
-                        .appTooltip(L("Ziel ändern") + " · " + job.destination.path)
-                        .disabled(!model.canChangeDestination(of: job))
-                        Text("·").accessibilityHidden(true)
-                        DownloadJobStatus(text: model.status(for: job), isTransferring: transfer != nil)
-                    }
-                    .font(.caption)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if fitsOneLineRows {
                 HStack(spacing: 8) {
-                    Menu {
-                        Picker(L("Verarbeitung"), selection: Binding(
-                            get: { model.jobs.first { $0.id == job.id }?.effectiveProcessingMode ?? .standard },
-                            set: { model.setProcessingMode($0, for: job.id) }
-                        )) {
-                            ForEach(DirectDownloadJob.ProcessingMode.allCases, id: \.self) { mode in
-                                Text(mode.title).tag(mode)
-                            }
-                        }
-                    } label: {
-                        Label(L("Verarbeitung"), systemImage: "gearshape")
-                            .labelStyle(.iconOnly)
-                    }
-                    .menuStyle(.borderlessButton)
-                    .appTooltip(L("Verarbeitung") + " · " + job.effectiveProcessingMode.title)
-                    .disabled(!model.canChangeDestination(of: job))
-                    Button(L("Dateiliste öffnen"), systemImage: "list.bullet.rectangle") { openFileList(job) }
-                        .labelStyle(.iconOnly)
-                        .appTooltip(L("Dateiliste öffnen"))
-                    if let transfer {
-                        Button(L("Pausieren")) { model.pause(job.id) }
-                            .disabled(transfer.isPausing || model.removingJob == job.id)
-                            .appTooltip(L("Pausieren"))
-                    } else if let options = model.followNZBOptions[job.id] {
-                        Menu(L("NZB auswählen")) {
-                            Button(L("Alle NZBs übernehmen")) {
-                                Task { await model.chooseFollowNZBs(for: job.id) }
-                            }
-                            .appTooltip(L("Alle NZBs übernehmen"))
-                            Divider()
-                            ForEach(options) { option in
-                                Button(option.name) {
-                                    Task { await model.chooseFollowNZBs(for: job.id, optionID: option.id) }
-                                }
-                                .appTooltip(option.name)
-                            }
-                        }
-                        .disabled(model.removingJob != nil)
-                        .appTooltip(L("NZB auswählen"))
-                    } else if job.state == .queued && job.startsAutomatically == true {
-                        Button(L("Pausieren")) { model.pauseScheduledDownload(job.id) }
-                            .disabled(model.removingJob == job.id)
-                            .appTooltip(L("Pausieren"))
-                    } else {
-                        Button(job.state == .queued ? L("Starten") : L("Fortsetzen")) { model.requestStart(job.id) }
-                            .disabled(model.removingJob != nil)
-                            .appTooltip(job.state == .queued ? L("Starten") : L("Fortsetzen"))
-                    }
-                    relayDestructiveButton { removingDownload = job } label: {
-                        Label(L("Download entfernen"), systemImage: "minus.circle")
-                            .labelStyle(.iconOnly)
-                    }
-                    .appTooltip(L("Download entfernen"))
-                    .disabled(!model.canRemoveDownload(job))
+                    jobTitle(job)
+                    if transfer == nil { jobStatus(job).fixedSize() }
+                    jobControls(job)
                 }
-                .fixedSize()
+                .frame(minHeight: 28)
+            } else {
+                jobTitle(job)
+                HStack(spacing: 8) {
+                    jobStatus(job)
+                    jobControls(job).controlSize(.small)
+                }
             }
             if let transfer {
+                if fitsOneLineRows { jobStatus(job) }
                 DownloadTransferProgressView(transfer: transfer)
             }
             if let error = job.error {
@@ -348,6 +397,10 @@ struct DirectDownloadsView: View {
             }
         }
         .contextMenu {
+            if model.pendingJobs.count > 1 {
+                moveButtons(job)
+                Divider()
+            }
             Button(L("Umbenennen …"), systemImage: "pencil") {
                 downloadName = job.title
                 renamingDownload = job
@@ -436,7 +489,7 @@ struct DownloadJobStatus: View {
         Text(text)
             .foregroundStyle(.secondary)
             .monospacedDigit()
-            .lineLimit(isTransferring ? 2 : 1, reservesSpace: true)
+            .lineLimit(2, reservesSpace: isTransferring)
             .frame(maxWidth: .infinity, alignment: .leading)
             .appTooltip(text)
     }

@@ -51,6 +51,21 @@ extension DirectDownloadsModel {
         do { try save(job) } catch { notice = Notice(error: error) }
     }
 
+    /// The visible queue. Finished jobs stay in `jobs` but are not listed.
+    var pendingJobs: [DirectDownloadJob] { jobs.filter { $0.state != .finished } }
+
+    /// Jobs with the same priority start in this order.
+    func moveJob(_ id: UUID, by offset: Int) {
+        let pending = pendingJobs
+        guard canUseQueue, let position = pending.firstIndex(where: { $0.id == id }),
+              pending.indices.contains(position + offset),
+              let from = jobs.firstIndex(where: { $0.id == id }),
+              let to = jobs.firstIndex(where: { $0.id == pending[position + offset].id }) else { return }
+        var next = jobs
+        next.swapAt(from, to)
+        do { try persist(next) } catch { notice = Notice(error: error) }
+    }
+
     func setProcessingMode(_ mode: DirectDownloadJob.ProcessingMode, for id: UUID) {
         guard var job = jobs.first(where: { $0.id == id }), canChangeDestination(of: job) else { return }
         job.processingMode = mode
